@@ -1,5 +1,5 @@
 // 只固定自然抽签的随机种子。使用包内入口、真实时钟、触屏和只读快照，不写入对局状态。
-// node tests/natural-hero.cjs [ZIP 路径]
+// node tests/natural-hero.cjs [HTML 或历史 ZIP 路径]
 'use strict';
 const {chromium}=require('playwright-core');
 const {unzipSync}=require('fflate');
@@ -7,19 +7,24 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const zip=path.resolve(process.argv[2] || path.join(root,'dist','xhs-cat-strike.zip'));
-const files=unzipSync(fs.readFileSync(zip));
+const {pathToFileURL}=require('node:url');
+const file=path.resolve(process.argv[2] || path.join(root,'dist','cat-strike.html'));
+const standalone=path.extname(file).toLowerCase()==='.html';
+const files=standalone?null:unzipSync(fs.readFileSync(file));
 const artifacts=path.join(root,'artifacts');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
   '.woff2':'font/woff2','.webp':'image/webp','.json':'application/json'};
 async function scenario(browser,map,weapon,seed) {
-  const p=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
+  const p=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true,offline:standalone});
   const read=()=>p.evaluate(()=>JSON.parse(render_game_to_text()));
   const tap=selector=>p.locator(selector).tap();
   const errors=[];
   const origin='https://offline.test';
   p.on('pageerror',e=>errors.push(e.message));
-  await p.route('**/*',async route=>{
+  if(standalone) p.on('request',r=>{
+    if(r.url()!==pathToFileURL(file).href && !r.url().startsWith('data:'))errors.push(r.url().slice(0,100));
+  });
+  else await p.route('**/*',async route=>{
     const url=new URL(route.request().url()), id=url.pathname.slice(1);
     if(url.origin!==origin || !files[id]){
       if(id!=='favicon.ico')errors.push('包外请求 '+url.pathname);
@@ -28,7 +33,7 @@ async function scenario(browser,map,weapon,seed) {
     await route.fulfill({status:200,body:Buffer.from(files[id]),contentType:types[path.extname(id)]});
   });
   try{
-    await p.goto(origin+'/index.html');
+    await p.goto(standalone?pathToFileURL(file).href:origin+'/index.html');
     await p.evaluate(()=>document.fonts.ready);
     await tap('[data-mode=bio]');
     await tap('[data-value='+map+']');
@@ -67,7 +72,7 @@ async function run(){
   fs.mkdirSync(artifacts,{recursive:true});
   const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
   try{
-    await Promise.all([scenario(b,'reef','launcher',2206186229),scenario(b,'park','blade',1602925022)]);
+    await Promise.all([scenario(b,'reef','launcher',standalone?1:2206186229),scenario(b,'park','blade',standalone?24:1602925022)]);
   }finally{await b.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
