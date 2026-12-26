@@ -1,0 +1,81 @@
+// Exercise the exact release ZIP through the MiniTool SDK. All hosting stays on loopback.
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+const root = path.resolve(__dirname, '..'), out = path.join(root, 'artifacts');
+const sdk = path.join(root, 'node_modules', '@skillbuilder', 'miniapp-simulator');
+const files = {
+  '/jszip.js': path.join(root, 'node_modules', 'jszip', 'dist', 'jszip.min.js'),
+  '/sw.js': path.join(sdk, 'dist', 'sw', 'miniapp-simulator-service-worker.js'),
+  '/release.zip': path.join(root, 'dist', 'xhs-cat-strike.zip')
+};
+for(const f of fs.readdirSync(path.join(sdk,'lib'))) {
+  if (/^index\.js$|^(index|options)-[\w-]+\.mjs$/.test(f)) files['/'+f]=path.join(sdk,'lib',f);
+}
+function serve(req,res) {
+  if (req.url === '/') {
+    res.setHeader('Content-Type','text/html; charset=utf-8');
+    return res.end('<!doctype html><meta charset="utf-8"><div id="mount" style="width:500px;height:960px"></div><script src="/jszip.js"></script>');
+  }
+  const file=files[req.url];
+  if (!file || typeof file!=='string') {res.writeHead(404);res.end();return;}
+  res.setHeader('Content-Type',file.endsWith('.zip')?'application/zip':'application/javascript');
+  res.end(fs.readFileSync(file));
+}
+async function main() {
+  fs.mkdirSync(out,{recursive:true});
+  const server=http.createServer(serve);
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const origin='http://127.0.0.1:'+server.address().port;
+  let browser;
+  try {
+    browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
+    const page=await browser.newPage({viewport:{width:520,height:980},hasTouch:true});
+    const errors=[], blocked=new Set();
+    page.setDefaultTimeout(9000);
+    await page.context().route('**/*',route=>{
+      const url=route.request().url();
+      if(url.startsWith(origin+'/')) return route.continue();
+      blocked.add(new URL(url).hostname);
+      return route.abort();
+    });
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{if(m.type()==='error' && !m.text().includes('Failed to load resource')) errors.push(m.text().slice(0,220));});
+    await page.goto(origin);
+    await page.evaluate(async()=>{
+      const {createMiniAppSimulator}=await import('/index.js');
+      const sim=createMiniAppSimulator({
+        mount:'#mount',renderer:'iframe-service-worker',serviceWorker:{scriptUrl:'/sw.js'},
+        device:'iphone-15-pro',contentMode:'fullscreen',tracker:false
+      });
+      window.sim=sim;
+      const release=await (await fetch('/release.zip')).arrayBuffer();
+      await sim.loadZip(release);
+    });
+    await page.waitForTimeout(850);
+    await page.screenshot({path:path.join(out,'host-home.png')});
+    const frame=page.frames().find(f=>f.url().includes('/index.html'));
+    assert(frame, 'Missing game frame: '+page.frames().map(f=>f.url()).join(', '));
+    const state=()=>frame.evaluate(()=>JSON.parse(window.render_game_to_text()));
+    await frame.waitForFunction(()=>typeof window.render_game_to_text==='function');
+    assert.equal((await state()).screen,'home');
+    await frame.locator('[data-mode="survival"]').tap();
+    await frame.locator('[data-cmd="start"]').tap();
+    await frame.waitForFunction(()=>JSON.parse(window.render_game_to_text()).steps>5);
+    await page.screenshot({path:path.join(out,'host-fight.png')});
+    await frame.locator('#pause').tap();
+    assert.equal((await state()).screen,'pause');
+    await frame.locator('[data-cmd=home]').tap();
+    assert.equal((await state()).screen,'home');
+    assert.deepEqual(errors,[]);
+    if(blocked.size) console.log('External simulator requests blocked:',[...blocked]);
+    console.log('SDK ZIP load, start, combat, pause, return to lobby passed.');
+  } finally {
+    if(browser) await browser.close();
+    server.closeAllConnections();server.close();
+  }
+}
+main().catch(err=>{console.error(err);process.exitCode=1;});

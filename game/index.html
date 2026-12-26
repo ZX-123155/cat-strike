@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>猫猫突击队 · CAT STRIKE</title>
+  <link href="./style.css" rel="stylesheet">
+</head>
+<body>
+  <div id="root">
+    <main id="home" class="preparing">
+      <div id="poster"></div>
+      <div class="glints" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div id="menu">
+        <h1 aria-label="猫猫突击队"><span id="words">猫猫突击队</span><canvas id="logo" width="222" height="86" hidden></canvas></h1>
+        <div id="modes">
+          <button data-mode="survival" class="mode gold"><span data-art="survival"></span><b>生存模式</b><i></i></button>
+          <button data-mode="bomb" class="mode cream"><span data-art="bomb"></span><b>爆破模式</b><i></i></button>
+          <button data-mode="bio" class="mode cream"><span data-art="bio"></span><b>生化模式</b><i></i></button>
+        </div>
+      </div>
+      <div class="tools">
+        <button class="square" id="trophy" data-cmd="ranks" aria-label="生存排行榜" title="生存排行榜" data-ui="trophy"></button>
+        <button class="square sound" aria-label="声音" title="声音" data-ui="sound"></button>
+        <button class="square" id="help" aria-label="玩法说明" title="玩法说明" data-ui="help">?</button>
+      </div>
+      <button id="loading" disabled>正在集结小队…</button>
+    </main>
+    <section id="battle" hidden>
+      <canvas id="world" width="480" height="270" aria-label="第一人称战场"></canvas>
+      <div id="hurt"></div>
+      <div id="hud">
+        <div id="radarWrap"><canvas id="radar" width="160" height="160"></canvas></div>
+        <div id="mission"><div id="stats"></div><div id="objective"></div></div>
+        <div id="topRight">
+          <button class="wallet" id="buy" aria-label="补给商店"><span data-art="coin"></span><span id="cash"></span><span data-ui="cart"></span></button>
+          <button class="square" id="pause" aria-label="暂停" data-ui="pause"></button>
+        </div>
+        <div id="info"><div id="notice"></div><div id="actionBar" hidden><div id="progress"></div></div></div>
+        <div id="vitals"><div id="hpRow"><span data-ui="heart"></span><b id="hp"></b><div id="hpbg"><i id="hpbar"></i></div></div>
+          <div id="armorRow"><span data-art="armor"></span><span id="armor"></span><span id="kills"></span></div>
+        </div>
+        <div id="ammo"><span id="gun"></span><strong id="bullets"></strong><small id="stock"></small></div>
+        <div id="keys"></div>
+        <div id="touch">
+          <div id="stick"><i></i></div>
+          <button data-act="jump" data-ui="jump" aria-label="跳跃"></button>
+          <button data-act="aim" data-ui="aim" aria-label="瞄准"></button>
+          <button data-act="reload" data-ui="reload" aria-label="换弹"></button>
+          <button data-act="cycle" data-ui="cycle" aria-label="换枪"></button>
+          <button data-act="fire" data-ui="fire" aria-label="开火"></button>
+        </div>
+        <button id="special" data-act="use" hidden></button>
+      </div>
+    </section>
+    <section id="overlay" hidden><div id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></div></section>
+  </div>
+  <script defer src="./ui-art.js"></script>
+  <script defer src="./maps.js"></script>
+  <script defer src="./art.js"></script>
+  <script defer src="./sim.js"></script>
+  <script defer src="./render.js"></script>
+  <script defer src="./input.js"></script>
+  <script defer src="./rank.js"></script>
+  <script defer src="./interface.js"></script>
+  <script defer src="./audio.js"></script>
+  <script defer src="./main.js"></script>
+</body>
+</html>

@@ -1,0 +1,170 @@
+// Browser acceptance tests use real keyboard, mouse and multitouch dispatch. No gameplay state is injected.
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const fs=require('node:fs');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require('playwright-core');
+const root=path.resolve(__dirname,'..');
+const entry=pathToFileURL(path.join(root,'game','index.html')).href;
+const output=path.join(root,'artifacts');
+const failures=[];
+const state=p=>p.evaluate(()=>JSON.parse(render_game_to_text()));
+const snap=(p,id)=>p.screenshot({path:path.join(output,id+'.png')});
+const center=async (p,selector)=>{
+  const b=await p.locator(selector).boundingBox();
+  assert(b && b.width>0 && b.height>0,selector+' must be visible');
+  return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};
+};
+async function open(browser,width,height,mobile,host) {
+  const p=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile});
+  p.setDefaultTimeout(5000);
+  p.on('pageerror',e=>failures.push(String(e)));
+  await p.route(/^https?:/,r=>{failures.push('network request '+r.request().url());return r.abort();});
+  if(host) await p.addInitScript(()=>{
+    window.xhs={launchOptions:{miniToolEnv:{}},miniTool:{
+      async getLaunchOptions(){return {miniToolEnv:{buildVersion:9550000}};},
+      async getWindowInfo(){return {safeArea:{top:22},menuButtons:{capsule:{bottom:47,width:110,height:36}}};}
+    }};
+  });
+  await p.goto(entry);
+  await p.evaluate(()=>document.fonts.ready);
+  await p.waitForFunction(()=>document.getElementById('loading').hidden);
+  assert.equal((await state(p)).screen,'home');
+  return p;
+}
+async function assertFit(p) {
+  const dims=await p.evaluate(()=>{
+    const el=document.getElementById('panel');
+    return [el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight];
+  });
+  assert(dims[0]<=1 && dims[1]<=2,'panel overflow '+dims.join('x')+' in '+JSON.stringify(p.viewportSize()));
+}
+async function desktop(browser) {
+  const p=await open(browser,1280,720,false,false);
+  await snap(p,'lobby');
+  await p.locator('.sound').click();
+  assert.equal(await p.locator('.sound').getAttribute('data-ui'),'mute');
+  await p.locator('.sound').click();
+  await p.locator('#help').click();
+  await p.keyboard.press('Escape');
+  await p.locator('[data-mode=survival]').click();
+  await assertFit(p);
+  assert.equal((await state(p)).config.difficulty,'normal');
+  await p.locator('[data-value=easy]').click();
+  await p.locator('[data-cmd=start]').click();
+  assert.equal((await state(p)).difficulty,'easy');
+  await snap(p,'survival');
+  await p.mouse.move(610,340);await p.mouse.down();
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.kills>0);
+  await p.mouse.up();
+  const kill=await state(p);
+  assert(kill.player.ammo<=13 && kill.player.money>=200);
+  await p.keyboard.press('r');
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.ammo===15);
+  await p.keyboard.press('b'); await assertFit(p);
+  await p.locator('[data-good=ammo]').click();
+  const purchased=await state(p);
+  assert.equal(purchased.player.money,kill.player.money-150);
+  assert.equal(purchased.player.reserve,60);
+  await snap(p,'store');
+  await p.keyboard.press('b');
+  await p.keyboard.press('q');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.weapon==='knife');
+  await p.keyboard.press('1');await p.keyboard.press('Space');
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.jump>0);
+  const start=await state(p);
+  await p.keyboard.down('w');await p.keyboard.down('ArrowRight');await p.waitForTimeout(210);
+  await p.keyboard.up('ArrowRight');await p.keyboard.up('w');
+  const moved=await state(p);
+  assert(moved.player.x>start.player.x && moved.player.a>start.player.a);
+  await p.keyboard.press('Escape');
+  const paused=await state(p);await p.waitForTimeout(150);assert.equal((await state(p)).time,paused.time);
+  await p.locator('[data-cmd=help]').click();await p.keyboard.press('Escape');
+  assert.equal((await state(p)).screen,'pause');
+  await p.locator('[data-cmd=home]').click();
+  await p.close();
+  console.log('Desktop — aim, fire, credit, reload, ammo shop, movement, switch, jump, pause and help passed.');
+}
+async function touchBattle(browser,width,height,host) {
+  const p=await open(browser,width,height,true,host);
+  const cdp=await p.context().newCDPSession(p);
+  const event=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const tap=q=>p.locator(q).tap();
+  await tap('[data-mode=survival]');await tap('[data-value=town]');await assertFit(p);await tap('[data-cmd=start]');
+  const v=width<height;
+  if (host&&!v) assert((await p.locator('#pause').boundingBox()).y>=47);
+  const stick=Object.assign(await center(p,'#stick'),{id:1});
+  const fire=Object.assign(await center(p,'[data-act=fire]'),{id:2});
+  const advance=Object.assign({},stick,v?{x:stick.x+34}:{y:stick.y-34});
+  const turn=Object.assign({},fire,v?{y:fire.y+82}:{x:fire.x+82});
+  await event('touchStart',[stick]);await event('touchMove',[advance]);
+  await event('touchStart',[advance,fire]);await p.waitForTimeout(370);
+  await event('touchMove',[advance,turn]);await p.waitForTimeout(100);
+  await event('touchEnd',[]);
+  const s=await state(p);
+  assert(s.player.x>4 && s.player.a>.22 && s.player.ammo<15,'simultaneous movement, drag & fire '+JSON.stringify(s.player));
+  await tap('[data-act=jump]'); await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.jump>0);
+  await tap('[data-act=aim]');await p.waitForSelector('[data-act=aim].on');
+  await tap('[data-act=reload]');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.reload>0);
+  await tap('[data-act=cycle]');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.weapon==='knife');
+  await p.setViewportSize({width:height,height:width});
+  await p.waitForTimeout(100);await tap('#pause');
+  assert.equal((await state(p)).screen,'pause');
+  await tap('[data-cmd=home]');await p.close();
+  console.log('Touch —',width,height,'dual pointers, drag, jump, zoom, reload, switch, rotation and pause passed.');
+}
+async function matrix(browser) {
+  const p=await open(browser,844,390,true,true);
+  const tap=q=>p.locator(q).tap();
+  for(const [level,size,side,id] of [['easy',5,'attack','mill'],['normal',10,'defend','isle'],['hard',20,'defend','mill']]) {
+    await tap('[data-mode=bomb]');
+    for(const n of [level,size,side,id]) await tap('[data-value="'+n+'"]');
+    await assertFit(p);await snap(p,'config-'+size);
+    await tap('[data-cmd=start]');await assertFit(p);
+    const init=await state(p);
+    assert.equal(init.difficulty,level);assert.deepEqual(init.alive,[size,size]);assert.equal(init.phase,'buy');
+    await tap('[data-good=armor]');await snap(p,'buy-'+size);
+    await tap('[data-cmd=ready]');await p.waitForTimeout(240);
+    const fight=await state(p);
+    assert.equal(fight.phase,'fight');assert.equal(fight.player.armor,50);assert.equal(fight.player.money,300);
+    await tap('#pause');await tap('[data-cmd=home]');
+  }
+  await tap('[data-mode=bio]');await tap('[data-value=town]');await tap('[data-value=normal]');await tap('[data-cmd=start]');
+  assert.deepEqual((await state(p)).alive,[12,0]);
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).alive[1]>0,null,{timeout:12000});
+  await snap(p,'bio');await tap('#pause');await tap('[data-cmd=home]');
+  await p.close();
+  console.log('Teams — difficulty matrix, 5v5/10v10/20v20, both sides, purchase and random mother passed.');
+}
+async function geometry(browser) {
+  const p=await open(browser,390,844,true,true);
+  for(const dims of [[390,844],[844,390],[568,320],[320,568],[768,1024],[1366,768]]) {
+    await p.setViewportSize({width:dims[0],height:dims[1]});
+    await p.locator('[data-mode=bomb]').tap();
+    await p.waitForTimeout(50);
+    await snap(p,'size-'+dims[0]);
+    await assertFit(p);
+    await p.locator('header [data-cmd=back]').tap();
+  }
+  await p.locator('[data-mode=survival]').tap();await p.locator('[data-cmd=start]').tap();
+  const active=await state(p);
+  await p.evaluate(()=>{
+    window.restoreHeight=Object.getOwnPropertyDescriptor(window,'innerHeight');
+    Object.defineProperty(window,'innerHeight',{configurable:true,value:0});window.dispatchEvent(new Event('resize'));
+  });
+  await p.waitForTimeout(160);
+  await p.evaluate(()=>{Object.defineProperty(window,'innerHeight',window.restoreHeight);window.dispatchEvent(new Event('resize'));});
+  await p.waitForFunction(t=>JSON.parse(render_game_to_text()).time>t,active.time);
+  await p.close();
+  console.log('Layout — six viewports, delayed native safe areas and zero-height recovery passed.');
+}
+async function run() {
+  fs.mkdirSync(output,{recursive:true});
+  const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
+  try {
+    await desktop(b);await touchBattle(b,844,390,true);await touchBattle(b,390,844,false);
+    await matrix(b);await geometry(b);
+    assert.deepEqual(failures,[]);
+  } finally {await b.close();}
+}
+run().catch(err=>{console.error(err);console.error(failures);process.exitCode=1;});

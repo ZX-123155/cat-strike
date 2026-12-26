@@ -1,0 +1,215 @@
+(function () {
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const config={mode:'survival',map:'dock',size:5,side:'attack',difficulty:'normal'};
+  const root=$('root'), battle=$('battle'), home=$('home');
+  if (!document.createElement('canvas').getContext('2d') || !window.Art || !window.Maps || !window.Textures || !window.Sim || !window.UIArt ||
+      !window.View || !window.Controls || !window.Screens || !window.Ranks) {
+    $('loading').disabled=false;
+    $('loading').textContent='资源加载失败，请点击重试';
+    $('loading').addEventListener('click',()=>location.reload());
+    return;
+  }
+  if (!window.Sfx) {
+    const silent=function(){};
+    window.Sfx={play:silent,unlock:silent,enabled:()=>false,toggle:silent};
+    home.querySelector('.sound').hidden=true;
+  }
+  let s=null, last=0, raf=0, accumulator=0, tick=0, lastInput={}, width=0, height=0;
+  let quality=270, slow=0, warm=0, head=0, safe=0, left=0, right=0, hidden=false;
+  const step=1/60;
+  function safeArea() {
+    const el=document.createElement('div');
+    el.style.cssText='position:fixed;visibility:hidden;'+['top','right','bottom','left'].map(side=>
+      'padding-'+side+':var(--safe-area-inset-'+side+', env(safe-area-inset-'+side+',0px))').join(';');
+    root.appendChild(el);
+    const style=getComputedStyle(el);
+    const vals=['Top','Right','Bottom','Left'].map(side=>parseFloat(style['padding'+side])||0);
+    root.removeChild(el);
+    head=vals[0];right=vals[1];safe=vals[2];left=vals[3];
+  }
+  let viewportVersion=0;
+  async function hostWindow(seq) {
+    const api=window.xhs && window.xhs.miniTool;
+    if (!api || !api.getWindowInfo) return;
+    try {
+      const version=await Ranks.version();
+      if(version<9490 || seq!==viewportVersion) return;
+      const info=await api.getWindowInfo(), area=info.safeArea||{}, buttons=info.menuButtons||{};
+      if(seq!==viewportVersion || document.hidden) return;
+      const valid=r=>r && r.width>0 && r.height>0 && r.bottom>0;
+      const rects=valid(buttons.capsule)?[buttons.capsule]:[buttons.me,buttons.share,buttons.back];
+      head=Math.max(head,area.top||0);
+      rects.filter(valid).forEach(r=>{head=Math.max(head,r.bottom);});
+      if (area.left) left=Math.max(left,area.left);
+      if (area.right) right=Math.max(right,innerWidth-area.right);
+      if (area.bottom) safe=Math.max(safe,innerHeight-area.bottom);
+      layout();
+    } catch(e) { /* Browser and older clients use CSS safe areas. */ }
+  }
+  function layout() {
+    if(document.hidden || !(innerWidth>0 && innerHeight>0) || !Number.isFinite(innerWidth/innerHeight)) return;
+    const vertical=innerWidth<innerHeight;
+    const turn=!!s && vertical;
+    width=turn?innerHeight:innerWidth; height=turn?innerWidth:innerHeight;
+    root.classList.toggle('rotated',turn);
+    root.style.width=width+'px';root.style.height=height+'px';
+    const top=turn?right:head, bottom=turn?left:safe;
+    root.style.setProperty('--head',top+'px');root.style.setProperty('--safe',bottom+'px');
+    root.style.setProperty('--left',(turn?head:left)+'px');root.style.setProperty('--right',(turn?safe:right)+'px');
+    const u=!s&&vertical?Math.min(width/800,(height-head-safe)/850):Math.min(width/(s?1430:1600),(height-top-bottom)/900);
+    document.documentElement.style.fontSize=Math.max(.14,u)+'px';
+    Controls.resize(width,height,turn);
+    if (s) paint(true);
+  }
+  function resize() {
+    const seq=++viewportVersion;
+    Controls.reset(); safeArea();layout();hostWindow(seq);
+  }
+  function playing(){return !!s && !Screens.current() && s.phase!=='end';}
+  function active(){return playing() || (s && Screens.current()==='shop' && s.phase==='buy');}
+  function paint(force) {
+    View.draw(s,width,height,lastInput.aim,!!(lastInput.forward||lastInput.right),quality);
+    Screens.update(s,lastInput.aim,force);
+  }
+  function start() {
+    s=Sim.create(config.mode,config.map,config.size,config.side,undefined,config.difficulty);
+    lastInput={};quality=270;slow=0;warm=0;tick=0;
+    Screens.close(); Controls.reset();
+    home.hidden=true; battle.hidden=false;
+    layout();
+    if (s.phase==='buy') Screens.shop(s);
+    wake();
+  }
+  function lobby() {
+    s=null;Controls.reset();Screens.close();
+    home.hidden=false; battle.hidden=true;layout();stop();
+  }
+  function toggleSound() {
+    Sfx.toggle();
+    const el=home.querySelector('.sound');
+    el.dataset.ui=Sfx.enabled()?'sound':'mute';
+    el.setAttribute('aria-label',Sfx.enabled()?'关闭音效':'开启音效');
+    UIArt.populate(home.querySelector('.tools'));
+    if(Screens.current()==='pause') Screens.pause(s,Sfx.enabled());
+  }
+  function back() {
+    const shown=Screens.current();
+    if (!shown && s) return command('pause');
+    if (shown==='ranks') {
+      if (s && s.phase==='end') return Screens.end(s);
+      if (Screens.rankOrigin()==='setup') return Screens.setup(config);
+      return Screens.close();
+    }
+    if (shown==='end') return lobby();
+    if (shown==='help' && Screens.fromPause() && s) return Screens.pause(s,Sfx.enabled());
+    Screens.close();Controls.reset();
+    if(s) {lastInput={};paint(true);wake();}
+  }
+  function command(which) {
+    const shown=Screens.current();
+    if(which==='back') back();
+    if(which==='ranks') Screens.ranks(config.difficulty,shown);
+    if(which==='help') Screens.help(!!s);
+    if(which==='sound') toggleSound();
+    if(which==='home') lobby();
+    if(which==='start') start();
+    if (!s) return;
+    if(which==='pause' && (!shown || shown==='shop')) {
+      Screens.pause(s,Sfx.enabled());stop();
+    } else if(which==='ready' && s.phase==='buy' && (!shown||shown==='shop')) {
+      Sim.ready(s);Screens.close();Controls.reset();wake();
+    } else if(which==='shop') {
+      if(shown==='shop') back();
+      else if(!shown&&!s.player.dead&&(s.mode==='survival'||s.phase==='buy')) Screens.shop(s);
+    }
+  }
+  function click(e) {
+    const el=e.target.closest('button');
+    if(!el||el.disabled||el.dataset.act) return;
+    Sfx.unlock();Sfx.play('click');
+    if(el.dataset.mode) {
+      config.mode=el.dataset.mode;config.map=config.mode==='bomb'?'mill':'dock';
+      Screens.setup(config);
+    } else if(el.dataset.rank) Screens.rankAction(el.dataset.rank);
+    else if(el.dataset.choice) Screens.choose(el,config);
+    else if(el.dataset.good) {const msg=Sim.buy(s,el.dataset.good);Screens.shop(s,msg);Screens.update(s,false,true);}
+    else if(el.classList.contains('sound')) toggleSound();
+    else command(el.dataset.cmd || (el.id==='buy'?'shop':el.id));
+  }
+  function advance(dt) {
+    accumulator+=dt;
+    if(accumulator<step) return;
+    while(accumulator>=step && active()) {
+      const phase=s.phase;
+      lastInput=playing()?Controls.read(step):{};
+      Sim.step(s,lastInput,step);
+      accumulator-=step;tick++;
+      if (s.phase==='end') {
+        paint(true);
+        if (s.mode==='survival') Ranks.record(s).then(Screens.rankUpdate);
+        Screens.end(s);
+        break;
+      }
+      if (phase!==s.phase) {
+        if (s.phase==='buy') {paint(true);Screens.shop(s);}
+        else if (Screens.current()==='shop') {Screens.close();Controls.reset();}
+      }
+    }
+    if(!s) return;
+    if(Screens.current()==='shop' && s.phase==='buy') {Screens.tickShop(s);Screens.update(s,false,false);}
+    else if(!Screens.current()) paint(false);
+  }
+  function loop(now) {
+    raf=0;
+    if (!active()||hidden) return;
+    const dt=last?Math.min(.1,Math.max(0,(now-last)/1000)):step;
+    last=now;
+    if (playing() && warm++>16) {
+      slow=Math.max(0,slow+(dt>.032?1:-.25));
+      if (slow>12 && quality>180) {quality-=45;slow=0;}
+    }
+    advance(dt);
+    if(active()&&!hidden) raf=requestAnimationFrame(loop);
+  }
+  function stop() {
+    if(raf) cancelAnimationFrame(raf);
+    raf=last=accumulator=0;
+  }
+  function wake() {
+    stop();if(active()&&!hidden) raf=requestAnimationFrame(loop);
+  }
+  function suspend() {
+    Controls.reset();
+    if(s && active()) command('pause');
+    stop();
+  }
+  document.addEventListener('visibilitychange',()=>{
+    hidden=document.hidden;
+    if(hidden) suspend();
+    else {resize();if(active()) wake();}
+  });
+  window.addEventListener('blur',suspend);
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('resize',resize);
+  Controls.bind({playing:playing,command:command,state:()=>s});
+  Sim.onSound=Sfx.play;
+  UIArt.populate(document);
+  document.addEventListener('click',click);
+  resize();
+  Ranks.init().then(Screens.rankUpdate);
+  home.classList.remove('preparing');
+  $('loading').hidden=true;
+
+  // Read-only state for browser playtests, independent of renderer resolution.
+  window.render_game_to_text=function(){
+    const data={screen:Screens.current()||(s?'battle':'home'),config:config,steps:tick};
+    if (s) Object.assign(data,{
+      map:s.map.name,mode:s.mode,difficulty:s.difficulty,phase:s.phase,time:s.time,timer:s.timer,wave:s.wave,round:s.round,
+      coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
+      action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
+      canHero:s.canHero,buff:s.buff,others:s.actors.filter(a=>!a.dead).map(a=>[a.kind,a.team,a.x,a.y,a.hp])
+    });
+    return JSON.stringify(data);
+  };
+}());
