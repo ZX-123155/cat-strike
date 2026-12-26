@@ -1,0 +1,76 @@
+/* 主界面入口和战斗中的解锁提示 */
+#rewards b{display:none}
+@media (min-aspect-ratio:14/10) and (orientation:landscape) {
+  #rewards{position:absolute;top:256rem;right:0;width:100%;height:66rem;margin:0}
+  #rewards b{display:inline;font-size:30rem}
+  #rewards canvas{width:50rem;height:50rem;margin-right:8rem}
+}
+#soundLine button:first-child{margin-left:0}
+#rewardToast{position:absolute;z-index:11;top:calc(var(--head) + 122rem);right:calc(var(--right) + 36rem);
+  display:flex;pointer-events:none;align-items:center;color:#fff7df;padding:8rem 17rem 8rem 5rem;
+  font-size:32rem;white-space:nowrap;background:#142d4ef7;border:4rem solid var(--ink);border-radius:10rem;
+  box-shadow:inset 0 3rem #5880a0,0 5rem var(--ink),0 9rem #0002;animation:rewardIn .21s ease-out both}
+#rewardToast canvas{width:86rem;height:86rem;margin-right:8rem}
+#rewardToast small,.caseHeader small{display:block;font-size:27rem;margin-top:7rem;color:#ffdf79}
+@keyframes rewardIn{from{transform:translateX(40rem);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#rewardToast{animation:none}}
+/* 尺寸沿用大厅和横屏战场的逻辑像素 */
+#panel.rewards{width:1260rem}
+.rewards .content{padding:17rem 24rem 20rem}
+.caseHeader{display:flex;align-items:center;background:#254e73;color:#fff9e0;border:5rem solid var(--ink);
+  border-radius:8rem;box-shadow:inset 0 4rem #467a9a,inset 0 -6rem #183558;padding:0 19rem 3rem 3rem}
+.caseHeader b{font-size:39rem;letter-spacing:2rem}
+.caseHeader small{color:#ceeeff}
+.caseHeader .chip{flex:0 0 220rem;margin-left:auto;white-space:nowrap}
+.caseHeader .chip:disabled{opacity:1;--face:#1b3558;--light:#315c81;--edge:#132844;color:#ffed9b}
+#heroCharm canvas{width:112rem;height:112rem;margin-right:15rem}
+.medalTray,.challenges{display:grid;grid-gap:12rem;margin-top:17rem}
+.medalTray{grid-template-columns:repeat(8,minmax(0,1fr))}
+.charmTile{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:30rem;
+  border:4rem solid #152b4a;background:#315e88;border-radius:8rem;box-shadow:inset 0 -6rem #204469,0 4rem var(--ink);
+  padding:0 6rem 13rem;color:#fff5cd}
+.charmTile canvas{width:91rem;height:91rem}
+.charmTile.locked{color:#bdd1dd;background:#334961;box-shadow:inset 0 -6rem #243951,0 4rem var(--ink)}
+.charmTile.locked canvas{filter:saturate(.8);opacity:.68}
+.charmTile.locked:before,.charmTile.locked:after{position:absolute;content:"";right:10rem;top:16rem;width:18rem;height:14rem;background:#c0d0db}
+.charmTile.locked:before{width:8rem;height:9rem;border:3rem solid #c0d0db;border-bottom:0;background:none;right:12rem;top:6rem;border-radius:6rem 6rem 0 0}
+.charmTile.worn{background:#126c70;box-shadow:inset 0 -6rem #144351,0 4rem var(--ink);color:white}
+.charmTile.worn:after{content:"";position:absolute;right:12rem;top:9rem;width:10rem;height:18rem;
+  border:solid #8affc9;border-width:0 5rem 5rem 0;transform:rotate(45deg)}
+.charmTile[aria-pressed=true]{outline:5rem solid #ffda46;outline-offset:-9rem;color:#fff7b1}
+.challenges{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:20rem}
+.challenge{background:#fdfefd;position:relative;display:flex;align-items:center;white-space:nowrap;min-height:73rem;
+  border:3rem solid #7899b1;border-radius:6rem;font-size:30rem;overflow:hidden;padding:0 15rem 5rem}
+.challenge span{font-size:27rem;margin-left:20rem;color:#33516a}
+.challenge em{font-size:27rem;color:#255579;font-style:normal;margin-left:auto}
+.challenge:after,.challenge i{position:absolute;bottom:0;left:0;content:"";width:100%;height:6rem;background:#c4d9e8}
+.challenge i{background:#1e9edf;z-index:1}
+.challenge.done{background:#d7f9ea;border-color:#388878}
+.challenge.done i{background:#19b08a}
+.challenge.done em{color:#006954}
+#caseStatus{color:#35576f;font-size:26rem;line-height:1;text-align:center;margin-top:17rem}
+@media (orientation:portrait){
+  #root:not(.rotated) .rewards .content{padding:18rem 20rem 25rem}
+  #root:not(.rotated) .rewards .medalTray{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #root:not(.rotated) .rewards .caseHeader .chip{flex-basis:166rem;font-size:29rem}
+  #root:not(.rotated) .caseHeader b{font-size:34rem}
+  #root:not(.rotated) .caseHeader small{font-size:24rem}
+  #root:not(.rotated) #heroCharm canvas{margin-right:5rem;width:100rem;height:100rem}
+}
+@media (orientation:portrait) and (max-aspect-ratio:3/5){
+  #root:not(.rotated) .challenges{grid-template-columns:1fr}
+  #root:not(.rotated) .challenge{min-height:80rem;font-size:33rem}
+  #root:not(.rotated) .challenge span,#root:not(.rotated) .challenge em{font-size:30rem}
+}
+@media (orientation:portrait) and (min-aspect-ratio:1/2) and (max-aspect-ratio:3/5){
+  #root:not(.rotated) .challenge{min-height:62rem}
+  #root:not(.rotated) .challenges{grid-gap:9rem}
+  #root:not(.rotated) .charmTile canvas{width:80rem;height:80rem}
+}
+@media (orientation:portrait) and (min-aspect-ratio:3/5){
+  #root:not(.rotated) .challenges{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #root:not(.rotated) .challenge{display:block;min-height:91rem;padding:10rem 10rem 14rem}
+  #root:not(.rotated) .challenge span{display:block;margin:5rem 0 0;font-size:25rem}
+  #root:not(.rotated) .challenge em{position:absolute;top:11rem;right:10rem}
+  #root:not(.rotated) .charmTile canvas{width:75rem;height:75rem}
+}

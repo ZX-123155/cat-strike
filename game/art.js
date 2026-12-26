@@ -552,10 +552,375 @@
       b(ink,x,30,6,6); r(steel,x+1,31,4); r(orange,x+2,33,2,2);
     }
   }
-  function sprite(kind, frame, team) {
-    const f=frame&3, key=kind+f+team;
+  // 朝向按相机视图分八档。右前、右侧、右后、正后分别绘制，再镜像得到左向。
+  // 先绘制远侧附件，再画身体、转向的头盔和靠近镜头的装备，避免背面仍能看到眼睛。
+  function boots(d,f,dir,col,big) {
+    const {b,r}=d,w=big?12:9,half=dir===2?3:big?7:5;
+    const step=[0,1,0,-1][f];
+    for(const sign of [1,-1]) {
+      const stride=dir===4?0:step*(dir===2?4:2);
+      const x=20-Math.floor(w/2)+(half+stride)*sign;
+      const y=sign*step===1?31:33;
+      b(ink,x,y,w,7);r(navy,x+1,y+1,w-2,5);
+      r(col,x+1,y+1,w-2,2);r(steel,x+2,y+4,w-3);
+      if(dir===2) {r(ink,x+w-2,y+3,4,4);r(steel,x+w-1,y+4,2);}
+    }
+  }
+  function fieldPack(d,kind,dir,col) {
+    const {b,r,l}=d;
+    const x=[0,2,3,5,10][dir], w=[0,9,11,16,20][dir], y=dir<3?16:20;
+    if(kind==='flamer'||kind==='toxic') {
+      const heat=kind==='flamer';
+      const first=dir===4?10:x;
+      for(let i=0;i<(dir>=3?2:1);i++) {
+        tank(d,first+i*9,heat?red:lime,heat?pink:mint,heat?rose:grass);
+        r(heat?gold:'#bd73ff',first+i*9+3,21,4,3);
+      }
+      return;
+    }
+    b(ink,x,y,w,35-y,2);
+    b(navy,x+1,y+2,w-2,31-y);
+    const cap=kind==='medic'?white:col;
+    r(cap,x+2,y+2,w-4,4);
+    r(ink,x+1,y+6,w-2,2);
+    r(steel,x+2,y+9,w-4,2);
+    if(kind==='medic') {
+      r(col,x+1,y+1,w-2,32-y);
+      const cx=x+Math.floor(w/2), cy=Math.round((y+34)/2);
+      r(white,cx-1,cy-4,3,9);r(white,cx-3,cy-1,7,3);
+    } else if(kind==='hero' && dir>=3) {
+      paw(d,x+(w>>1)-6,y+2,gold);
+    } else if(kind==='elite') {
+      const cx=x+Math.floor(w/2);
+      l(gold,x+1,y+6,cx,y+10,2);l(gold,cx,y+10,x+w-3,y+6,2);
+    } else if(kind==='sniper') {
+      r(ink,x+1,y-6,3,12);r(red,x+1,y-7,3,2);
+      r(rose,x+2,y+3,w-4,3);
+    } else if(kind==='shield') {
+      for(let i=2;i<w-3;i+=4) l(gold,x+i,y+10,x+i+2,y+8,2);
+    } else {
+      r(ink,x+(w>>1)-1,y+4,3,5);r(sky,x+(w>>1)-1,y+5,3,2);
+    }
+  }
+  function turnedShield(d,dir) {
+    const {b,r,l}=d;
+    const x=[0,19,32,22,4][dir],w=[0,21,6,16,32][dir];
+    b(ink,x,14,w,24,2);b(steel,x+1,16,w-2,20);
+    r(sky,x+1,17,2,17);
+    if(dir===2) {
+      r(navy,x+2,17,2,18);
+      for(const y of [19,27,32]) r(gold,x+1,y,4,2);
+      return;
+    }
+    r(navy,x+3,17,w-5,18);b(ink,x+3,18,w-6,7);
+    r(teal,x+4,19,w-8,4);r(ice,x+4,19,w-9,1);
+    if(dir===1) {
+      r(ink,x+2,26,w-4,8);
+      for(const j of [3,9,15]) l(orange,x+j,30,x+j+2,27,2);
+      l(white,x+6,22,x+9,19,1);
+    } else {
+      for(const i of [x+2,x+w-6]) {
+        b(ink,i,25,5,9);r(sky,i+1,27,2,5);r(orange,i+1,25,3,2);
+      }
+    }
+  }
+  function sideArm(d,kind,dir,col) {
+    const {b,r,l}=d, long=kind==='sniper';
+    const tip=dir===1?35:dir===2?37:35,h=dir===1?29:dir===2?27:24;
+    const start=dir===1?12:dir===2?14:19;
+    b(ink,start,h-2,tip-start+2,7);
+    r(steel,start+2,h,tip-start-3,3);r(sky,start+4,h-1,9);
+    r(col,start+5,h,7,3);r(ink,start+7,h+1);r(ink,start+9,h+1);
+    l(ink,start+6,h+3,start+7,h+6,3);
+    if(long) {
+      b(ink,20,h-6,12,5);r(steel,21,h-5,8,2);r(red,29,h-5,2,3);
+      r(ink,29,h,11,3);r(sky,31,h,6);r(ink,37,h-1,3,5);
+    } else {
+      b(ink,tip-4,h-3,7,8);r(steel,tip-3,h-2,5,2);
+      r(col,tip-3,h+1,4,2);
+    }
+    if(dir<3) {
+      b(ink,start+1,h+1,8,6);r(col,start+2,h+2,5,3);
+      b(ink,26,h+1,6,6);r(steel,27,h+2,4,3);
+    }
+  }
+  function catProfile(d,dir,hero) {
+    const {p,b,r,l}=d;
+    const back=dir>=3, edge=dir===2?35:34;
+    p(ink,[6,15,7,0,10,0,16,5,23,5,30,0,33,0,34,16]);
+    p(orange,[8,14,9,2,17,9,22,9,31,2,32,13]);
+    p(back?rust:rose,[10,12,10,6,15,11,26,11,30,6,30,12]);
+    b(ink,7,6,edge-6,21,6);b(orange,9,10,edge-10,15,4);
+    b(ink,6,3,28,15,5);b(navy,8,5,24,11,4);r(steel,12,5,14,2);
+    r(ink,6,11,28,3);r(hero?gold:teal,8,12,12);
+    if(back) {
+      b(ink,7,11,dir===4?26:20,11,3);
+      r(navy,9,13,dir===4?22:16,6);
+      r(steel,12,15,10,2);r(hero?gold:teal,12,18,6);
+      for(const x of [13,19,25]) r(rust,x,22,3,3);
+    } else {
+      const visor=hero?gold:teal;
+      b(ink,dir===1?18:24,8,dir===1?17:12,8,2);
+      b(visor,dir===1?19:25,9,dir===1?8:10,6);
+      l(white,dir===1?20:26,12,dir===1?22:28,10);
+      if(dir===1) {r(visor,29,9,4,5);r(white,30,10,2);}
+      b(ink,dir===1?21:26,16,4,6);r(white,dir===1?22:27,17);
+      if(dir===1) {r(ink,30,16,2,5);r(white,30,17);}
+      b(ink,dir===1?23:26,20,11,7);b(white,dir===1?22:25,20,11,5);
+      r(brown,dir===1?26:32,20,3,2);
+      r(brown,dir===1?27:32,22,1,2);
+      r(rust,15,19,4,2);r(pink,19,22,3);
+      l(ink,dir===1?18:22,21,dir===1?15:19,20);
+    }
+    const ear=dir===1?11:dir===2?15:dir===3?24:27;
+    b(ink,ear,12,7,10);b(steel,ear+1,13,5,7);r(navy,ear+2,14,3,5);
+    if(dir===4) {b(ink,6,12,7,10);b(steel,7,13,5,7);r(navy,8,14,3,5);}
+    r(ink,8,25,22,4);r(red,9,26,20,2);
+    l(ink,2,23,11,25,5);l(red,3,24,11,26,3);
+  }
+  function helmet(d,kind,dir,col) {
+    const {p,b,r,l}=d;
+    const med=kind==='medic',elite=kind==='elite',iceUnit=kind==='frost',tox=kind==='toxic';
+    const hood=kind==='sniper',fire=kind==='flamer',back=dir>=3;
+    const main=med?white:hood?night:col;
+    const shade=med?jade:iceUnit?'#1d72c7':elite?rust:tox?'#6b3aaa':rose;
+    const rim=med?col:iceUnit?ice:elite?gold:tox?'#d89fff':fire?gold:pink;
+    const x=dir===2?8:6,w=dir===2?25:28;
+    if(hood) {
+      p(ink,[2,26,7,10,14,2,26,2,33,11,37,26]);
+      p(rose,[4,24,9,10,15,4,25,4,31,11,35,24]);
+    }
+    b(ink,x,4,w,23,6);b(shade,x+2,6,w-4,18,5);
+    b(main,x+2,6,w-6,13,4);r(rim,x+6,6,w-13,2);
+    r(ink,x+1,13,w-2,3);r(shade,x+2,13,w-4);
+    if(back) {
+      b(ink,dir===3?7:9,15,dir===3?15:22,9,2);
+      r(navy,dir===3?9:11,16,dir===3?11:18,5);
+      r(steel,dir===3?10:12,17,8,1);r(col,dir===3?10:12,19,5);
+      if(dir===3) {
+        b(ink,22,12,9,13,2);b(main,24,14,5,8);
+        r(shade,25,16,3,5);r(rim,25,14,3);
+        r(ink,31,15,4,7);
+      }
+    } else {
+      const front=dir===1?15:23;
+      b(ink,front,13,36-front,12,3);
+      b(navy,front+1,15,33-front,8,2);
+      const eye=iceUnit||med?teal:elite?red:gold;
+      l(eye,front+2,16,front+6,18,2);r(white,front+3,16);
+      if(dir===1) l(eye,28,18,31,16,2);
+      b(ink,front+4,21,10,6);r(steel,front+5,22,7);
+      for(const n of [6,8,10]) r(navy,front+n,23,1,2);
+      if(tox||hood) {
+        b(ink,front-1,11,12,12,3);b(tox?jade:rose,front+1,13,8,8,2);
+        b(tox?lime:red,front+2,14,6,6);r(white,front+3,14,2,2);
+        if(tox) {b(ink,front,20,8,7);r(col,front+1,21,6,4);r(shade,front+2,22,4,2);}
+      }
+      b(ink,front-6,13,7,10);b(main,front-5,14,5,7);r(shade,front-4,17,3,3);
+    }
+    const center=[0,25,29,12,20][dir];
+    if(med) {
+      b(ink,center-6,3,12,12,2);r(white,center-5,4,10,10);
+      r(col,center-4,7,8,3);r(col,center-2,5,3,8);
+    } else if(elite||iceUnit) {
+      for(const j of [-1,0,1]) {
+        const v=18+j*9, offset=j*4;
+        p(ink,[v+offset,1,v+6,10,v+3,15,v-4,15,v-5,10]);
+        p(col,[v+offset,4,v+4,10,v+2,13,v-3,13,v-3,10]);
+        l(iceUnit?white:sun,v+offset,5,v-2,10);
+      }
+      r(shade,10,12,20,2);
+      if(elite) r(sun,11,12,17);
+    } else if(fire) {
+      p(ink,[center-8,11,center-6,4,center-4,6,center,0,center+6,10,center+4,14,center-5,14]);
+      p(orange,[center-6,11,center-5,8,center-3,9,center,4,center+4,10,center+3,13,center-4,13]);
+      r(sun,center-2,9,3,4);
+    } else if(!tox && !hood) {
+      r(rose,center-3,6,6,7);r(gold,center-2,6,3,7);
+    }
+  }
+
+  function turnedInfected(d,f,dir,mother) {
+    const {b,r,p,l}=d, side=dir===2, back=dir>2;
+    const skin=mother?'#92ee32':lime, left=side?8:5;
+    // 尾巴向移动方向的反侧摆动，后视角可见爪垫和背部斑纹。
+    const tip=[26,24,25,27][f];
+    l(ink,2,tip,6,31,5);l(ink,6,31,15,29,5);
+    l(skin,3,tip+1,7,32,3);l(grass,7,32,15,30,3);
+    b(ink,9,22,22,13,4);r(jade,12,26,16,6);
+    if(dir!==4) {
+      b(ink,25,dir===3?21:24,14,8,2);r(grass,28,dir===3?23:26,9,4);
+    }
+    const nearEar=dir===1?8:dir===2?13:dir===3?23:24;
+    const farEar=dir===3||dir===4?6:25;
+    for(const x of [farEar,nearEar]) {
+      p(ink,[x,15,x,2,x+3,2,x+11,12,x+11,15]);
+      p(grass,[x+2,14,x+2,4,x+9,12]);
+      if(!back) p(rose,[x+3,13,x+3,7,x+8,12]);
+    }
+    b(ink,left,7,side?28:30,22,6);b(jade,left+2,9,side?24:26,18,5);
+    b(grass,left+2,9,side?23:25,16,4);b(skin,left+3,9,side?22:23,13,4);
+    r(mint,left+7,9,7,2);
+    if(back) {
+      const cx=dir===3?15:20;
+      for(const x of [cx-5,cx,cx+5]) {
+        const n=x===cx?7:5;
+        r(grass,x-1,9,3,n);r(jade,x,9,2,n-2);
+      }
+      l(grass,cx-7,19,cx-4,20,2);l(grass,cx-2,19,cx+1,20,2);
+      r(ink,cx-5,25,11,4);r(mother?rose:jade,cx-4,26,9,2);
+      if(dir===3) {r(grass,28,15,4,2);r(grass,29,18,3,2);}
+    } else {
+      const x=side?23:15;
+      b(ink,x,14,9,8,2);b(mother?red:gold,x+1,15,7,6);
+      r(ink,x+4,15,2,5);r(white,x+1,15,2,2);
+      l(ink,x,12,x+6,15,2);
+      if(dir===1) {
+        b(ink,27,14,6,8);r(mother?red:gold,28,15,4,5);r(ink,29,16,2,4);
+        l(ink,27,15,31,12,2);
+      }
+      b(ink,x+3,21,10,6);r(white,x+4,21,2,3);r(white,x+10,21,2,3);
+      r(pink,x+7,24,3,2);
+      r(grass,left+3,16,4,2);r(jade,left+5,19,3,2);
+    }
+    const band=dir===3?25:dir===4?21:11;
+    l(ice,band,8,band+4,12,2);l(white,band,12,band+4,8,2);
+    if(mother) {
+      const x=[0,13,15,10,11][dir];
+      p(ink,[x,0,x+6,4,x+9,0,x+12,4,x+18,0,x+16,10,x+2,10]);
+      p(gold,[x+2,4,x+7,6,x+9,3,x+11,6,x+16,4,x+15,9,x+3,9]);
+      r(rust,x+3,8,12);r(red,x+8,6,3,2);
+    }
+    for(const i of dir===4?[0,1]:[0]) {
+      const x=[0,13,19,21,5][dir]+i*20,y=(f===1?26:27)-i;
+      b(ink,x,y,dir===4?10:16,8,2);b(grass,x+2,y+1,dir===4?6:13,6);
+      r(skin,x+2,y+1,dir===4?5:11,2);
+      for(let j=0;j<3;j++) r(white,x+3+j*2,y+4,1,3);
+    }
+  }
+
+  function turnedDrone(d,f,dir) {
+    const {b,r,l,p}=d;
+    const fore=dir===1, side=dir===2, rear=dir===4;
+    const span=f%2?4:8;
+    const props=rear?[[8,11],[31,11]]:side?[[21,9],[16,15]]:[[29,9],[10,14]];
+    for(const [x,y] of props) {
+      l(ink,x-1,y+5,18,23,4);
+      r(ink,x-2,y,5,11);b(ink,x-5,y+4,11,6);
+      r(red,x-4,y+5,9,3);r(pink,x-3,y+5,5);
+      r(ink,x-span,y,span*2+1,3);r(ice,x-span+1,y,span*2-1);r(steel,x-1,y+1,3,2);
+    }
+    if(!rear) {
+      p(ink,[1,13,5,13,15,20,17,28,3,26]);
+      p(red,[3,16,12,22,13,26,5,24]);r(gold,5,21,4,2);
+    }
+    b(ink,6,17,29,15,5);b(rose,8,19,25,10,3);b(red,9,19,20,8,2);
+    r(pink,12,19,12,2);
+    if(fore||side) {
+      const x=side?27:22;
+      b(ink,x-4,20,37-x,10,2);b(navy,x-2,22,33-x,6);
+      b(red,x,21,8,8,2);b(gold,x+1,22,6,6);r(white,x+2,23,3,3);
+      r(ink,9,23,7,3);r(orange,10,24,4);
+    } else {
+      for(const x of rear?[10,22]:[7,16]) {
+        b(ink,x,21,9,9,2);r(steel,x+1,23,7,5);r(night,x+2,24,5,3);
+        r(teal,x+3,24,3,2);
+      }
+      if(!rear) {r(ink,27,23,6,4);r(orange,27,24,4);}
+    }
+    for(const x of rear?[10,24]:[14,25]) {
+      b(ink,x,30,7,6);r(steel,x+1,31,5,2);
+      if(!rear) r(orange,x+4,33,2,2);
+    }
+    if(side) {
+      b(ink,10,19,12,6);r(red,11,20,10,3);r(gold,12,21,5);
+    }
+  }
+
+  function turnedMech(d,dir) {
+    const {b,r,l}=d,back=dir>2;
+    b(ink,6,16,28,19,4);b(rose,8,18,24,14,3);
+    if(dir!==4) {
+      b(ink,24,9,15,21,4);r(red,26,12,10,13);r(gold,29,14,8,4);
+    }
+    b(ink,6,2,28,23,5);b(rose,8,4,24,18,4);
+    b(red,9,4,21,13,3);r(pink,13,4,11,2);
+    if(back) {
+      b(ink,dir===3?9:11,9,18,12,2);
+      for(let i=0;i<3;i++) r(steel,dir===3?11:13,11+3*i,14,2);
+      r(gold,dir===3?11:13,12,7);
+    } else {
+      const x=dir===1?14:21;
+      b(ink,x,9,36-x,12,3);r(navy,x+1,11,33-x,6);
+      l(red,x+1,12,x+6,15,3);l(sun,x+2,13,x+6,15,2);
+      if(dir===1) {l(red,25,15,30,12,3);l(sun,25,15,30,13,2);}
+      b(ink,x+4,18,10,6);r(steel,x+5,19,7);
+    }
+    for(const x of dir===4?[0,27]:[dir===2?7:1]) {
+      b(ink,x,8,13,23,3);b(rose,x+1,10,11,17,2);
+      b(red,x+2,10,9,10,2);r(pink,x+3,10,7,2);r(gold,x+1,15,11,3);
+      r(ink,x+3,0,6,12);r(orange,x+4,2,4,8);r(sun,x+4,2,2,5);
+    }
+    if(back) {
+      const x=dir===3?6:11;
+      b(ink,x,17,18,17,3);b(navy,x+2,19,14,13,2);
+      b(ink,x+4,20,10,10,2);b(orange,x+5,21,8,8,2);
+      r(sun,x+7,23,4,4);r(white,x+7,23,2,2);
+      r(steel,x+4,30,10);
+    }
+    if(dir!==4) {
+      const x=dir===1?5:dir===2?10:22,y=dir===3?18:22;
+      b(ink,x,y,39-x,12,3);b(navy,x+2,y+2,35-x,8,2);
+      r(steel,x+3,y+2,31-x,2);r(gold,x+4,y+5,7,3);
+      for(const a of [27,31]) r(ink,a,y+1,2,10);
+      b(ink,dir===1?20:31,y-1,dir===1?14:8,14,2);
+      r(steel,dir===1?22:33,y+1,dir===1?10:4,10);
+      if(dir===1) {b(ink,23,y+2,8,8,2);r(orange,25,y+4,4,4);r(sun,25,y+4,2,2);}
+    }
+  }
+
+  function turned(d,g,kind,f,team,dir) {
+    const {b,r}=d, ally=team===0, shield=kind==='shield';
+    const bio=kind==='zombie'||kind==='mother', big=kind==='boss';
+    const col=bio?grass:ally?navy:specialistColors[kind]||red;
+    if(kind==='drone') {
+      g.translate(0,[2,3,4,3][f]);turnedDrone(d,f,dir);return;
+    }
+    boots(d,f,dir,col,big);
+    g.translate(0,f%2);
+    if (bio) {turnedInfected(d,f,dir,kind==='mother');return;}
+    if (big) {turnedMech(d,dir);return;}
+    if (dir>2) {
+      if (shield) turnedShield(d,dir);
+      else if(dir===3) sideArm(d,kind,dir,col);
+    }
+    b(ink,dir===2?11:8,22,dir===2?18:24,13,3);
+    b(col,dir===2?13:10,24,dir===2?14:20,9,2);r(night,13,27,14,6);
+    if(dir<3) fieldPack(d,kind,dir,col);
+    if(ally) catProfile(d,dir,kind==='hero');
+    else helmet(d,kind,dir,col);
+    const shoulder=dir===1?7:dir===2?11:dir===3?17:7;
+    b(ink,shoulder,23,9,11,2);b(col,shoulder+1,25,7,6);
+    r(ally?steel:ice,shoulder+2,25,4);
+    if(dir>=3) fieldPack(d,kind,dir,col);
+    else if(shield) turnedShield(d,dir);
+    else sideArm(d,kind,dir,ally?orange:col);
+    if(dir===4) {b(ink,27,24,7,10);r(col,28,26,5,4);}
+  }
+
+  function sprite(kind, frame, team, direction) {
+    const f=frame&3, dir=direction&7, key=kind+f+team+':'+dir;
     if (sprites[key]) return sprites[key];
     const c=canvas(40), g=c.getContext('2d'), d=pen(c), {b,r,l}=d;
+    if (dir>4) {
+      g.translate(40,0);g.scale(-1,1);
+      g.drawImage(sprite(kind,f,team,8-dir),0,0);
+      return (sprites[key]=c);
+    }
+    if (dir) {
+      turned(d,g,kind,f,team,dir);
+      return (sprites[key]=c);
+    }
     const bio=kind==='zombie'||kind==='mother', ally=team===0, big=kind==='boss';
     const color=bio?grass:ally?navy:specialistColors[kind]||red;
     const lift=f%2;

@@ -1,8 +1,13 @@
-// node tests/progression.cjs [每图种子数] [目标波数] [--classic|--baseline|--light-elite|--costly-defense] [--jsonl] [--trace]
+// node tests/progression.cjs [每图种子数] [目标波数] [--new-maps] [--weapons] [--head] [--hip] [--jsonl] [--trace]
+// 可选一项历史参数对照 [--classic|--baseline|--light-elite|--costly-defense]
 // 只用真实动作、公开商店与固定时步，绝不改写角色状态、奖励或战斗结算。
 'use strict';
 const assert = require('node:assert/strict');
+const { track } = require('./balance.cjs');
 const args = process.argv.slice(2);
+const weapons = args.includes('--weapons') ? ['pistol','rifle','mg','sniper','knife'] : ['rifle'];
+const zone = args.includes('--head') ? 'head' : 'body';
+const hip = args.includes('--hip');
 const controls = ['--classic', '--baseline', '--light-elite', '--costly-defense'].filter(k => args.includes(k));
 assert.ok(controls.length <= 1, '一次只比较一项改动');
 const classic = controls[0] === '--classic';
@@ -31,7 +36,9 @@ const [count = 8, horizon = 12] = numbers;
 const trace = args.includes('--trace');
 const jsonl = args.includes('--jsonl') || trace;
 assert.ok(Number.isInteger(count) && count > 0 && Number.isInteger(horizon) && horizon > 0);
-const maps = ['dock','town'], difficulties = ['easy','normal','hard'];
+const newMaps = args.includes('--new-maps');
+const maps = newMaps ? ['pine','market'] : ['dock','town'];
+const difficulties = ['easy','normal','hard'];
 const arrivals = { medic: 3, flamer: 4, elite: 5, toxic: 6, frost: 7 };
 // 旧阵型对照只推迟新兵解锁时间。战斗、地形、奖励、倒计时和购物策略共用当版代码。
 for (const [id, wave] of Object.entries(arrivals)) {
@@ -43,35 +50,26 @@ const fixed = n => Math.round(n * 100) / 100;
 const mean = a => a.reduce((sum, n) => sum + n, 0) / a.length;
 const quantile = (list, q) => list[Math.floor((list.length - 1) * q)];
 
-// 仅在可视扇区内寻找候选目标；最终命中和遮挡检查仍走 Sim 内核。
-function sight(s, a) {
-  const p = s.player, dx = a.x - p.x, dy = a.y - p.y;
-  const n = Math.ceil(Math.hypot(dx, dy) * 10);
-  for (let i = 1; i < n; i++) {
-    if (s.map.grid[Math.floor(p.y + dy * i / n)][Math.floor(p.x + dx * i / n)]) return false;
-  }
-  return true;
-}
 function control(s, tick) {
   const p = s.player;
-  let distance = Infinity, turn = .21;
-  for (const a of s.actors) {
-    if (a.dead) continue;
-    const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
-    const angle = Math.atan2(dy, dx) - p.a;
-    const yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
-    if (Math.abs(yaw) > .75 || d >= distance || !sight(s, a)) continue;
-    distance = d;
-    turn = Math.max(-.3, Math.min(.3, yaw));
-  }
   const gun = Sim.weapons[p.weapon];
-  const input = { turn, fire: !!Sim.target(s), jump: tick % 24 === 0,
-    right: distance < 4 ? (tick % 32 < 16 ? .25 : -.25) : 0,
-    reload: !Number.isFinite(distance) && p.ammo < gun.mag * .4 };
+  const { nearest, turn, tilt, fire } = track(Sim, s, gun.mag ? zone : 'body', .21, .3);
+  const input = { turn, tilt, fire, jump: tick % 24 === 0,
+    aim: !hip && !!gun.mag && Number.isFinite(nearest) && nearest >= 4 && Math.abs(turn) < .12,
+    right: nearest < 4 ? (tick % 32 < 16 ? .25 : -.25) : 0,
+    reload: !Number.isFinite(nearest) && p.ammo < gun.mag * .4 };
   if (gun.mag && !p.ammo && !p.reserve) {
     input.switchTo = p.owned.find(id => p.stock[id].ammo || p.stock[id].reserve) || 'knife';
   }
-  if (p.weapon === 'knife') input.forward = 1;
+  // 近战先转向，接近一格后停下。丢失目标时原地搜索，避免绕着敌人空转。
+  if (p.weapon === 'knife' && Number.isFinite(nearest) && nearest > 1 && Math.abs(turn) < .18) {
+    input.forward = 1;
+    if (p.speed < .15) {
+      // 视线能穿过墙边时，角色的碰撞半径仍可能被墙卡住。往当前格中心侧移。
+      const x = Math.floor(p.x) + .5 - p.x, y = Math.floor(p.y) + .5 - p.y;
+      input.right = Math.sign(y * Math.cos(p.a) - x * Math.sin(p.a));
+    }
+  }
   return input;
 }
 function shop(s, policy, log) {
@@ -85,8 +83,11 @@ function shop(s, policy, log) {
     }
     assert.ok(p.money >= 0 && p.money <= before);
   }
-  if (!p.owned.includes('rifle')) buy('rifle');
-  if (p.stock.rifle && p.stock.rifle.reserve < 100) buy('ammo');
+  // 共用首波手枪。机枪和狙击枪先攒金币，买到前用手枪过渡。
+  const primary = log.weapon;
+  if (!p.owned.includes(primary)) buy(primary);
+  if (!p.owned.includes(primary)) return;
+  if (p.stock[primary].reserve < Sim.weapons[primary].mag * 10 / 3) buy('ammo');
   if (p.armor < 30) buy('armor');
   let upgraded = 0, refreshed = false;
   while (priorities.length && upgraded < 3) {
@@ -105,6 +106,7 @@ function shop(s, policy, log) {
 }
 
 function verifyWave(s) {
+  assert.ok(Number.isFinite(s.player.hp) && s.player.hp > 0);
   assert.equal(s.actors.length, Math.min(s.wave + 4, 19));
   const count = id => s.actors.filter(a => a.kind === id).length;
   assert.equal(count('boss'), Number(s.wave % 5 === 0));
@@ -113,25 +115,39 @@ function verifyWave(s) {
   }
   for (const a of s.actors) {
     const expected = Growth.enemy(s.wave, a.kind);
+    assert.equal(s.map.grid[Math.floor(a.y)][Math.floor(a.x)], 0, a.kind + ' 出生格被阻挡');
     assert.equal(a.hp, expected.hp);
     assert.equal(a.damage, expected.damage);
   }
 }
 
-function run(seed, map, difficulty, policy) {
+function run(seed, map, difficulty, policy, weapon) {
   const s = Sim.create('survival', map, 5, 'attack', seed, difficulty);
+  assert.equal(s.map.id, map);
   verifyWave(s);
   const balance = (classic ? 'classic' : lightElite ? 'light-elite' : 'special') + '-defense' + defense;
-  const log = { balance, policy, seed, map, difficulty,
-    horizon, buys: [], spent: 0, countdownHp: 0, countdowns: 0 };
+  const log = { balance, policy, weapon, zone, hip, seed, map, difficulty,
+    horizon, buys: [], spent: 0, countdownHp: 0, countdowns: 0, equippedAt: null, shots: 0, hits: 0,
+    firstClearSec: null, firstClearHp: null };
+  // 只观测首波之后指定武器的直接攻击。命中判定和散布全部由游戏处理。
+  Sim.onSound = id => {
+    if (s.wave <= 1 || s.player.weapon !== weapon) return;
+    if (id === weapon) log.shots++;
+    if (id === 'hit') log.hits++;
+  };
   if (trace) log.history = [];
-  let tick = 0, cleared = 0, waveStart = 0;
+  let tick = 0, cleared = 0, waveStart = 0, searching = 0;
   while (s.phase !== 'end' && cleared < horizon) {
     if (s.phase === 'buy') {
       cleared = s.wave;
       assert.equal(s.timer, 0);
+      assert.ok(Object.values(s.player.debuffs).every(t => t === 0), '过关后残留异常状态');
       assert.equal(Growth.items(s).length, 6);
-      if (cleared === 1) assert.equal(s.player.money, 1300);
+      if (cleared === 1) {
+        assert.equal(s.player.money, 1300);
+        log.firstClearSec = fixed(s.time);
+        log.firstClearHp = s.player.hp;
+      }
       if (cleared === horizon) break;
       const event = trace && { wave: cleared, money: s.player.money, offers: Growth.items(s), hp: s.player.hp };
       const offset = log.buys.length;
@@ -144,36 +160,46 @@ function run(seed, map, difficulty, policy) {
       assert.equal(Sim.closeShop(s), true);
       assert.equal(s.phase, 'countdown');
       assert.equal(s.timer, 3);
-      Sim.step(s, { reload: true, switchTo: 'rifle' }, 3);
+      const switchTo = s.player.owned.includes(weapon) ? weapon : 'pistol';
+      Sim.step(s, { reload: true, switchTo }, 3);
       assert.equal(s.phase, 'fight');
       assert.equal(s.wave, cleared + 1);
+      assert.equal(s.player.weapon, switchTo);
+      if (switchTo === weapon && !log.equippedAt) log.equippedAt = s.wave;
       verifyWave(s);
       assert.ok(Math.abs(s.time - time - 3) < 1e-8);
       const countdownHp = s.player.hp - paidHp;
       log.countdowns++;
       log.countdownHp += countdownHp;
       if (trace) log.history.push({ ...event, bought: log.buys.slice(offset), left: s.player.money,
-        paidHp, countdownHp });
+        paidHp, countdownHp, switchTo });
       waveStart = s.time;
+      searching = 0;
     }
     if (s.time - waveStart >= 100) break;
-    Sim.step(s, control(s, tick++), .1);
+    const input = control(s, tick++);
+    // 搜索一整圈仍没有射击机会时，靠侧移改变视线，避免隔着墙角持续对峙。
+    searching = input.fire ? 0 : searching + 1;
+    if (searching > 30 && searching % 30 < 9) input.right = 1;
+    Sim.step(s, input, .1);
   }
+  Sim.onSound = null;
+  assert.ok(log.hits <= log.shots);
   const stop = cleared === horizon ? 'target' : s.player.dead ? 'dead' : 'timeout';
   return Object.assign(log, { cleared, stop, seconds: fixed(s.time), kills: s.player.kills, coins: s.player.money,
     hp: s.player.hp, upgrades: Object.values(Growth.levels(s)).reduce((sum, lv) => sum + lv, 0),
     levels: Growth.levels(s), rerolls: log.buys.filter(id => id === 'refresh').length });
 }
-function compare(difficulty, policy) {
+function compare(difficulty, policy, weapon, group) {
   const results = [];
-  for (const map of maps) for (let i = 0; i < count; i++) {
+  for (const map of group) for (let i = 0; i < count; i++) {
     const seed = seedOf(i);
     try {
-      const row = run(seed, map, difficulty, policy);
+      const row = run(seed, map, difficulty, policy, weapon);
       results.push(row);
       if (jsonl) console.log(JSON.stringify(row));
     } catch (err) {
-      console.error({ seed, map, difficulty, policy });
+      console.error({ seed, map, difficulty, policy, weapon, zone });
       throw err;
     }
   }
@@ -181,13 +207,21 @@ function compare(difficulty, policy) {
   const pct = wave => fixed(100 * mean(waves.map(n => Number(n >= wave))));
   const countdowns = results.reduce((sum, r) => sum + r.countdowns, 0);
   const recovery = results.reduce((sum, r) => sum + r.countdownHp, 0);
-  return { difficulty, policy, n: results.length, mean: fixed(mean(waves)),
+  const shots = results.reduce((sum, r) => sum + r.shots, 0);
+  const hits = results.reduce((sum, r) => sum + r.hits, 0);
+  const opening = results.filter(r => r.firstClearSec !== null);
+  return { map: group.join('+'), difficulty, policy, weapon, n: results.length, mean: fixed(mean(waves)),
+    wave1: opening.length, sec1: opening.length ? fixed(mean(opening.map(r => r.firstClearSec))) : null,
+    hp1: opening.length ? fixed(mean(opening.map(r => r.firstClearHp))) : null,
     p25: quantile(waves,.25), p50: quantile(waves,.5), p75: quantile(waves,.75),
     pass5: horizon >= 5 ? pct(5) : null, pass7: horizon >= 7 ? pct(7) : null,
     pass10: horizon >= 10 ? pct(10) : null, target: pct(horizon),
     timeout: results.filter(r => r.stop === 'timeout').length,
+    equipped: results.filter(r => r.equippedAt).length, hitPct: shots ? fixed(100 * hits / shots) : null,
     countdowns, hpPerCountdown: countdowns ? fixed(recovery / countdowns) : null,
     upgrades: fixed(mean(results.map(r => r.upgrades))), rerolls: fixed(mean(results.map(r => r.rerolls))) };
 }
-const summary = difficulties.flatMap(difficulty => Object.keys(policies).map(id => compare(difficulty, id)));
+const groups = newMaps ? maps.map(map => [map]) : [maps];
+const summary = groups.flatMap(group => difficulties.flatMap(difficulty => weapons.flatMap(weapon =>
+  (weapons.length === 1 ? Object.keys(policies) : ['assault']).map(id => compare(difficulty, id, weapon, group)))));
 if (!jsonl) console.table(summary);

@@ -25,10 +25,11 @@
       if(!res || res.errMsg!=='getStorage:ok') throw new Error('read failed');
       if(res.data!==null && res.data!=='') {
         const data=JSON.parse(res.data);
-        if(!data || !PadLayout.valid(data.touch) || !Keymap.valid(data.keys)) throw new Error('invalid preferences');
+        const keys=data && Keymap.migrate(data.keys);
+        if(!keys || !PadLayout.valid(data.touch)) throw new Error('invalid preferences');
         if(serial===0) {
           touch=data.touch;
-          Keymap.apply(data.keys);
+          Keymap.apply(keys);
           if(view) PadLayout.apply(touch,view);
           if(draft && !dirty && !drag) {draft=copySaved();showTab(mode);}
         }

@@ -46,10 +46,10 @@
   }
   function setup(config) {
     const mode=config.mode;
-    const maps = mode==='bomb'?['mill','isle']:['dock','town'];
+    const maps = mode==='bomb'?['mill','isle','ruins','orbit']:['dock','town','pine','market'];
     const cards = maps.map(id=>'<button class="map'+(config.map===id?' chosen':'')+
       '" data-choice="map" data-value="'+id+'"><canvas id="prev-'+id+'"></canvas>'+Maps[id].name+'</button>');
-    let html='<p>'+intro[mode]+'</p>'+row(cards.join(''));
+    let html='<p>'+intro[mode]+'</p><div class="row mapSet">'+cards.join('')+'</div>';
     if (mode==='bomb') {
       html+=choices('对战人数','size',{'5':'5v5','10':'10v10','20':'20v20'},config.size)+
         choices('我的阵营','side',{attack:'进攻方',defend:'防守方'},config.side);
@@ -70,11 +70,11 @@
   function help(fromPause) {
     guideFromPause=fromPause;
     const entries = [
-      ['移动与转向','摇杆移动，另一侧滑动转向。拖着开火键也能转向。在按键设置里可调整位置。'],
-      ['瞄准与开火','准星变黄表示能命中。按住开火键连射，点准镜放大，再点退出。'],
+      ['移动与转向','摇杆移动，另一侧上下左右滑动瞄准。拖开火键也能瞄准。拿刀最快，机枪最慢。'],
+      ['瞄准与开火','停步开镜最准，跑动、跳跃和连射会扩大散布。头部伤害 ×2，身体 ×1，腿脚 ×0.65。'],
       ['弹药与补给','环形箭头换弹，双箭头切枪。生存清波自动开店，其他模式准备期点金币购物。'],
       ['战场标记','小地图浅黄箭头是你，青色是队友，红色是敌人，绿色是感染者。'],
-      ['键鼠操作',moveKeys()+' 移动，右键拖动或 '+key('turnLeft')+' / '+key('turnRight')+' 转向，左键或 '+key('fire')+' 开火。']
+      ['键鼠操作',moveKeys()+' 移动，右键拖动瞄准，左键或 '+key('fire')+' 开火。'+key('lookUp')+' / '+key('lookDown')+' 调高低，'+key('level')+' 回正。']
     ];
     const list=entries.map(pair=>'<div><b>'+pair[0]+'</b><span>'+pair[1]+'</span></div>');
     show('help','玩法说明','<div class="controls">'+list.join('')+'</div>'+
@@ -96,7 +96,7 @@
   const counterPlay={
     grunt:'正面追击，靠近后点射。利用集装箱拉开距离。',
     shield:'正面盾牌能挡下大部分伤害。贴身绕后或用狙击枪穿盾。',
-    drone:'近距离横向飞行。跟随它左右转向，准星变黄时开火。',
+    drone:'抬枪瞄准空中的机体，跟随它左右转向。开镜点射更准。',
     sniper:'远距离蓄力重击。发现红色瞄准线，马上躲进掩体。',
     medic:'能给附近的受伤队友回血。看到绿色十字，优先消灭医疗兵。',
     flamer:'命中后燃烧 2 秒，每秒扣 4 点生命。趁红光蓄力时躲到墙后。',
@@ -124,9 +124,52 @@
     label('intelSummary',unit.name+'　·　第 '+unit.wave+' 波登场　·　击败 +'+unit.reward+' 金币');
     label('intelTip',counterPlay[id]);
   }
+  let highlighted=0, rewardTimer=0;
+  function rewards(level) {
+    const earned=Achievements.count(), wearing=Achievements.equipped();
+    highlighted=level || wearing || 1;
+    const snapshot=Achievements.snapshot(), chosen=Charms.names[highlighted-1];
+    const storage={session:'仅本次打开有效',device:'已保存在本机',readError:'读取失败 · 仅本次有效',writeError:'保存失败 · 仅本次有效'};
+    const hint=Achievements.ready()?storage[Achievements.storage()]:'正在读取本机成就';
+    const act=highlighted>earned?'还差 '+(highlighted-earned)+' 项':wearing===highlighted?'已佩戴':'佩戴挂饰';
+    const hero='<div class="caseHeader"><span id="heroCharm"></span><div><b>'+chosen+' · 猫爪挂饰</b>'+
+      '<small>完成任意新成就，自动佩戴下一档</small></div><button class="chip gold" data-wear="'+highlighted+'"'+
+      (highlighted>earned || wearing===highlighted?' disabled':'')+'>'+act+'</button></div>';
+    const list=Charms.names.map((name,i)=>{
+      const n=i+1;
+      return '<button class="charmTile'+(n>earned?' locked':'')+(n===wearing?' worn':'')+'" data-charm="'+n+
+        '" aria-label="'+name+(n>earned?'未解锁':n===wearing?'已佩戴':'已解锁')+'" aria-pressed="'+
+        (n===highlighted)+'"><span></span>'+name+'</button>';
+    });
+    const tasks=Achievements.goals.map(g=>{
+      const n=snapshot.progress[g.id], done=n===g.need;
+      return '<div class="challenge'+(done?' done':'')+'"><b>'+g.name+'</b><span>'+g.desc+'</span><em>'+
+        (done?'达成':n+'/'+g.need)+'</em><i></i></div>';
+    });
+    show('rewards','成就与挂饰　'+earned+' / 8',hero+'<div class="medalTray">'+list.join('')+
+      '</div><div class="challenges">'+tasks.join('')+'</div><div id="caseStatus">'+hint+'</div>','rewards');
+    Charms.mount($('heroCharm'),highlighted);
+    box.querySelectorAll('.challenge i').forEach((el,i)=>{
+      const g=Achievements.goals[i];
+      el.style.width=(100*snapshot.progress[g.id]/g.need)+'%';
+    });
+    box.querySelectorAll('[data-charm]').forEach(el=>Charms.mount(el.firstElementChild,Number(el.dataset.charm)));
+  }
+  function earned(goal) {
+    const level=Achievements.equipped();
+    Charms.mount($('rewardIcon'),level || 3);
+    if(shown==='rewards') rewards(highlighted);
+    if(!goal) return;
+    const toast=$('rewardToast');
+    clearTimeout(rewardTimer);
+    toast.innerHTML='<span></span><div><b>'+goal.name+'</b><small>'+Charms.names[level-1]+'挂饰已佩戴</small></div>';
+    Charms.mount(toast.firstElementChild,level);
+    toast.hidden=false;
+    rewardTimer=setTimeout(()=>{toast.hidden=true;},2400);
+  }
   function pause(s,sound) {
     show('pause','战斗暂停','<p>'+names[s.mode]+'　/　'+s.map.name+'　/　'+levels[s.difficulty]+'</p>'+
-      '<div id="soundLine">游戏音效<button class="chip" data-cmd="sound">'+(sound?'已开启':'已关闭')+'</button></div>'+
+      '<div id="soundLine"><button class="chip" data-cmd="rewards">成就挂饰</button>音效<button class="chip" data-cmd="sound">'+(sound?'已开启':'已关闭')+'</button></div>'+
       row(btn('settings','按键设置')+btn('back','继续战斗','gold'))+
       (s.mode==='survival'?row(btn('build','本局成长')+bookBtn()):'')+
       row(btn('help','操作说明')+btn('home','返回大厅')),'narrow');
@@ -308,7 +351,7 @@
     $('actionBar').hidden=!(p.reload||s.progress);
     $('progress').style.width=(100*(s.progress||p.reload||0))+'%';
     label('notice',hint);
-    label('keys',s.time<15 && !Controls.isTouch()?moveKeys()+' 移动   右键拖动转向   左键开火   '+key('aim')+' 瞄准':'');
+    label('keys',s.time<15 && !Controls.isTouch()?moveKeys()+' 移动   右键瞄准   左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正':'');
     const claw=p.weapon==='claw';
     for(const id of ['cycle','aim','reload']) {
       const el=touchBtns[id];
@@ -324,6 +367,6 @@
   }
   window.Screens = {setup:setup, close:close, help:help, pause:pause, end:end, shop:shop,
     ranks:ranks, rankAction:rankAction, rankUpdate:rankUpdate, rankOrigin:()=>board.origin,
-    intel:intel, describe:describe,
+    intel:intel, describe:describe, rewards:rewards, earned:earned,
     tickShop:ShopView.tick, build:build, choose:choose, update:update, current:()=>shown, fromPause:()=>guideFromPause};
 }());

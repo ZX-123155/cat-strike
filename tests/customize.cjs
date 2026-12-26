@@ -33,7 +33,7 @@ async function run() {
     p.on('pageerror',e=>issues.push(e.message));
     await p.route(/^https?:/,r=>{issues.push('remote request');return r.abort();});
     await p.exposeFunction('readMock',key=>cache.get(key)||'');
-    await p.exposeFunction('writeMock',(key,data)=>{writes.push(key);cache.set(key,data);});
+    await p.exposeFunction('writeMock',(key,data)=>{if(key==='cat_strike.controls.v1')writes.push(key);cache.set(key,data);});
     await p.addInitScript(()=>{
       window.xhs={launchOptions:{miniToolEnv:{buildVersion:9560000}},miniTool:{
         async getWindowInfo(){return {safeArea:{top:22},menuButtons:{capsule:{bottom:47,width:110,height:36}}};},
@@ -59,7 +59,7 @@ async function run() {
     await action('flip');
     await action('dock');assert((await center(p,'#editorDock')).y>195);
     await action('keys');await snap('keyboard');
-    assert.equal(await p.locator('[data-bind]').count(),20);
+    assert.equal(await p.locator('[data-bind]').count(),23);
     await tap('[data-bind=fire]');await p.keyboard.press('k');
     await tap('[data-bind=pause]');await p.keyboard.press('n');
     await tap('[data-bind=cycle]');await p.keyboard.press('f');
@@ -119,7 +119,7 @@ async function run() {
     await drag(p,cdp,'#stick',middle.x,middle.y-46);
     assert((await state(p)).player.x>before,'摇杆移至屏幕中央后仍应能向前移动');
     assert.deepEqual(issues,[]);
-    console.log('Controls — 9 movable targets, left hand, size, 20 bindings, conflict swap, cancel, host restore, rotation, active play and reset passed.');
+    console.log('Controls — 9 movable targets, left hand, size, 23 bindings, conflict swap, cancel, host restore, rotation, active play and reset passed.');
   } finally {await b.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

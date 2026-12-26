@@ -41,10 +41,10 @@ function game() {
   return { keys, controls, commands, handlers, state, down, up, tap, read, node };
 }
 
-test('20 个动作都有名称、独占键码和标签，默认、当前与界面草稿彼此隔离', () => {
+test('23 个动作都有名称、独占键码和标签，默认、当前与界面草稿彼此隔离', () => {
   const { keys } = game();
   const ids = ['forward', 'back', 'left', 'right', 'turnLeft', 'turnRight', 'fire', 'aim', 'reload',
-    'cycle', 'jump', 'use', 'hero', 'shop', 'pause', 'pistol', 'rifle', 'mg', 'sniper', 'knife'];
+    'cycle', 'jump', 'use', 'hero', 'shop', 'pause', 'pistol', 'rifle', 'mg', 'sniper', 'knife','lookUp','lookDown','level'];
   const rows = keys.rows();
   assert.deepEqual(Array.from(rows, r => r.id), ids);
   assert.deepEqual(Object.keys(keys.defaults()), ids);
@@ -144,7 +144,7 @@ test('方向副键和按住瞄准仅在未占用时生效，双方向移动保�
   assert.ok(read().aim);
 });
 
-test('逐项改为数字小键盘后，20 个动作均由实时绑定触发', () => {
+test('逐项改为数字小键盘后，23 个动作均由实时绑定触发', () => {
   for (const { id } of game().keys.rows()) {
     const { keys, down, read, commands } = game();
     const draft = keys.current();
@@ -155,6 +155,7 @@ test('逐项改为数字小键盘后，20 个动作均由实时绑定触发', ()
     if (id === 'forward' || id === 'back') assert.equal(i.forward, id === 'forward' ? 1 : -1);
     else if (id === 'left' || id === 'right') assert.equal(i.right, id === 'left' ? -1 : 1);
     else if (id === 'turnLeft' || id === 'turnRight') assert.equal(Math.sign(i.turn), id === 'turnLeft' ? -1 : 1);
+    else if (id === 'lookUp' || id === 'lookDown') assert.equal(Math.sign(i.tilt), id === 'lookUp' ? 1 : -1);
     else if (id === 'pause' || id === 'shop') assert.deepEqual(commands, [id]);
     else if (id === 'cycle') assert.equal(i.switchTo, 'rifle');
     else if (['pistol', 'rifle', 'mg', 'sniper', 'knife'].includes(id)) assert.equal(i.switchTo, id);
@@ -197,6 +198,20 @@ test('Esc 固定返回，拦截后的编辑按键、组合键和暂停态均不�
   const i = read();
   assert.ok(!i.fire && !i.jump);
   assert.deepEqual(commands, ['back', 'shop']);
+});
+
+test('旧版 20 键配置按空位扩充至 23 项，原来分配给 I/K/L 的键保持不变', () => {
+  const { keys }=game(), old=keys.defaults();
+  delete old.lookUp;delete old.lookDown;delete old.level;
+  assert.equal(keys.migrate(old).lookDown,'KeyK');
+  Object.assign(old,{fire:'KeyI',cycle:'KeyK',use:'KeyL'});
+  const expanded=keys.migrate(old);
+  assert.equal(new Set(Object.values(expanded)).size,23);
+  for(const [id,binding] of Object.entries(old))assert.equal(expanded[id],binding);
+  assert.equal(keys.apply(expanded),true);
+  assert.equal(keys.action('KeyL'),'use');
+  assert.equal(keys.migrate({...old,pistol:'KeyL'}),null);
+  assert.equal(keys.migrate({...old,fake:'KeyJ'}),null);
 });
 
 test('改键不影响鼠标左右键拖动、短按射击与滚轮切枪', () => {

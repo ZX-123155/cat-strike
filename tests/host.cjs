@@ -62,6 +62,12 @@ async function main() {
     const state=()=>frame.evaluate(()=>JSON.parse(window.render_game_to_text()));
     await frame.waitForFunction(()=>typeof window.render_game_to_text==='function');
     assert.equal((await state()).screen,'home');
+    await frame.locator('#rewards').tap();
+    await frame.locator('[data-charm="8"]').tap();
+    assert.equal(await frame.locator('.charmTile canvas').count(),8);
+    assert.match(await frame.locator('.caseHeader b').innerText(),/赋能/);
+    await page.screenshot({path:path.join(out,'host-achievements.png')});
+    await frame.locator('header [data-cmd=back]').tap();
     await frame.locator('#settings').tap();
     assert.equal((await state()).screen,'settings');
     assert.equal(await frame.locator('[data-move]').count(),9);
@@ -70,15 +76,18 @@ async function main() {
     await frame.locator('[data-setting=cancel]').tap();
     assert.equal((await state()).screen,'home');
     await frame.locator('[data-mode="survival"]').tap();
+    assert.equal(await frame.locator('.mapSet .map').count(),4);
     await frame.locator('[data-cmd="intel"]').tap();
     assert.equal(await frame.locator('button[data-enemy]').count(),10);
     await frame.locator('[data-enemy="frost"]').tap();
     assert.match(await frame.locator('#intelTip').innerText(),/25%/);
     await page.screenshot({path:path.join(out,'host-intel.png')});
     await frame.locator('header [data-cmd=back]').tap();
+    await frame.locator('[data-value=pine]').tap();
     await frame.locator('[data-cmd="start"]').tap();
     await frame.waitForFunction(()=>JSON.parse(window.render_game_to_text()).steps>5);
     await page.screenshot({path:path.join(out,'host-fight.png')});
+    assert.equal((await state()).map,'雪松营地');
     await frame.locator('#pause').tap();
     assert.equal((await state()).screen,'pause');
     await frame.locator('[data-cmd=home]').tap();
@@ -87,12 +96,13 @@ async function main() {
       await frame.locator('[data-mode='+mode+']').tap();
       if (mode==='bomb') {
         await frame.locator('[data-value="20"]').tap();
-        await frame.locator('[data-value="isle"]').tap();
-      }
+        await frame.locator('[data-value="orbit"]').tap();
+      } else await frame.locator('[data-value="market"]').tap();
       await frame.locator('[data-cmd="start"]').tap();
       await frame.waitForFunction(()=>JSON.parse(window.render_game_to_text()).steps>5);
       const started=await state();
       assert.equal(started.phase,'buy');assert.equal(started.mode,mode);
+      assert.equal(started.map,mode==='bomb'?'星港基地':'暮光街市');
       assert.deepEqual(started.alive,mode==='bomb'?[20,20]:[12,0]);
       assert.equal(Boolean(started.barriers),mode==='bomb');
       await page.screenshot({path:path.join(out,'host-'+mode+'.png')});

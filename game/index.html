@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>猫猫突击队 · CAT STRIKE</title>
   <link href="./style.css" rel="stylesheet">
+  <link href="./rewards.css" rel="stylesheet">
 </head>
 <body>
   <div id="root">
@@ -24,6 +25,7 @@
         <button class="square" id="help" aria-label="玩法说明" title="玩法说明" data-ui="help">?</button>
         <button class="square" id="trophy" data-cmd="ranks" aria-label="生存排行榜" title="生存排行榜"><span data-ui="trophy"></span><b>生存榜</b></button>
         <button class="square" id="settings" data-cmd="settings" aria-label="按键设置" title="按键设置"><span data-ui="gear"></span><b>按键</b></button>
+        <button class="square" id="rewards" data-cmd="rewards" aria-label="成就与挂饰" title="成就与挂饰"><span id="rewardIcon"></span><b>成就</b></button>
       </div>
       <button id="loading" disabled>正在集结小队…</button>
     </main>
@@ -83,6 +85,7 @@
       <div id="keyGrid" hidden></div>
     </section>
     <div id="savedHint" role="status" hidden></div>
+    <div id="rewardToast" role="status" aria-live="polite" hidden></div>
   </div>
   <script defer src="./ui-art.js"></script>
   <script defer src="./maps.js"></script>
@@ -93,11 +96,14 @@
   <script defer src="./keymap.js"></script>
   <script defer src="./input.js"></script>
   <script defer src="./rank.js"></script>
+  <script defer src="./charms.js"></script>
+  <script defer src="./achievements.js"></script>
   <script defer src="./layout.js"></script>
   <script defer src="./settings.js"></script>
   <script defer src="./shop.js"></script>
   <script defer src="./interface.js"></script>
   <script defer src="./audio.js"></script>
+  <script defer src="./interlude.js"></script>
   <script defer src="./main.js"></script>
 </body>
 </html>

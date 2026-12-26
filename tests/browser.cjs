@@ -34,7 +34,11 @@ async function open(browser,width,height,mobile,host,mockRanks=false) {
     const calls=window.mockBoard={reads:0,cache:'',scores:[],writes:0};
     window.xhs={launchOptions:{miniToolEnv:{buildVersion:9510000}},miniTool:{
       async getStorage({key}) {return {errMsg:'getStorage:ok',data:key==='cat_strike.survival.v1'?JSON.stringify(records):''};},
-      async setStorage({data}) {calls.writes++;calls.cache=data;return {errMsg:'setStorage:ok'};},
+      async setStorage({key,data}) {
+        if(key==='cat_strike.survival.v1'){calls.writes++;calls.cache=data;}
+        if(key==='cat_strike.achievements.v1')calls.achievements=JSON.parse(data);
+        return {errMsg:'setStorage:ok'};
+      },
       async getRankList({board}){
         calls.reads++;
         if(board===1) throw {errCode:1005};
@@ -159,6 +163,7 @@ async function shopping(browser) {
     guard();
   });
   await p.waitForSelector('[data-good=refresh]',{timeout:42000});
+  await p.waitForTimeout(280);
   const arrival=await state(p);
   assert.equal(arrival.phase,'buy');assert.equal(arrival.player.kills,5);
   assert.equal(arrival.player.money,1300);assert.equal(arrival.timer,0);
@@ -239,6 +244,7 @@ async function leaderboard(browser) {
   assert(points>=10);
   await tap('#panel [data-cmd=ranks]');assert.equal(await p.locator('.recent').count(),1);
   assert.equal((await calls()).writes,1);assert.equal((await calls()).scores.length,0);
+  assert.equal((await calls()).achievements.progress.first,1);
   await tap('[data-rank=online]');await p.waitForSelector('[data-rank=submit]');
   await assertFit(p);await snap(p,'ranks-public-test');
   assert.equal(await p.locator('.global b').count(),0);

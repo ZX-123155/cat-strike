@@ -3,7 +3,7 @@
   const screen = document.getElementById('world');
   const radar = document.getElementById('radar');
   const pack = {}, tau = Math.PI * 2;
-  let frame, pixels, depth, cols, c, W, H, mid, horizon, focal, eye, dx, dy, tx, ty;
+  let frame, pixels, depth, cols, c, W, H, mid, sight, horizon, focal, eye, dx, dy, tx, ty;
   const marks = new Map();
   let lastId, lastRound, lastWave, lastTime = 0, particles = [];
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
@@ -46,14 +46,14 @@
   function skyAndGround(m, p, set, mode) {
     const wide = Math.atan(mid / focal) * 640 / Math.PI;
     const center = (p.a / Math.PI + 4) * 640;
-    const sy = Math.min(160 / horizon, 306 / focal);
+    const sy = Math.min(160 / Math.max(1,horizon), 306 / focal);
     for (let x = 0; x < W; x++) cols[x] = (Math.floor(center + (x - mid) * wide / mid) % 640 + 640) % 640;
-    for (let y = 0; y <= horizon; y++) {
+    for (let y = 0; y <= horizon && y < H; y++) {
       const off = Math.max(0, 159 - Math.floor((horizon - y) * sy)) * 640;
       for (let x = 0, i = y * W; x < W; x++) pixels[i++] = set.sky[off + cols[x]];
     }
     const A = m.sites[0], B = m.sites[1];
-    for (let y = horizon + 1; y < H; y++) {
+    for (let y = Math.max(0,horizon + 1); y < H; y++) {
       const d = eye * focal / (y - horizon);
       const stride = d / focal, sx = -dy * stride, sy = dx * stride;
       let fx = p.x + d * dx - mid * sx, fy = p.y + d * dy - mid * sy;
@@ -291,16 +291,21 @@
     rect(v.x-1,h+2,3,6,'#14182b');rect(v.x-1,h+9,3,2,'#14182b');
     rect(v.x-6,h+12,Math.round(13*power),2,shine);
   }
+  function direction(a, viewer) {
+    const bearing = Math.atan2(viewer.y - a.y,viewer.x - a.x);
+    return (Math.round((bearing - a.a) * 4 / Math.PI) + 8) & 7;
+  }
   function drawActor(a, v, time, viewer) {
-    const fixed = a.kind === 'elite' ? .89*1.3 : a.kind === 'boss' ? 1.5 : a.kind === 'mother' ? 1.09 : .89;
-    const side = Math.min(H * 2.1, Math.max(3, Math.round(v.scale * fixed)));
+    const side = Math.max(3, Math.round(v.scale * Sim.heightOf(a)));
     const left = v.x - Math.floor(side / 2), right = left + side;
     if (right < 0 || left >= W) return;
-    const drone = a.kind === 'drone', elev = drone ? .34 + .06 * Math.sin(time * 4 + a.id) : 0;
-    const bottom = Math.min(v.y - Math.round(v.scale * elev), horizon + side * .76), top = Math.floor(bottom - side);
+    const drone = a.kind === 'drone', elev = Sim.elevation(a,time);
+    const bottom = v.y - Math.round(v.scale * elev), top = bottom - side;
+    if (bottom < -side*.15 || top > H + 28) return;
+    const dir = direction(a,viewer);
     const guards = a.shield && Math.cos(Math.atan2(viewer.y-a.y,viewer.x-a.x)-a.a)>.36;
-    const kind = a.kind === 'shield' && !guards ? 'grunt' : a.kind;
-    const sprite = Art.sprite(kind, Math.floor(time * 7 + a.id) % 4, a.team);
+    const kind = a.kind === 'shield' && !a.shield ? 'grunt' : a.kind;
+    const sprite = Art.sprite(kind, Math.floor(time * 7 + a.id) % 4, a.team, dir);
     const ally = viewer.team === a.team;
     const accent = ally ? '#60eaff' : a.team === 2 ? '#bcfa3d' : '#ff4945';
     const start = Math.max(0, left), end = Math.min(W, right);
@@ -326,7 +331,10 @@
       const y = top + (drone ? Math.round(side * .14) : 0) - 5;
       if (a.healFx>0) healFX(a,v,top,side);
       if (warning[a.kind] && (a.charge>0 || a.shot>0)) elementFX(a,v,y,top,side,time);
-      else if (a.shot > 0 && a.team !== 2) star(v.x - side * .29, top + side * .68, side * .11);
+      else if (a.shot > 0 && a.team !== 2 && dir!==4) {
+        const muzzle=[-.29,.38,.44,.38,0,-.38,-.44,-.38][dir];
+        star(v.x+side*muzzle,top+side*(dir===3 || dir===5 ? .6 : .7),side*.11);
+      }
       if (a.kind==='elite') {
         const r=clamp(Math.round(side*.12),5,9);
         eliteBadge(c,v.x,Math.max(r+1,y-r-3),r);
@@ -410,7 +418,7 @@
       if (s.bomb && site.name !== s.bomb.name) continue;
       const v = project(site.x, site.y, .94);
       if (!v || v.x < 12 || v.x > W - 12) continue;
-      const y = clamp(v.y - 18, 52, horizon - 20);
+      const y = clamp(v.y - 18, 42, Math.max(42,Math.min(H-25,horizon - 20)));
       rect(v.x-10, y-10, 20, 18, '#112544');
       rect(v.x-8, y-8, 16, 14, s.bomb ? '#ff4639' : '#ffbd34');
       rect(v.x-3, y+8, 6, 2, '#112544'); rect(v.x-1, y+10, 2, 2, '#112544');
@@ -423,10 +431,11 @@
   }
 
   function scene(m, p, zoom, mode) {
-    eye = .51 + (p.jump || 0);
-    horizon = Math.round(H * .494);
+    eye = Sim.eyeHeight(p);
+    sight = Math.round(H * .494);
     dx = Math.cos(p.a); dy = Math.sin(p.a); tx = p.x; ty = p.y;
     focal = Math.max(W * .555, H * .79) * zoom;
+    horizon = sight + Math.round((p.pitch || 0) * focal);
     const set = assets(m);
     skyAndGround(m,p,set,mode); walls(m,p,set);
     c.putImageData(frame, 0, 0);
@@ -436,6 +445,37 @@
     surface(el, 216, 91);
     scene(Maps[id], Maps[id].spawn, 1, mode);
   }
+  const shotLabels={head:'爆头',body:'身体',feet:'腿脚',hull:'机体',melee:'近战'};
+  function readHit(s,aim) {
+    const p=s.player, last=p.lastShot;
+    if (!last || last.weapon!==p.weapon || s.phase!=='fight') return;
+    const age=s.time-last.time;
+    if (age>.44) return;
+    const x=mid+Math.round(last.x*focal), y=sight-Math.round(last.y*focal);
+    // 准星仍在正中，短暂的弹着点和命中叉标在真实散布落点。
+    if (!last.zone) {
+      if (age<.14 && Sim.weapons[p.weapon].mag) {
+        rect(x-1,y-1,3,3,'#1e2544');rect(x,y,1,1,'#ffbb76');
+      }
+      return;
+    }
+    const color=last.zone==='head'?'#ffcb32':last.zone==='feet'?'#74e3ff':'#fffdf1';
+    if(age<.145) {
+      for (let i=4;i<=8;i++) for (const a of [-1,1]) for (const b of [-1,1])
+        rect(x+a*i,y+b*i,2,2,last.zone==='head'?color:'#ff5239');
+    }
+    if(!last.damage && !last.absorbed) return;
+    const msg=shotLabels[last.zone]+(last.crit?' 暴击':'')+' '+last.damage;
+    const fx=clamp(mid+20,4,W-115), fy=Math.round(sight-18-6*Math.min(1,age*6));
+    c.save();
+    c.globalAlpha=clamp((.44-age)*8,0,1);
+    c.font='12px Fusion, sans-serif'; c.textBaseline='middle';c.textAlign='left';
+    const width=Math.ceil(c.measureText(msg).width)+11;
+    rect(fx-1,fy-9,width+2,18,'#08152aee');
+    rect(fx,fy-8,2,16,color);
+    c.fillStyle=color; c.fillText(msg,fx+6,fy);
+    c.restore();
+  }
   function gunAndSight(s, aim, moving) {
     const p = s.player, zoomed = aim && !p.reload;
     const sniper = p.weapon === 'sniper' && zoomed;
@@ -444,34 +484,34 @@
       const stride = moving && !aim ? Math.sin(s.time * 10) * 2.5 : Math.sin(s.time*2)*.75;
       const gun = Art.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0);
       const h = Math.ceil(Math.min(H * 1.07, W * .725)), w = Math.round(h * 16 / 9);
-      c.drawImage(gun, Math.round(mid - w / 2 + stride), H - h + Math.round(Math.abs(stride) + 1), w, h);
+      const x=Math.round(mid - w / 2 + stride), y=H-h+Math.round(Math.abs(stride)+1);
+      c.drawImage(gun,x,y,w,h);
+      if (window.Charms && Sim.weapons[p.weapon].mag) Charms.hang(c,s,x,y,w,h,zoomed,recoil);
     } else {
       const radius = Math.floor(H * .46);
-      c.fillStyle = 'rgba(6,14,29,.95)'; c.beginPath(); c.rect(0,0,W,H); c.arc(mid,horizon,radius,0,tau,true); c.fill('evenodd');
-      c.strokeStyle = '#091933'; c.lineWidth = 3; c.beginPath(); c.arc(mid,horizon,radius,0,tau); c.stroke();
-      rect(mid-radius,horizon,2*radius,1,'#091933');
-      rect(mid,horizon-radius,1,2*radius,'#091933');
-      for (let n=-4; n<=4; n++) {rect(mid + n*15,horizon-3,1,7,'#091933'); rect(mid-3,horizon+n*15,7,1,'#091933');}
+      c.fillStyle = 'rgba(6,14,29,.95)'; c.beginPath(); c.rect(0,0,W,H); c.arc(mid,sight,radius,0,tau,true); c.fill('evenodd');
+      c.strokeStyle = '#091933'; c.lineWidth = 3; c.beginPath(); c.arc(mid,sight,radius,0,tau); c.stroke();
+      rect(mid-radius,sight,2*radius,1,'#091933');
+      rect(mid,sight-radius,1,2*radius,'#091933');
+      for (let n=-4; n<=4; n++) {rect(mid + n*15,sight-3,1,7,'#091933'); rect(mid-3,sight+n*15,7,1,'#091933');}
     }
     const target = Sim.target && Sim.target(s);
     const color = target ? '#ffdf35' : '#fffef0';
-    const spread = Math.floor(5 + 5 * recoil - (zoomed ? 2 : 0));
-    if (!sniper) {
+    const spread = clamp(Math.round(Sim.spread(p)*focal)+4,4,Math.floor(H*.37));
+    const gap = Sim.weapons[p.weapon].mag ? spread : 6;
+    if (!sniper || gap>=9) {
       for (const n of [-1,1]) {
-        const x = mid + n*spread, y = horizon + n*spread;
-        rect(x-3,horizon-2,8,5,'#0e1c36'); rect(mid-2,y-3,5,8,'#0e1c36');
-        rect(x-2,horizon-1,6,2,color); rect(mid-1,y-2,2,6,color);
+        const x = mid + n*gap, y = sight + n*gap;
+        rect(x-3,sight-2,7,4,'#0e1c36'); rect(mid-2,y-3,4,7,'#0e1c36');
+        rect(x-2,sight-1,5,2,color); rect(mid-1,y-2,2,5,color);
       }
     }
-    rect(mid-2,horizon-2,4,4,'#13243e'); rect(mid-1,horizon-1,2,2,target || sniper ? '#ff4828' : '#ffffff');
-    if (p.hit > 0) {
-      for (let i=4;i<=8;i++) for (const a of [-1,1]) for (const b of [-1,1])
-        rect(mid+a*i,horizon+b*i,2,2,'#ff5239');
-    }
+    rect(mid-2,sight-2,4,4,'#13243e'); rect(mid-1,sight-1,2,2,target || sniper ? '#ff4828' : '#ffffff');
+    readHit(s,aim);
     if(p.critFlash>0) {
       const offset=Math.round(8+6*clamp(p.critFlash/.25,0,1));
       for(const a of [-1,1]) for(const b of [-1,1]) {
-        const x=mid+a*offset, y=horizon+b*offset;
+        const x=mid+a*offset, y=sight+b*offset;
         rect(x-(a>0?5:1),y-1,7,3,'#8f3325');
         rect(x-1,y-(b>0?5:1),3,7,'#8f3325');
         rect(x-(a>0?5:0),y,6,1,'#ffdf36'); rect(x,y-(b>0?5:0),1,6,'#ffdf36');
@@ -481,10 +521,9 @@
     if (p.flash > 0) {
       const angle = p.hurtAngle - p.a;
       c.lineWidth = 4; c.strokeStyle = '#ff5239'; c.beginPath();
-      c.arc(mid, horizon, H*.19, angle-Math.PI/2-.44, angle-Math.PI/2+.44); c.stroke();
+      c.arc(mid, sight, H*.19, angle-Math.PI/2-.44, angle-Math.PI/2+.44); c.stroke();
     }
   }
-
   function draw(s, width, height, aim, moving, quality) {
     const ratio = width / height;
     if (!Number.isFinite(ratio) || !(ratio > 0)) return;
@@ -558,5 +597,5 @@
     ctx.fillStyle = '#fff08349'; ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(28,-20);ctx.lineTo(28,20);ctx.fill();
     ctx.fillStyle = '#fff6b4'; ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.lineTo(-4,0);ctx.lineTo(-6,6);ctx.fill();
   }
-  window.View = {preview:preview, draw:draw, map:map};
+  window.View = {preview:preview, draw:draw, map:map, direction:direction};
 }());

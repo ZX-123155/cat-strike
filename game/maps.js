@@ -75,6 +75,65 @@
       [5, 28, 14], [3, 29, 16, 2, 2], [5, 5, 19],
       [3, 7, 19, 3, 2], [1, 14, 20, 3], [4, 18, 17, 2, 3], [8, 19, 19],
       [3, 22, 16, 2, 2], [5, 24, 20], [2, 26, 18, 2, 3], [4, 31, 20, 2]
+    ]),
+
+    // 开阔雪地，参差的木屋和原木堆限定外围绕行路线。
+    pine: arena('pine', '雪松营地', 25, 21, [[18, 5], [16, 15]], [
+      [3, 0, 4, 1, 4], [3, 0, 14, 1, 5], [3, 24, 8, 1, 5], [3, 6, 0, 6],
+      [2, 16, 0, 3], [3, 13, 20, 8], [3, 4, 20, 2],
+      [3, 3, 3, 2, 2], [5, 5, 4, 2], [2, 9, 2, 4, 3], [4, 8, 3],
+      [3, 16, 3, 1, 3], [2, 20, 3, 2, 3], [4, 19, 5],
+      [5, 3, 7, 2], [2, 7, 6, 2, 2], [4, 9, 7], [3, 13, 6],
+      [5, 16, 8, 3], [3, 18, 7], [3, 21, 8, 2],
+      [3, 13, 10], [4, 14, 10], [2, 17, 11, 3, 2], [5, 20, 12],
+      [3, 6, 13, 2], [5, 8, 13, 3], [4, 12, 14],
+      [2, 2, 15, 3, 2], [4, 5, 16], [3, 8, 16, 2, 3],
+      [2, 12, 17, 3, 2], [5, 15, 17], [3, 18, 15, 2], [3, 21, 16, 2, 2]
+    ]),
+
+    // 东西主街，南北小巷在交错摊位间穿行。
+    market: arena('market', '暮光街市', 25, 21, [[18, 4], [18, 16]], [
+      [3, 0, 3, 1, 5], [2, 0, 14, 1, 3], [3, 24, 5, 1, 4], [2, 24, 12, 1, 4],
+      [2, 5, 0, 4], [3, 17, 0, 3], [2, 8, 20, 5],
+      [3, 2, 3, 4], [5, 5, 4], [2, 8, 2, 2, 4], [5, 8, 6],
+      [4, 12, 3, 4], [3, 14, 4, 2], [2, 19, 3, 3], [5, 19, 4],
+      [2, 3, 7, 3, 2], [4, 6, 8], [3, 11, 7, 3], [4, 14, 7],
+      [2, 17, 6, 2, 4], [5, 17, 10], [4, 21, 7, 2], [3, 22, 9, 1, 3],
+      [3, 13, 9, 1, 4], [5, 12, 12], [2, 16, 12, 3], [4, 19, 12],
+      [5, 2, 12], [3, 3, 12, 3, 2], [2, 8, 13, 2, 4], [4, 8, 17],
+      [4, 3, 16, 3], [5, 11, 15], [3, 12, 15, 3], [2, 15, 16, 1, 3],
+      [4, 18, 14, 4], [3, 20, 16, 2, 3], [5, 19, 18]
+    ]),
+
+    // 阶梯神庙分隔南北两座庭院，柱廊提供短程掩护。
+    ruins: arena('ruins', '赤沙遗迹', 31, 23, [[21, 5], [21, 17]], [
+      [3, 0, 8, 1, 7], [3, 30, 7, 1, 9], [2, 9, 0, 3], [2, 9, 22, 3],
+      [2, 3, 4, 2, 2], [4, 7, 3], [4, 7, 6], [4, 7, 8], [1, 10, 4, 3, 2],
+      [2, 14, 3, 2], [5, 15, 4], [1, 18, 3, 1, 4], [7, 18, 5],
+      [4, 21, 2], [3, 23, 3, 2], [1, 25, 6, 3], [5, 25, 7],
+      [1, 3, 8, 2], [5, 9, 9], [4, 12, 8], [4, 12, 14],
+      [3, 11, 11, 3], [1, 14, 9, 2, 5], [2, 16, 8, 2, 7], [3, 18, 11],
+      [4, 20, 8], [4, 23, 8], [4, 20, 14], [4, 23, 14],
+      [2, 20, 10, 2, 3], [5, 22, 12], [1, 27, 14, 2],
+      [3, 3, 15, 2, 3], [4, 7, 14], [4, 7, 16], [4, 7, 19],
+      [5, 10, 17], [1, 11, 17, 3, 2], [2, 15, 19], [1, 18, 16, 1, 4], [8, 18, 17],
+      [4, 21, 20], [1, 23, 19, 2], [3, 25, 16, 2, 2], [5, 27, 18]
+    ]),
+
+    // 反应堆两边是平行狭廊，A 点藏于机库，B 点前方为货运广场。
+    orbit: arena('orbit', '星港基地', 35, 25, [[25, 5], [21, 19]], [
+      [2, 0, 8, 1, 9], [2, 34, 8, 1, 9], [2, 13, 0, 9], [2, 13, 24, 9],
+      [1, 3, 3, 4, 2], [3, 6, 5], [2, 9, 2, 2, 3], [3, 12, 5, 2],
+      [1, 15, 3, 6], [4, 15, 4, 1, 3], [3, 19, 6], [4, 22, 3, 1, 2], [7, 22, 5],
+      [1, 25, 2, 4], [3, 28, 3, 1, 3], [3, 30, 7, 2],
+      [4, 4, 8, 4], [1, 10, 7, 2, 3], [2, 12, 8, 4], [1, 18, 9, 4],
+      [1, 24, 8, 4], [5, 27, 9], [2, 29, 10, 3],
+      [3, 10, 12, 3], [5, 15, 11, 5, 3], [4, 22, 12, 2],
+      [2, 3, 15, 3], [1, 8, 15, 4], [5, 11, 16], [1, 14, 16, 3],
+      [4, 19, 15, 4], [2, 25, 14, 3, 2], [1, 29, 16, 2], [3, 32, 15],
+      [3, 4, 19, 2], [2, 8, 18, 2, 4], [4, 12, 20, 4],
+      [3, 17, 18, 2, 2], [8, 18, 19], [1, 20, 22, 4],
+      [2, 24, 18, 2, 2], [3, 27, 21, 2], [1, 29, 18, 3]
     ])
   };
   global.Maps = Maps;
@@ -124,7 +183,11 @@
     dock: [0, 1.08, 1.28, 1.28, 1, 1, 1.85, 1, 1, 1.28],
     town: [0, 1, 1.92, 1.82, 1.31, 1.06, 1.92],
     mill: [0, 1.02, 1.8, 1.55, 1.2, 1, 1.2, 1.55, 1.55],
-    isle: [0, 1, 1.58, 1.7, 1.3, 1, 1, 1.3, 1.3]
+    isle: [0, 1, 1.58, 1.7, 1.3, 1, 1, 1.3, 1.3],
+    pine: [0, 1.07, 1.78, 1.94, 1, 1.1],
+    market: [0, 1.46, 1.31, 1.67, 1.02, 1.4],
+    ruins: [0, 1.1, 1.86, 1.5, 1.75, 1, 1, 1.5, 1.5],
+    orbit: [0, 1.15, 1.58, 1, 1.41, 1.93, 1, 1.4, 1.4]
   };
 
   global.Textures = {
@@ -135,6 +198,10 @@
         else if (id === 'dock') dock(p, tile);
         else if (id === 'town') town(p, tile);
         else if (id === 'mill') mill(p, tile);
+        else if (id === 'pine') pine(p, tile);
+        else if (id === 'market') market(p, tile);
+        else if (id === 'ruins') ruins(p, tile);
+        else if (id === 'orbit') orbit(p, tile);
         else isle(p, tile);
         p.box(0, 60, 64, 4, '#102c562d');
         p.box(0, 63, 64, 1, '#152c5280');
@@ -285,18 +352,289 @@
     for (let x = 8; x < 56; x += 8) line(x, 29, x + 3, 26, '#ffbc2e', 2);
   }
 
+  function fir({box}, x, y, size, snow) {
+    box(x - size, y - 6 * size, 2 * size, 6 * size, '#32526c');
+    for (let j = 0; j < 3; j++) {
+      for (let i = 0; i < 5 + j; i++) {
+        const w = i * size;
+        const top = y - (15 - j * 3 - i) * size;
+        box(x - w, top, 2 * w + size, size, snow && i < 3 ? '#c8eeff' : '#207689');
+        box(x, top, w + size, size, snow && i < 3 ? '#eefeff' : '#144964');
+      }
+    }
+  }
+
+  function pine(p, tile) {
+    const { box, line, oval, stamp, dice } = p;
+    const frost = '#efffff', ice = '#a9d8ec', bark = '#7a4855';
+    box(0, 0, 64, 64, '#405a70');
+    if (tile === 3) {
+      for (let x = 0; x < 64; x += 8) {
+        box(x, 0, 6, 64, '#31657a');
+        box(x, 0, 2, 64, '#52889a');
+      }
+      for (const x of [2, 31, 58]) fir(p, x, 47, 3, true);
+      for (const x of [11, 43]) fir(p, x, 64, 3, true);
+      for (let i = 0; i < 30; i++) box(dice(64), dice(54), 1, 1, frost);
+    } else if (tile === 5) {
+      for (let y = 9; y < 64; y += 14) for (let x = y % 4 === 1 ? 0 : 8; x < 72; x += 16) {
+        oval(x, y, 8, 8, bark);
+        oval(x, y, 6, 6, '#fac386');
+        oval(x, y, 4, 4, '#bd7562');
+        oval(x + 1, y - 1, 3, 3, '#f4aa70');
+        box(x, y - 1, 2, 2, bark);
+      }
+      for (const x of [12, 48]) {
+        box(x, 0, 6, 64, ink);
+        box(x + 1, 0, 3, 64, '#5d8ca7');
+        box(x - 1, 29, 8, 7, '#87a4b8');
+      }
+    } else if (tile === 4) {
+      box(2, 2, 60, 60, '#c23d47');
+      box(4, 7, 56, 48, '#ef5844');
+      for (const x of [6, 51]) {
+        box(x, 0, 7, 64, ink);
+        box(x + 1, 0, 4, 64, '#4281a2');
+        box(x - 1, 18, 9, 8, ice);
+      }
+      box(0, 17, 64, 2, ink);
+      stamp(17, 22, 3, ['....##....','.#..##..#.','..######..','#..####..#','##########',
+        '#..####..#','..######..','.#..##..#.','....##....'], frost);
+    } else {
+      for (let y = 0; y < 64; y += 8) {
+        box(0, y, 64, 7, tile === 2 ? '#ac5d44' : '#37798d');
+        box(0, y, 64, 2, tile === 2 ? '#e28b56' : '#60a5af');
+        for (let j = 0; j < 4; j++) box(dice(54), y + 3 + dice(3), 9, 1, '#1e3c5b35');
+      }
+      if (tile === 2) {
+        box(0, 7, 64, 6, bark);
+        for (const x of [7, 36]) {
+          box(x - 2, 17, 24, 30, bark);
+          box(x, 19, 20, 26, '#ffad47');
+          box(x, 24, 20, 19, '#ffe084');
+          line(x + 14, 21, x, 35, '#fff9ae', 3);
+          box(x + 9, 19, 2, 26, bark);
+          box(x, 29, 20, 3, bark);
+          box(x - 3, 45, 26, 4, ice);
+          box(x - 3, 45, 26, 2, frost);
+        }
+      } else {
+        for (const x of [0, 56]) {
+          box(x, 0, 8, 64, '#23556c');
+          box(x, 0, 2, 64, '#79b7c3');
+        }
+        box(14, 15, 36, 34, ink);
+        box(16, 17, 32, 30, '#e5523b');
+        stamp(19, 20, 3, cat, cream);
+      }
+    }
+    box(0, 0, 64, 6, ice);
+    box(0, 0, 64, 4, frost);
+    for (let x = 0; x < 64; x += 8) {
+      box(x, 3, 5, dice(5) + 1, frost);
+      box(x, 58 - dice(3), 8, 8, ice);
+      box(x, 58 + dice(2), 8, 3, frost);
+    }
+  }
+
+  function lantern({box, oval}, x, y) {
+    box(x - 1, y - 11, 2, 23, '#97355d');
+    box(x - 3, y - 9, 7, 19, '#ffaf52');
+    oval(x, y, 6, 7, '#da3554');
+    oval(x, y - 1, 4, 6, '#ff6e4b');
+    box(x - 2, y - 5, 2, 9, '#ffde78');
+    box(x - 1, y + 10, 3, 4, '#ff7351');
+  }
+
+  function market(p, tile) {
+    const {box, oval, line, stamp} = p;
+    const dark = '#3a2549', gold = '#ffda77', red = '#f14a57', teal = '#4ce4cd';
+    box(0, 0, 64, 64, dark);
+    for (let x = 0; x < 64; x += 8) {
+      box(x, 0, 6, 64, '#713954');
+      box(x, 0, 1, 64, '#97425b');
+    }
+    if (tile === 4) {
+      for (let i = 0; i < 3; i++) {
+        const y = 8 + i * 19;
+        for (let x = 5; x < 64; x += 11) {
+          oval(x, y, 5, 6, ['#f7a233', '#67bf63', '#ff5265'][i]);
+          box(x - 3, y - 3, 3, 2, '#fff4a1');
+          box(x + 1, y - 6, 4, 2, '#35764f');
+        }
+        box(0, y + 4, 64, 7, '#bc6852');
+        box(0, y + 4, 64, 2, '#f29d64');
+      }
+      return;
+    }
+    box(2, 9, 60, 39, dark);
+    if (tile === 1) {
+      for (const x of [4, 36]) {
+        box(x, 8, 24, 34, '#ff8657');
+        box(x + 2, 16, 20, 23, '#ffcd6b');
+        for (let y = 10; y < 42; y += 8) box(x, y, 24, 2, '#973350');
+        for (let u = x; u <= x + 24; u += 8) box(u, 8, 2, 34, '#973350');
+      }
+      lantern(p, 32, 24);
+    } else {
+      const accent = tile === 2 ? teal : tile === 3 ? '#ff7393' : gold;
+      const logo = tile === 2 ?
+        ['...####....','..######..#','.##.#######','###########','.#######..#','...####....'] :
+        tile === 3 ? cat : ['.#..#..#.','..#..#..#','.........','########.','#######.#','########.','.#####...','#########'];
+      box(9, 13, 46, 35, '#222049');
+      box(10, 14, 44, 2, accent);
+      box(10, 44, 44, 2, accent);
+      stamp(33 - Math.floor(logo[0].length * 1.5), 21, 3, logo, '#772563');
+      stamp(32 - Math.floor(logo[0].length * 1.5), 19, 3, logo, accent);
+      for (let i = 0; i < 8; i++) {
+        box(i * 8, 4, 7, 10, i % 2 ? '#a6385e' : red);
+        box(i * 8, 12, 7, 2, gold);
+      }
+      lantern(p, 6, 25);
+      lantern(p, 57, 25);
+    }
+    box(0, 0, 64, 4, dark);
+    box(0, 2, 64, 1, gold);
+    box(0, 48, 64, 4, '#d47157');
+    box(0, 48, 64, 1, gold);
+    for (let x = 0; x < 64; x += 16) line(x, 58, x + 8, 54, '#bc585f', 2);
+  }
+
+  function ruins(p, tile) {
+    const {box, oval, line, stamp, dice} = p;
+    const shade = '#9f4744', stone = '#e58a55', edge = '#ffcb7a', jade = '#218784';
+    box(0, 0, 64, 64, shade);
+    for (let y = 0; y < 64; y += 16) for (let x = y % 32 ? -16 : 0; x < 64; x += 32) {
+      box(x, y, 31, 15, dice(2) ? stone : '#df7954');
+      box(x, y, 31, 2, edge);
+      box(x, y + 2, 2, 12, '#ffac6b');
+      box(x + 5 + dice(16), y + 6 + dice(6), 3, 2, '#c96248');
+    }
+    if (tile === 1) {
+      box(0, 3, 64, 10, '#b95445');
+      for (let x = 0; x < 64; x += 16) {
+        line(x, 4, x + 8, 10, edge, 2);
+        line(x + 8, 10, x + 16, 4, edge, 2);
+      }
+      return;
+    }
+    if (tile === 4) {
+      for (let x = 2; x < 64; x += 10) {
+        box(x, 7, 9, 48, '#b95a43');
+        box(x, 8, 7, 47, stone);
+        box(x, 8, 2, 47, edge);
+      }
+    } else if (tile === 5) {
+      box(3, 3, 58, 58, '#336577');
+      box(5, 6, 54, 51, jade);
+      for (let x = 8; x < 64; x += 14) box(x, 8, 3, 45, '#30b09e');
+      for (const y of [16, 32, 45]) box(4, y, 56, 4, '#235564');
+      box(19, 18, 26, 28, edge);
+      stamp(24, 25, 2, paw, shade);
+    } else {
+      const stoneCat = tile === 2;
+      const ring = stoneCat ? '#b9583f' : jade;
+      if (stoneCat) {
+        oval(31, 29, 21, 19, shade);
+        box(10, 29, 43, 29, shade);
+        oval(31, 29, 18, 17, '#71344b');
+        box(13, 29, 37, 27, '#71344b');
+        stamp(18, 20, 3, cat, edge);
+        box(25, 44, 13, 4, '#26b1a5');
+      } else {
+        box(8, 8, 48, 49, '#225d6c');
+        for (let i = 0; i < 8; i++) {
+          const t = i * Math.PI / 4;
+          line(31 + Math.cos(t) * 11, 31 + Math.sin(t) * 11,
+            31 + Math.cos(t) * 18, 31 + Math.sin(t) * 18, edge, 3);
+        }
+        oval(32, 32, 10, 10, edge);
+        oval(32, 32, 6, 6, '#f37248');
+      }
+      for (const x of [3, 57]) box(x, 6, 4, 50, ring);
+    }
+    for (const y of [0, 54]) {
+      box(0, y, 64, 10, shade);
+      box(0, y, 64, 7, edge);
+      box(0, y + 1, 64, 5, jade);
+      for (let x = 2; x < 64; x += 8) box(x, y + 2, 3, 3, '#f8cd77');
+    }
+  }
+
+  function orbit(p, tile) {
+    const {box, line, stamp, oval, dice} = p;
+    const deep = '#192246', mid = '#3e5379', alloy = '#8eabca', white = '#d5ecf8', ion = '#52f7ff';
+    box(0, 0, 64, 64, deep);
+    box(1, 2, 62, 60, mid);
+    if (tile === 2) {
+      box(5, 9, 54, 41, deep);
+      for (let i = 0; i < 36; i++) box(6 + dice(48), 10 + dice(38), 1, 1, white);
+      oval(35, 29, 10, 10, '#a974dd');
+      oval(31, 26, 7, 8, '#ee9fd7');
+      line(15, 36, 51, 22, '#ffcf9b', 2);
+      for (const x of [5, 18, 54]) box(x, 8, 4, 45, '#546891');
+      box(4, 50, 56, 3, ion);
+    } else if (tile === 3) {
+      box(3, 5, 58, 53, '#c43951');
+      for (let x = 6; x < 60; x += 9) {
+        box(x, 5, 7, 52, '#fc6344');
+        box(x, 5, 2, 52, '#ff9860');
+      }
+      for (const x of [7, 52]) box(x, 5, 5, 50, mid);
+      box(15, 16, 34, 28, deep);
+      stamp(19, 18, 3, cat, cream);
+    } else if (tile === 4) {
+      for (const x of [4, 34]) for (let y = 8; y < 58; y += 12) {
+        box(x, y, 26, 10, '#202e70');
+        box(x, y, 26, 2, '#4168cc');
+        for (let i = 0; i < 4; i++) box(x + i * 7, y, 1, 10, '#769bee');
+      }
+      line(7, 45, 29, 16, '#78bef541', 5);
+      line(36, 50, 57, 21, '#78bef541', 3);
+    } else if (tile === 5) {
+      for (const x of [10, 24, 38]) {
+        box(x, 4, 13, 56, deep);
+        box(x + 2, 4, 9, 56, '#1eabcb');
+        box(x + 4, 4, 5, 56, ion);
+      }
+      oval(31, 32, 18, 18, deep);
+      oval(31, 32, 15, 15, '#777fe1');
+      oval(31, 32, 13, 13, '#294584');
+      oval(31, 32, 9, 9, ion);
+      oval(31, 32, 6, 6, white);
+      for (const x of [3, 57]) box(x, 4, 4, 56, alloy);
+    } else {
+      box(4, 8, 56, 47, alloy);
+      box(5, 9, 54, 27, white);
+      for (const x of [2, 58]) box(x, 5, 4, 50, '#576d95');
+      box(9, 13, 46, 11, mid);
+      for (let x = 11; x < 55; x += 8) box(x, 15, 5, 7, deep);
+      for (let x = 7; x < 55; x += 10) line(x, 49, x + 4, 43, '#ffe36c', 4);
+    }
+    for (const y of [0, 56]) {
+      box(0, y, 64, 8, deep);
+      box(4, y + 1, 56, 4, alloy);
+      box(5, y + 1, 54, 1, white);
+      box(25, y + 3, 14, 2, ion);
+    }
+  }
+
   function ground({box, stamp, dice}, id) {
     const floorColors = {
       dock: ['#cddde1', '#c3d5db', '#a7bfca', '#f0f4ee'],
       town: ['#f2d4ad', '#f5dcb9', '#ddb999', '#fff2cc'],
       mill: ['#b6ced0', '#bfd4d4', '#9bb6bc', '#dbe1d7'],
-      isle: ['#ffe5a6', '#fbdc96', '#eec583', '#fff2bd']
+      isle: ['#ffe5a6', '#fbdc96', '#eec583', '#fff2bd'],
+      pine: ['#d9eff8', '#c6e5f5', '#a6c8df', '#f3feff'],
+      market: ['#bda1b0', '#c9abba', '#957f9d', '#f3c4af'],
+      ruins: ['#efb578', '#e3a664', '#c78059', '#ffd294'],
+      orbit: ['#7085a7', '#738eb0', '#3a496e', '#a7cbdf']
     };
     const [bg, alt, shadow, light] = floorColors[id];
     box(0, 0, 64, 64, bg);
-    if (id !== 'isle') {
-      const wide = id === 'dock' ? 64 : 32;
-      const tall = id === 'dock' ? 64 : 16;
+    if (!['isle', 'pine', 'ruins'].includes(id)) {
+      const wide = id === 'dock' || id === 'orbit' ? 64 : 32;
+      const tall = id === 'dock' || id === 'orbit' ? 64 : id === 'market' ? 32 : 16;
       for (let y = 0; y < 64; y += tall) {
         const offset = y % (2 * tall) ? -16 : 0;
         for (let x = offset; x < 64; x += wide) {
@@ -312,7 +650,35 @@
       box(x, y, dice(4) + 1, 1, i % 4 ? alt : light);
       if (i % 7 === 0) box(x + 1, y + 1, 2, 1, shadow);
     }
-    if (id === 'dock') {
+    if (id === 'pine') {
+      for (let i = 0; i < 9; i++) {
+        const x = dice(52), y = dice(60);
+        box(x, y, 10, 2, alt);
+        box(x + 4, y + 2, 12, 1, light);
+      }
+      stamp(13, 32, 1, paw, shadow);
+      stamp(32, 18, 1, paw, shadow);
+    } else if (id === 'ruins') {
+      for (let i = 0; i < 10; i++) {
+        const x = dice(43), y = dice(61);
+        box(x, y, 12, 2, alt);
+        box(x + 9, y + 2, 11, 1, alt);
+        box(x + 12, y + 3, 10, 1, light);
+      }
+      stamp(36, 41, 1, ['..##.', '.####', '#...#', '.###.'], shadow);
+    } else if (id === 'market') {
+      for (const x of [8, 40]) for (const y of [8, 40]) {
+        stamp(x, y, 2, ['...#...', '..#.#..', '.#...#.', '#..#..#', '.#...#.', '..#.#..', '...#...'], alt);
+      }
+      stamp(9, 43, 1, ['.#.#.', '.###.', '..#..'], '#ec987b');
+    } else if (id === 'orbit') {
+      for (const x of [5, 55]) for (const y of [5, 55]) {
+        box(x, y, 4, 4, shadow);
+        box(x, y, 3, 2, light);
+      }
+      for (let x = 18; x < 47; x += 6) box(x, 4, 4, 2, '#a2f5fd');
+      box(19, 59, 26, 2, shadow);
+    } else if (id === 'dock') {
       [5, 58].forEach(x => [5, 58].forEach(y => {
         box(x, y, 2, 3, light);
         box(x, y, 2, 2, shadow);
@@ -361,7 +727,129 @@
     }
   }
 
+  // 全景图横向循环，正前方位于贴图首尾交界处，远景按投影比例拉高。
+  function wideSky(p, id) {
+    const {box, oval, line, dice} = p;
+    const colors = {
+      pine: [[44, 102, 172], [105, 213, 226], [255, 238, 223]],
+      market: [[51, 44, 121], [173, 88, 162], [255, 159, 104]],
+      ruins: [[48, 134, 188], [255, 174, 117], [255, 225, 146]],
+      orbit: [[12, 20, 60], [60, 54, 128], [212, 126, 208]]
+    }[id];
+    for (let y = 0; y < 160; y += 4) {
+      const i = y < 80 ? 0 : 1, t = y % 80 / 80;
+      const rgb = colors[i].map((v, j) => Math.round(v + t * (colors[i + 1][j] - v)));
+      box(0, y, 640, 4, 'rgb(' + rgb.join(',') + ')');
+    }
+    if (id === 'orbit' || id === 'market') {
+      for (let i = 0; i < (id === 'orbit' ? 360 : 94); i++) {
+        const x = dice(640), y = dice(112);
+        box(x, y, 1, 2, '#fffad7');
+        if (i % 15 === 0) {
+          box(x - 2, y, 5, 1, '#95defd');
+          box(x, y - 4, 1, 9, '#e7faff');
+        }
+      }
+    }
+    if (id === 'pine') {
+      oval(48, 59, 16, 31, '#ffdfce5c');
+      oval(48, 59, 11, 22, '#fff8db');
+      for (const x of [-28, 123, 208, 304, 453, 534, 612]) {
+        const top = 38 + Math.abs(x) % 5 * 8;
+        for (let j = 0; j < 60; j++) {
+          const y = top + j * 2, edge = j * .78;
+          box(x - edge, y, edge * 2 + 2, 2, '#6589bf');
+          box(x - edge, y, edge + 2, 2, '#a8d5ec');
+          if (j < 11) box(x - edge, y, edge * 2 + 2, 2, '#f4fffd');
+          if (j >= 11 && j < 19) box(x - edge + 4, y, 6, 2, '#e4f7ff');
+        }
+      }
+      ridge(p, 122, 24, 5, '#44869b', '#8ed8e3');
+      for (let x = 10; x < 640; x += 16) fir(p, x, 149 + dice(11), 2 + dice(3), true);
+      for (let i = 0; i < 104; i++) box(dice(640), dice(122), 1 + dice(2), 2, '#e7faff');
+    } else if (id === 'market') {
+      oval(605, 54, 14, 28, '#fffba12a');
+      oval(605, 54, 10, 20, '#ffefab');
+      ridge(p, 123, 24, 6, '#845788', '#c77c9a');
+      for (let x = 0; x < 640; x += 16) {
+        const y = 91 + dice(47);
+        box(x, y, 16, 160 - y, '#493565');
+        for (let j = y + 6; j < 155; j += 10) for (let k = x + 2; k < x + 15; k += 5) {
+          box(k, j, 2, 5, dice(4) ? '#755290' : '#f7b267');
+        }
+      }
+      for (const x of [65, 257, 427, 528]) {
+        box(x, 23, 2, 39, '#602f63');
+        for (let i = 0; i < 4; i++) {
+          const y = 51 + 21 * i, width = 9 + i * 3;
+          box(x - width, y, 2 * width, 24, '#92395a');
+          for (let j = 2 - width; j < width; j += 4) box(x + j, y + 4, 2, 9, '#ffbf70');
+          for (let j = 0; j < 8; j++) box(x - j * 2 - i * 3, y - 14 + j * 2, j * 4 + i * 6 + 2, 3, '#332955');
+          box(x - width - 6, y + 1, width * 2 + 12, 2, '#fc795f');
+        }
+      }
+      for (let x = -80; x < 640; x += 160) {
+        for (let i = 0; i < 160; i += 2) {
+          const y = Math.round(28 + 46 * Math.sin(i * Math.PI / 160));
+          box(x + i, y, 2, 3, '#362851');
+          if (i % 32 === 0) lantern(p, x + i, y + 11);
+        }
+      }
+    } else if (id === 'ruins') {
+      oval(44, 74, 29, 53, '#ffd69c3f');
+      oval(44, 74, 21, 40, '#fff4ae');
+      for (let i = 0; i < 55; i++) {
+        const x = dice(620), y = 45 + dice(68);
+        box(x, y, 12 + dice(29), 1 + dice(4), '#fff4be6e');
+      }
+      ridge(p, 119, 24, 7, '#d78667', '#f9a471');
+      for (const x of [90, 192, 375, 488, 595]) {
+        for (let i = 0; i < 44; i++) {
+          const y = 61 + i * 2;
+          box(x - i, y, i + 1, 2, '#ffc16b');
+          box(x, y, i + 1, 2, '#bd5c55');
+          if (i < 6) box(x - i, y, i * 2 + 1, 2, '#ffe98a');
+        }
+      }
+      ridge(p, 136, 17, 5, '#ac5756', '#f6845c');
+      for (const x of [13, 129, 285, 302, 410, 535, 570]) {
+        const y = 77 + x % 43;
+        box(x - 4, y, 9, 88, '#864254');
+        box(x - 3, y, 3, 88, '#f68c5d');
+        box(x - 7, y, 15, 10, '#864254');
+        box(x - 7, y, 15, 3, '#ffb269');
+      }
+    } else {
+      for (const x of [49, 365]) {
+        line(x - 40, 95, x + 39, 40, '#8765ca', 6);
+        oval(x, 64, 24, 46, '#f7a2bc');
+        oval(x - 4, 68, 21, 41, '#b978db');
+        oval(x - 7, 71, 17, 35, '#765bce');
+        line(x - 37, 99, x + 41, 44, '#ffd9a6', 4);
+        line(x - 34, 104, x + 39, 53, '#cd94cf', 2);
+      }
+      for (const x of [595, 178, 285, 476]) {
+        line(x, 20, x, 142, '#2b3968', 3);
+        box(x, 19, 3, 5, '#ff8276');
+        box(x - 9, 85, 20, 74, '#172e55');
+        box(x - 7, 86, 4, 69, '#48578c');
+        for (const y of [60, 78]) {
+          oval(x, y, 17, 7, '#172952');
+          box(x - 15, y, 31, 2, '#7be1ff');
+          box(x - 4, y, 9, 10, '#30396a');
+        }
+      }
+      for (let x = 0; x < 640; x += 20) {
+        const h = 20 + dice(22);
+        box(x, 160 - h, 20, h, '#263663');
+        box(x, 160 - h, 19, 2, '#79dfeb');
+        for (let y = 166 - h; y < 160; y += 7) box(x + 3, y, 11, 3, '#41668c');
+      }
+    }
+  }
+
   function sky(p, id) {
+    if (id === 'pine' || id === 'market' || id === 'ruins' || id === 'orbit') return wideSky(p, id);
     const {box, oval, line, stamp, dice} = p;
     const coastal = id === 'dock' || id === 'isle';
     const top = id === 'mill' ? [76, 162, 232] : [0, 177, 249];

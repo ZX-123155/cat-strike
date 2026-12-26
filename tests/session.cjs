@@ -63,7 +63,7 @@ async function run() {
     await observe(p);
     await p.goto(entry);await still(p,'home');
     const tap=s=>p.locator(s).tap();
-    for(const map of ['mill','isle','mill']) {
+    for(const map of ['mill','isle','ruins','orbit','mill']) {
       await tap('[data-mode=bomb]');await tap('[data-value="20"]');
       await tap('[data-value='+map+']');await tap('[data-cmd=start]');
       await p.waitForFunction(()=>JSON.parse(render_game_to_text()).steps>=8);
@@ -86,7 +86,7 @@ async function run() {
       await tap('[data-cmd=home]');await still(p,'home');
     }
     assert.deepEqual(errors,[]);
-    console.log('Lifecycle — three 20v20 entries, blur, repeated resize, resume, 1 active loop, 0 paused frames and clean return passed.');
+    console.log('20v20 四图连续五次进退，失焦、重复适配、恢复、单一绘制循环、暂停停止绘制与返回通过。');
   } finally {await b.close();}
 }
 run().catch(err=>{console.error(err);process.exitCode=1;});

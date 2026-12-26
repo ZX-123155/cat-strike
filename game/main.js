@@ -5,7 +5,8 @@
   const root=$('root'), battle=$('battle'), home=$('home');
   if (!document.createElement('canvas').getContext('2d') || !window.Art || !window.Maps || !window.Textures || !window.Sim || !window.UIArt ||
       !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Growth ||
-      !window.Keymap || !window.Editor || !window.PadLayout) {
+      !window.Keymap || !window.Editor || !window.PadLayout || !window.Interlude ||
+      !window.Achievements || !window.Charms) {
     $('loading').disabled=false;
     $('loading').textContent='资源加载失败，请点击重试';
     $('loading').addEventListener('click',()=>location.reload());
@@ -61,7 +62,7 @@
     root.style.setProperty('--left',(turn?head:left)+'px');root.style.setProperty('--right',(turn?safe:right)+'px');
     const l=turn?head:left,r=turn?safe:right;
     const w=Math.max(1,width-l-r), h=Math.max(1,height-top-bottom);
-    const u=onField?Math.min(w/1430,h/900):vertical?Math.min(width/800,h/850):Math.min(width/1600,h/900);
+    const u=onField?Math.min(w/1430,h/900):vertical?Math.min(width/800,h/1130):Math.min(width/1600,h/900);
     document.documentElement.style.fontSize=Math.max(.14,u)+'px';
     Controls.resize(width,height,turn);
     if(onField) Editor.resize({w:w,h:h,left:l,top:top,height:height,rotated:turn,u:Math.max(.14,u)});
@@ -79,6 +80,7 @@
     Screens.update(s,lastInput.aim,force);
   }
   function start() {
+    Interlude.cancel();
     s=Sim.create(config.mode,config.map,config.size,config.side,undefined,config.difficulty);
     lastInput={};quality=270;slow=0;warm=0;tick=0;
     Screens.close(); Controls.reset();
@@ -87,6 +89,7 @@
     wake();
   }
   function lobby() {
+    Interlude.cancel();
     s=null;Controls.reset();Screens.close();
     home.hidden=false; battle.hidden=true;layout();stop();
   }
@@ -121,6 +124,7 @@
     }
     if (shown==='end') return lobby();
     if (shown==='intel') return s?Screens.pause(s,Sfx.enabled()):Screens.setup(config);
+    if (shown==='rewards') return s?Screens.pause(s,Sfx.enabled()):Screens.close();
     if (shown==='build') return Screens.pause(s,Sfx.enabled());
     if (shown==='help' && Screens.fromPause() && s) return Screens.pause(s,Sfx.enabled());
     if (shown==='shop' && s && Sim.frozen(s)) Sim.closeShop(s);
@@ -128,10 +132,12 @@
     if(s) {lastInput={};paint(true);wake();}
   }
   function command(which) {
+    if(Interlude.active()) return;
     const shown=Screens.current();
     if(which==='back') back();
     if(which==='settings') return settings();
     if(which==='ranks') Screens.ranks(config.difficulty,shown);
+    if(which==='rewards') Screens.rewards();
     if(which==='intel') Screens.intel(s);
     if(which==='help') Screens.help(!!s);
     if(which==='sound') toggleSound();
@@ -148,6 +154,7 @@
     }
   }
   function click(e) {
+    if(Interlude.active()) return;
     const el=e.target.closest('button');
     if(!el||el.disabled||el.dataset.act) return;
     Sfx.unlock();Sfx.play('click');
@@ -157,6 +164,8 @@
       config.mode=el.dataset.mode;config.map=config.mode==='bomb'?'mill':'dock';
       Screens.setup(config);
     } else if(el.dataset.rank) Screens.rankAction(el.dataset.rank);
+    else if(el.dataset.charm) Screens.rewards(Number(el.dataset.charm));
+    else if(el.dataset.wear) Achievements.equip(Number(el.dataset.wear));
     else if(el.dataset.enemy) Screens.describe(el.dataset.enemy);
     else if(el.dataset.choice) Screens.choose(el,config);
     else if(el.dataset.shelf && s && s.phase==='buy') Screens.shop(s,'',el.dataset.shelf);
@@ -179,7 +188,13 @@
         break;
       }
       if (phase!==s.phase) {
-        if (s.phase==='buy' && s.mode==='survival') {paint(true);Screens.shop(s,'','growth');}
+        if (s.phase==='buy' && s.mode==='survival') {
+          const cleared=s;
+          Controls.reset();paint(true);
+          Interlude.play(cleared,()=>{
+            if(s===cleared && Sim.frozen(s)) Screens.shop(s,'','growth');
+          });
+        }
         else if (Screens.current()==='shop') {Screens.close();Controls.reset();}
       }
     }
@@ -222,16 +237,19 @@
   Editor.bind();
   Controls.bind({playing:playing,command:command,state:()=>s});
   Sim.onSound=Sfx.play;
+  Sim.onMilestone=Achievements.record;
   UIArt.populate(document);
   document.addEventListener('click',click);
   resize();
   Ranks.init().then(Screens.rankUpdate);
+  Achievements.init(Screens.earned);
   home.classList.remove('preparing');
   $('loading').hidden=true;
 
   // Read-only state for browser playtests, independent of renderer resolution.
   window.render_game_to_text=function(){
-    const data={screen:Editor.opened()?'settings':Screens.current()||(s?'battle':'home'),config:config,steps:tick};
+    const data={screen:Interlude.active()?'clear':Editor.opened()?'settings':Screens.current()||(s?'battle':'home'),config:config,steps:tick};
+    data.achievements=Achievements.snapshot();
     if (s) Object.assign(data,{
       map:s.map.name,mode:s.mode,difficulty:s.difficulty,phase:s.phase,time:s.time,timer:s.timer,wave:s.wave,round:s.round,
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,

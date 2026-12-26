@@ -893,7 +893,7 @@ test('十类兵种图鉴与前 20 波两图编队一致，首领和新兵不挤�
     const { s, a, p } = duel(kind);
     a.hp = 1;
     const old = p.money;
-    step(s, 1 / 60, { fire: true });
+    step(s, 1 / 60, { fire: true, tilt: Sim.aimAt(s,a,'body') - p.pitch });
     assert.ok(a.dead);
     assert.equal(p.money, old + reward + 300);
   }

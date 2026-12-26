@@ -1,11 +1,8 @@
 // node tests/balance.cjs [survival|shop|enemies|bomb|bio|sides]
 // 配对模拟直接运行发布脚本，不依赖浏览器。测试结果用于比较机制，不推算真人胜率。
+'use strict';
 const assert = require('node:assert/strict');
-global.window = {};
-require('../game/maps.js');
-require('../game/growth.js');
-require('../game/sim.js');
-const { Sim } = window;
+let Sim;
 const levels = ['easy', 'normal', 'hard'];
 const seed = i => ((i + 1244) * 1597334677) >>> 0;
 const mean = list => list.reduce((sum, x) => sum + x, 0) / list.length;
@@ -17,16 +14,26 @@ function survival(level) {
   const rows = [];
   for (const map of ['dock', 'town']) for (let i = 0; i < 64; i++) {
     const s = Sim.create('survival', map, 5, 'attack', seed(i), level);
-    let first;
+    let first, firstShot, hpAtSix;
+    const attackers = new Set();
     while (s.phase !== 'end' && s.time < 120) {
       assert.equal(s.phase, 'fight');
       Sim.step(s, {}, dt);
+      for (const a of s.actors) {
+        if (!(a.shot > 0)) continue;
+        if (!firstShot) firstShot = s.time;
+        if (s.time <= 6 + 1e-7) attackers.add(a.id);
+      }
+      if (s.time >= 6 - 1e-7 && hpAtSix === undefined) hpAtSix = s.player.hp;
       if (!first && s.player.hp < 100) first = s.time;
     }
     assert.equal(s.phase, 'end');
-    rows.push({ first, end: s.time });
+    assert.ok(firstShot && first && firstShot <= first + 1e-7);
+    rows.push({ first, firstShot, firing: attackers.size, hpAtSix: hpAtSix || 0, end: s.time });
   }
-  return { level, games: rows.length, firstDamageSec: rounded(mean(rows.map(r => r.first))),
+  return { level, games: rows.length, firstShotSec: rounded(mean(rows.map(r => r.firstShot))),
+    firstDamageSec: rounded(mean(rows.map(r => r.first))),
+    shooters6s: rounded(mean(rows.map(r => r.firing))), hp6s: rounded(mean(rows.map(r => r.hpAtSix))),
     survivalSec: rounded(mean(rows.map(r => r.end))) };
 }
 
@@ -64,26 +71,48 @@ function bioSeeds(map) {
 }
 function visible(s, a) {
   const p = s.player, dx = a.x - p.x, dy = a.y - p.y;
-  const n = Math.ceil(Math.hypot(dx, dy) * 8);
-  for (let i = 1; i < n; i++) {
-    if (s.map.grid[Math.floor(p.y + i * dy / n)][Math.floor(p.x + i * dx / n)]) return false;
+  // 穿过墙角的短线段容易被等距采样跳过。逐格确认，擦过实心墙角时先不锁定。
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  let x = Math.floor(p.x), y = Math.floor(p.y);
+  const grid = s.map.grid, ix = dx ? Math.abs(1 / dx) : Infinity, iy = dy ? Math.abs(1 / dy) : Infinity;
+  let tx = dx ? Math.abs(x + Number(dx > 0) - p.x) * ix : Infinity;
+  let ty = dy ? Math.abs(y + Number(dy > 0) - p.y) * iy : Infinity;
+  while (Math.min(tx, ty) < 1) {
+    if (Math.abs(tx - ty) < 1e-7 && (grid[y][x + sx] || grid[y + sy][x])) return false;
+    if (tx < ty) { x += sx; tx += ix; }
+    else { y += sy; ty += iy; }
+    if (grid[y][x]) return false;
   }
   return true;
 }
-function aim(s) {
+// 与成长模拟共用。看见目标后每 100 ms 更新转向，坡度增量先换算成角度再限速。
+function track(engine, s, zone = 'body', scan = .145, yawStep = .225) {
   const p = s.player;
-  let nearest = Infinity, turn = .145;
+  const limit = (n, max) => Math.max(-max, Math.min(max, n));
+  const pitch = Math.atan(p.pitch);
+  let nearest = Infinity, turn = scan, elevation = 0;
   for (const a of s.actors) {
     if (a.dead || a.team === p.team) continue;
     const diff = Math.atan2(a.y - p.y, a.x - p.x) - p.a;
     const yaw = Math.atan2(Math.sin(diff), Math.cos(diff));
     const d = Math.hypot(a.y - p.y, a.x - p.x);
     if (Math.abs(yaw) > .75 || d >= nearest || !visible(s, a)) continue;
+    const desired = Math.atan(engine.aimAt(s, a, a.kind === 'drone' ? 'body' : zone));
+    assert.ok(Number.isFinite(desired), '无效目标俯仰角 ' + a.kind);
+    if (Math.abs(desired - pitch) > .36 + Math.atan(.3 / d)) continue;
     nearest = d;
-    turn = Math.max(-.225, Math.min(.225, yaw));
+    elevation = desired;
+    turn = limit(yaw, yawStep);
   }
-  return { turn, fire: !!Sim.target(s), hero: s.canHero,
-    reload: nearest === Infinity && p.ammo < Sim.weapons[p.weapon].mag * .3 };
+  const tilt = Math.tan(pitch + limit(elevation - pitch, .14)) - p.pitch;
+  assert.ok(Number.isFinite(tilt));
+  return { nearest, turn, tilt, fire: !!engine.target(s) };
+}
+function aim(s) {
+  const { nearest, turn, tilt, fire } = track(Sim, s);
+  return { turn, tilt, fire, hero: s.canHero,
+    aim: Number.isFinite(nearest) && nearest >= 4 && Math.abs(turn) < .12,
+    reload: nearest === Infinity && s.player.ammo < Sim.weapons[s.player.weapon].mag * .3 };
 }
 // 同一局分别立即离店、停留一小时再离店。两组使用相同瞄准策略与开销。
 function wavePair(map, level, id, delay) {
@@ -181,29 +210,39 @@ function bio(level, cases) {
     playerMotherHpLost12Sec: rounded(mean(mothers.map(r => r.lost))), playerMotherDeadPct: pct(mothers, r => r.dead) };
 }
 
-const mode = process.argv[2];
-if (!mode || mode === 'survival') console.table(levels.map(survival));
-if (mode === 'shop') console.table(levels.map(shop));
-if (mode === 'enemies') console.table(levels.map(enemies));
-if (!mode || mode === 'bio') {
-  const cases = ['dock', 'town'].map(bioSeeds);
-  console.table(levels.map(level => bio(level, cases)));
+module.exports = { track };
+if (require.main === module) {
+  global.window = {};
+  require('../game/maps.js');
+  require('../game/growth.js');
+  require('../game/sim.js');
+  Sim = window.Sim;
+  main(process.argv[2]);
 }
-if (!mode || mode === 'bomb') {
-  console.table([5, 10, 20].flatMap(size => levels.map(level => bomb(level, size))));
-}
-if (mode === 'sides') {
-  const rows = [];
-  for (const map of ['mill', 'isle']) for (const size of [5, 10, 20]) {
-    let wins = 0;
-    for (const side of ['attack', 'defend']) for (let i = 0; i < 32; i++) {
-      const s = Sim.create('bomb', map, size, side, seed(i), 'normal');
-      Sim.step(s, {}, 10);
-      while (s.phase === 'fight' && s.time < 225) Sim.step(s, {}, dt);
-      assert.equal(s.phase, 'between');
-      wins += s.score[s.attack];
-    }
-    rows.push({ map, size, rounds: 64, attackWins: wins });
+function main(mode) {
+  if (!mode || mode === 'survival') console.table(levels.map(survival));
+  if (mode === 'shop') console.table(levels.map(shop));
+  if (mode === 'enemies') console.table(levels.map(enemies));
+  if (!mode || mode === 'bio') {
+    const cases = ['dock', 'town'].map(bioSeeds);
+    console.table(levels.map(level => bio(level, cases)));
   }
-  console.table(rows);
+  if (!mode || mode === 'bomb') {
+    console.table([5, 10, 20].flatMap(size => levels.map(level => bomb(level, size))));
+  }
+  if (mode === 'sides') {
+    const rows = [];
+    for (const map of ['mill', 'isle']) for (const size of [5, 10, 20]) {
+      let wins = 0;
+      for (const side of ['attack', 'defend']) for (let i = 0; i < 32; i++) {
+        const s = Sim.create('bomb', map, size, side, seed(i), 'normal');
+        Sim.step(s, {}, 10);
+        while (s.phase === 'fight' && s.time < 225) Sim.step(s, {}, dt);
+        assert.equal(s.phase, 'between');
+        wins += s.score[s.attack];
+      }
+      rows.push({ map, size, rounds: 64, attackWins: wins });
+    }
+    console.table(rows);
+  }
 }

@@ -5,7 +5,7 @@
   const keys = Object.create(null), points = new Map();
   const ids = ['pistol', 'rifle', 'mg', 'sniper', 'knife'];
   const once = {};
-  let axis = [0,0], turn = 0, aim = false, pressed = false;
+  let axis = [0,0], turn = 0, tilt = 0, aim = false, pressed = false;
   let wire, rotate = false, width = 1, height = 1, lastWheel = 0;
   let mobile = matchMedia('(pointer:coarse)').matches || !!(window.xhs && window.xhs.miniTool);
   const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
@@ -18,7 +18,7 @@
     return rotate ? [e.clientY, height - e.clientX] : [e.clientX,e.clientY];
   }
   function reset() {
-    points.clear(); turn = 0; aim = false; pressed = false;
+    points.clear(); turn = tilt = 0; aim = false; pressed = false;
     axis = [0,0]; pad.firstElementChild.style.transform = '';
     for (const key of Object.keys(keys)) delete keys[key];
     for (const key of Object.keys(once)) delete once[key];
@@ -82,7 +82,12 @@
       q.act = (e.buttons & 1) ? 'fire' : 'look';
     }
     if (q.act === 'look' || q.act === 'fire') {
-      turn += clamp(xy[0]-q.x,-width*.5,width*.5) / width * (q.mouse ? 4.65 : 6.1);
+      const x = clamp(xy[0]-q.x,-width*.5,width*.5);
+      const y = clamp(q.y-xy[1],-height*.5,height*.5);
+      // 微调以低灵敏度对准像素，快速横划仍可及时回身。开火键也接受上下拖动。
+      const gain = Math.min(1, Math.abs(x) / (width*.025));
+      turn += x / width * (q.mouse ? 2.35 + gain*2.3 : 2.75 + gain*3.35);
+      tilt += y / height * (q.mouse ? .9 : .78);
     }
     q.x=xy[0]; q.y=xy[1];
   }
@@ -125,6 +130,7 @@
     if (action === 'reload') once.reload = true;
     if (action === 'hero' || (action === 'use' && wire.state().canHero)) once.hero = true;
     if (action === 'jump') once.jump = true;
+    if (action === 'level') once.level = true;
     if (action === 'aim') aim = !aim;
     if (action === 'fire') pressed = true;
     if (ids.indexOf(action) >= 0) {once.switchTo = action; aim=false;}
@@ -163,17 +169,19 @@
     const zoom = !!Sim.weapons[p.weapon].mag && (aim || held('holdAim'));
     const inMotion = Number(held('turnRight')) - Number(held('turnLeft'));
     const drag = turn + dt * inMotion * 2.25;
+    const vertical = tilt + dt * (Number(held('lookUp'))-Number(held('lookDown'))) * .42;
+    const sensitivity = zoom ? (p.weapon === 'sniper' ? .34 : .61) : 1;
     const forward = axis[1] + Number(held('forward')) - Number(held('back'));
     const right = axis[0] + Number(held('right')) - Number(held('left'));
     const scale = Math.max(1, Math.hypot(forward, right));
     const i = {
       forward:forward / scale, right:right / scale,
-      turn:drag * (zoom ? (p.weapon === 'sniper' ? .34 : .61) : 1),
+      turn:drag * sensitivity, tilt:vertical * sensitivity, level:!!once.level,
       aim:zoom, fire:!!(pressed||held('fire')||using('fire')),
       use:!!(held('use')||using('use')), switchTo:once.switchTo||'',
       jump:!!once.jump, reload:!!once.reload, hero:!!once.hero
     };
-    pressed=false; turn=0;
+    pressed=false; turn=tilt=0;
     Object.keys(once).forEach(k=>delete once[k]);
     return i;
   }

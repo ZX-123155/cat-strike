@@ -35,7 +35,7 @@
   function valid(row) {
     return row && Number.isSafeInteger(row.wave) && row.wave>0 &&
       Number.isSafeInteger(row.kills) && row.kills>=0 && validLevel(row.difficulty) &&
-      (row.map==='dock'||row.map==='town') && row.score===score(row.wave,row.kills);
+      ['dock','town','pine','market'].indexOf(row.map)>=0 && row.score===score(row.wave,row.kills);
   }
   function insert(row) {
     const items=lists[row.difficulty];

@@ -119,6 +119,10 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 .big{min-height:84rem;font-size:40rem;letter-spacing:2rem;padding:12rem 22rem 18rem;flex:1}
 .big.gold{font-weight:400;-webkit-text-stroke:1rem var(--ink)}
 .setup .row:last-child .big{min-height:104rem}
+.setup .mapSet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:16rem}
+.setup .mapSet .map{margin:0;white-space:nowrap;letter-spacing:0}
+.setup .mapSet .map canvas{height:124rem;object-fit:cover}
+.setup .mapSet .map.chosen:before{font-size:24rem;padding:5rem 9rem}
 #panel.narrow{width:670rem}
 #panel.shop,#panel.build{width:1150rem}
 .shop .content{padding:0 28rem 30rem}
@@ -243,6 +247,9 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
   .tactical .content .row:nth-child(2){grid-column:1;grid-row:2/5;align-items:stretch}
   .tactical .map{padding:8rem 6rem 16rem;font-size:36rem}
   .tactical .map canvas{height:196rem}
+  #panel.tactical .mapSet{grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:12rem}
+  #panel.tactical .mapSet .map{font-size:30rem;padding:4rem 6rem 8rem}
+  #panel.tactical .mapSet .map canvas{height:82rem;margin-bottom:6rem}
   .tactical .choices{grid-column:2;margin:0;font-size:34rem;justify-content:space-between}
   .tactical .chip{height:87rem;font-size:36rem}
   .tactical .row:last-child .big{min-height:95rem;flex:0 1 610rem}
@@ -395,6 +402,17 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 }
 
 
+@media (orientation:portrait) {
+  #root:not(.rotated) .setup .mapSet{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #root:not(.rotated) #panel.setup .mapSet .map canvas{height:119rem}
+}
+@media (orientation:portrait) and (min-aspect-ratio:2/3) {
+  #root:not(.rotated) #panel.tactical .chip{height:65rem}
+  #root:not(.rotated) #panel.tactical .choices{margin-top:15rem}
+  #root:not(.rotated) #panel.tactical .mapSet .map canvas{height:80rem}
+  #root:not(.rotated) #panel.tactical .mapSet .map{font-size:31rem}
+  #root:not(.rotated) #panel.tactical .row:last-child .big{min-height:85rem}
+}
 #settings b{display:none}
 @media (min-aspect-ratio: 14/10) and (orientation:landscape) {
   #settings{position:absolute;top:174rem;right:0;width:100%;height:66rem;margin:0}
@@ -446,11 +464,12 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 .keyMode #editorDock{width:1240rem}
 .keyMode #editorHint{font-size:30rem;color:#fff0ac}
 #keyGrid{top:calc(var(--head) + 210rem);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:15rem;width:1240rem;padding:18rem 22rem 24rem}
-.keySet{display:flex;align-items:center;justify-content:space-between;background:#dff4ff;min-width:0;height:101rem;padding:0 12rem;
+.keySet{display:flex;align-items:center;justify-content:space-between;background:#dff4ff;min-width:0;height:84rem;padding:0 12rem;
   border-radius:7rem;box-shadow:inset 0 -6rem #92bcd5,0 5rem #061227;font-size:30rem;white-space:nowrap}
 .keySet kbd{background:#253f65;box-shadow:inset 0 -6rem #132a4b;color:#fffce1;padding:11rem 8rem 15rem;min-width:66rem;line-height:1;font-family:inherit;border-radius:6rem}
 .keySet.waiting{background:var(--gold);box-shadow:inset 0 -6rem #ec8b20}
 .keySet.waiting kbd{color:var(--gold)}
+.keySet[data-bind=level]{grid-column:span 2}
 #savedHint{position:absolute;bottom:calc(var(--safe) + 35rem);left:50%;transform:translateX(-50%);pointer-events:none;
   font-size:32rem;white-space:nowrap;background:#0b1e39f2;border:3rem solid #9ed6f2;color:#ffeb8f;padding:17rem 26rem;border-radius:9rem}
 @media (max-height:540px) and (orientation:landscape) {
@@ -459,3 +478,31 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
   #editorHint{font-size:29rem}
   .keyMode #editorDock,#keyGrid{width:1350rem}
 }
+
+/* 生存清场。沿用战场旋转坐标和设备安全区，保留周围的场景。 */
+.wave-cleared #hud{opacity:.5}
+.wave-cleared #mission,.wave-cleared #info,.wave-cleared #hurt{visibility:hidden}
+#interlude{position:absolute;inset:0;z-index:10;display:flex;justify-content:center;align-items:center;
+  padding:var(--head) var(--right,0px) var(--safe) var(--left,0px);touch-action:none;overflow:hidden;
+  background:#08152d50;animation:wc-life var(--wc-duration) linear both}
+.wc-stage{position:relative;width:1056rem;height:464rem;flex:none;pointer-events:none;animation:wc-arrive var(--wc-duration) ease-out both}
+.wc-stage>canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+.wc-badge{animation:wc-badge var(--wc-duration) ease-out both}
+.wc-glints{animation:wc-glints var(--wc-duration) steps(7) both}
+.wc-dust{animation:wc-dust var(--wc-duration) ease-out both}
+.wc-title,.wc-reward{position:absolute;left:0;width:100%;display:flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1}
+.wc-title{top:175rem;height:116rem;font-size:74rem;letter-spacing:3rem;padding-left:3rem;
+  color:#172343;text-shadow:0 4rem #fff096;-webkit-text-stroke:2rem currentColor}
+.wc-reward{top:312rem;height:76rem;color:#fff8df;font-size:46rem;text-shadow:0 4rem #101f3f;animation:wc-reward var(--wc-duration) ease-out both}
+.wc-coin{width:62rem;height:62rem;margin-right:10rem}
+#interlude.wc-held,#interlude.wc-held *{animation-play-state:paused!important}
+#interlude.wc-short *{animation:none}
+#panel.wc-enter{animation:wc-shop .17s ease-out}
+@keyframes wc-life{0%{opacity:.3}12%,82%{opacity:1;background:#08152d50}100%{opacity:1;background:#08152dbc}}
+@keyframes wc-arrive{0%{transform:translateY(42rem) scale(.62)}10%{transform:scale(1.08)}21%,83%{transform:none;opacity:1}100%{transform:translateY(-48rem) scale(.94);opacity:0}}
+@keyframes wc-badge{0%,4%{transform:translateY(-65rem) scale(.68);opacity:0}14%{transform:translateY(6rem) scale(1.06);opacity:1}24%,100%{transform:none}}
+@keyframes wc-glints{0%,5%{transform:scale(.66);opacity:0}20%,79%{opacity:1;transform:none}88%,100%{opacity:0;transform:scale(1.07)}}
+@keyframes wc-dust{0%,9%{transform:scale(.42);opacity:0}21%{opacity:1}44%{transform:translateY(-33rem);opacity:1}90%,100%{transform:translateY(32rem) scale(1.19);opacity:0}}
+@keyframes wc-reward{0%,13%{opacity:0;transform:translateY(22rem)}26%,100%{opacity:1;transform:none}}
+@keyframes wc-shop{from{opacity:.55;transform:translateY(18rem) scale(.985)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#panel.wc-enter{animation:none}}
