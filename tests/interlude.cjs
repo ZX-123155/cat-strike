@@ -47,9 +47,9 @@ async function clear(p) {
   const snapshot=await state(p);
   assert.equal(snapshot.screen,'clear');
   assert.equal(snapshot.phase,'buy');
-  assert.equal(snapshot.player.money,start.player.money+300);
+  assert.equal(snapshot.player.money,start.player.money+255);
   assert.equal(await p.locator('.wc-title').textContent(),'守住第 1 波');
-  assert.equal(await p.locator('.wc-reward').textContent(),'+300 金币');
+  assert.equal(await p.locator('.wc-reward').textContent(),'+255 金币');
   return snapshot;
 }
 

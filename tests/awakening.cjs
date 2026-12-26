@@ -112,7 +112,7 @@ async function resumed(page,before,weapon) {
   assert.equal(s.player.weapon,weapon||'pistol');
   assert.equal(s.player.hp,weapon?200:100);
   assert.equal(s.player.lastShot,null,'界面操作穿透开火');
-  assert.equal(s.player.stock.pistol.ammo,15);
+  assert.equal(s.player.stock.pistol.ammo,12);
   if(weapon==='launcher') assert.equal(s.player.ammo,4);
   if(weapon) {
     assert.deepEqual(s.player.owned,['knife','pistol',weapon]);
@@ -143,9 +143,9 @@ async function desktop(browser,custom) {
   const second=await menu(p);
   await p.keyboard.press(custom?'Digit2':'Digit1');
   await resumed(p,second,id);
-  await p.keyboard.press('Digit1');
+  await p.keyboard.press('Digit2');
   await p.waitForFunction(()=>matchFixture.player.weapon==='pistol');
-  await p.keyboard.press('q');
+  await p.keyboard.press(id==='blade'?'Digit3':'Digit1');
   await p.waitForFunction(k=>matchFixture.player.weapon===k,id);
   await p.keyboard.press(key);
   await p.waitForTimeout(100);
@@ -170,8 +170,9 @@ async function touch(browser,id) {
   }
   await tap('button[data-awaken='+id+']');
   await resumed(page,opened,id);
-  for(const weapon of ['knife','pistol',id]) {
-    await tap('[data-act=cycle]');
+  for(const weapon of id==='blade'?['pistol',id]:['knife','pistol',id]) {
+    const slot={knife:'melee',blade:'melee',pistol:'secondary',launcher:'primary'}[weapon];
+    await tap('#weaponSlots [data-act='+slot+']');
     await page.waitForFunction(w=>matchFixture.player.weapon===w,weapon);
   }
   assert.equal((await state(page)).player.lastShot,null);

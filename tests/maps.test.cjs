@@ -140,7 +140,7 @@ test('六张生存地图开场三名小兵可逐一瞄准，随机增援和生�
       Object.assign(s.player, s.cells[wave * 47 % s.cells.length]);
       Sim.step(s, {}, 3);
       assert.equal(s.wave, wave);
-      assert.equal(s.actors.length, Math.min(19, wave + 4));
+      assert.equal(s.actors.length, Math.round((wave === 5 ? 10 : Math.min(19, wave + 4)) * 1.4));
       checkSpawns(s);
     }
   }

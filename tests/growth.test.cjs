@@ -7,7 +7,7 @@ require('../game/maps.js');
 require('../game/growth.js');
 require('../game/sim.js');
 const { Growth: G, Sim } = window;
-const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','reload'];
+const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','chain','thorns','magnet','reload'];
 const inventory = s => G.items(s).map(o => o.id);
 function store(seed = 109) {
   const s = Sim.create('survival', 'dock', 5, 'attack', seed);
@@ -126,7 +126,7 @@ test('同种子可复现，刷新不改变战斗随机序列或次波货架，�
   assert.equal(a.seed, b.seed);
 });
 
-test('连续 4096 个局种子中每项入选约半数，无单组重复', () => {
+test('连续 4096 个局种子中每项入选约 40%，无单组重复', () => {
   const counts = Object.fromEntries(ids.map(id => [id, 0]));
   for (let seed = 0; seed < 4096; seed++) {
     const s = { seed, wave: 1, player: { money: 1300 } };
@@ -135,7 +135,7 @@ test('连续 4096 个局种子中每项入选约半数，无单组重复', () =>
     assert.equal(new Set(picks).size, 6);
     for (const id of picks) counts[id]++;
   }
-  for (const id of ids) assert.ok(Math.abs(counts[id] / 4096 - .5) < .04, id + ' ' + counts[id]);
+  for (const id of ids) assert.ok(Math.abs(counts[id] / 4096 - 6 / ids.length) < .04, id + ' ' + counts[id]);
 });
 
 test('首级、续购、下一波价格来自同一结算规则，差一个金币也不能成交', () => {
@@ -168,14 +168,14 @@ test('首级、续购、下一波价格来自同一结算规则，差一个金�
   }
 });
 
-test('实际购买全部120级，核对累计倍率、即时生命、满级移出抽池及补位消耗品', () => {
+test('实际购买全部150级，核对累计倍率、即时生命、满级移出抽池及补位消耗品', () => {
   const s = store(700), p = s.player;
   p.money = 10000000;
   p.hp = 40;
   assert.deepEqual(G.stats(s), { speed: 1, crit: 0, regen: 0, health: 100, damage: 1, blast: 0,
-    burn: 0, slow: 0, poison: 0, haste: 1, leech: 0, reload: 1 });
+    burn: 0, slow: 0, poison: 0, haste: 1, chain: 0, thorns: 0, magnet: 0, leech: 0, reload: 1 });
   let total = 0;
-  for (let round = 0; round < 100 && total < 120; round++) {
+  for (let round = 0; round < 100 && total < 150; round++) {
     const cards = G.items(s);
     assert.equal(new Set(inventory(s)).size, 6);
     for (const card of cards.filter(o => ids.includes(o.id))) {
@@ -188,10 +188,10 @@ test('实际购买全部120级，核对累计倍率、即时生命、满级移�
     }
     Sim.buy(s, 'refresh');
   }
-  assert.equal(total, 120);
+  assert.equal(total, 150);
   assert.equal(p.hp, 190);
   assert.deepEqual(G.stats(s), { speed: 1.4, crit: .4, regen: 6, health: 250, damage: 2, blast: .6,
-    burn: 50, slow: .5, poison: 30, haste: 1.5, leech: .05, reload: 1.8 });
+    burn: 50, slow: .5, poison: 30, haste: 1.5, chain: .8, thorns: 2.5, magnet: 4, leech: .05, reload: 1.8 });
   const details = G.details(s);
   assert.equal(details.length, ids.length);
   assert.ok(details.every(o => o.level === 10 && o.desc && o.name));
@@ -206,9 +206,9 @@ test('实际购买全部120级，核对累计倍率、即时生命、满级移�
   assert.ok(Object.values(G.levels(store())).every(n => n === 0));
 });
 
-test('十类敌人首波基数、第五波首领和百波增长曲线符合约定', () => {
+test('十二类敌人首波基数、第五波首领和百波增长曲线符合约定', () => {
   const base = { grunt: [50,8], drone: [36,6], shield: [72,8], sniper: [56,23], boss: [650,16],
-    medic: [58,5], flamer: [54,5], elite: [125,12], toxic: [50,5], frost: [52,6] };
+    runner: [42,14], bomber: [62,52], medic: [58,5], flamer: [54,5], elite: [125,12], toxic: [50,5], frost: [52,6] };
   for (const [kind, [hp,damage]] of Object.entries(base)) {
     let prev = G.enemy(1, kind);
     assert.deepEqual(prev, { hp, damage });

@@ -8,7 +8,8 @@ const { Sim } = window;
 const frame = 1 / 60;
 const step = (s, input = {}, dt = frame) => Sim.step(s, input, dt);
 const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-8, x + ' ≠ ' + y);
-const speeds = { pistol: [3.05, 1.75], rifle: [2.84, 1.62], mg: [2.34, 1.3], sniper: [2.53, 1.38] };
+const speeds = { smg: [3, 1.86], pistol: [3.05, 1.75], rifle: [2.84, 1.62], mg: [2.48, 1.38], hmg: [2.06, 1.04],
+  sheriff: [2.88, 1.6], shorty: [2.88, 1.61], frenzy: [3.05, 1.68], sniper: [2.53, 1.38] };
 
 function range(weapon = 'pistol', kind = 'grunt', seed = 321) {
   const s = Sim.create('survival', 'dock', 5, 'attack', seed);
@@ -17,7 +18,7 @@ function range(weapon = 'pistol', kind = 'grunt', seed = 321) {
     for (const unit of s.actors) unit.dead = true;
     step(s);
     p.money = 7000;
-    for (const id of ['rifle', 'mg', 'sniper']) Sim.buy(s, id);
+    Sim.buy(s, weapon);
     assert.ok(Sim.closeShop(s));
     step(s, { switchTo: weapon }, 3);
     assert.equal(s.phase, 'fight');
@@ -43,10 +44,10 @@ function shoot(s, input = {}) {
   return hit;
 }
 
-test('手枪命中头、身、脚分别扣 52、26、17，头顶与脚下不误伤', () => {
+test('标配近距命中头、身、脚分别扣 78、26、22，头顶与脚下不误伤', () => {
   // 直接指定世界高度，独立于 Sim.aimAt 的推荐瞄点。
-  for (const [height, zone, damage] of [[.55, 'head', 52], [.24, 'body', 26],
-    [.07, 'feet', 17], [.97, '', 0], [-.12, '', 0]]) {
+  for (const [height, zone, damage] of [[.55, 'head', 78], [.24, 'body', 26],
+    [.07, 'feet', 22], [.97, '', 0], [-.12, '', 0]]) {
     const { s, p, a } = range();
     step(s, { tilt: (height - .275) / 3 });
     assert.equal(Sim.target(s), zone ? a : null);
@@ -55,7 +56,7 @@ test('手枪命中头、身、脚分别扣 52、26、17，头顶与脚下不误�
     assert.equal(hit.id, zone ? a.id : null);
     assert.equal(hit.damage, damage);
     assert.equal(a.maxHp - a.hp, damage);
-    assert.equal(p.ammo, 14);
+    assert.equal(p.ammo, 11);
   }
 });
 
@@ -159,7 +160,7 @@ test('刀只在近身正面命中，无爆头、开镜和随机散布，无法�
   }
 });
 
-test('四种枪都按站定、移动、开镜和跳跃改变弹着半径，移动开镜比移动腰射准', () => {
+test('九种枪都按站定、移动、开镜和跳跃改变弹着半径，移动开镜比移动腰射准', () => {
   for (const id of Object.keys(speeds)) {
     function sample(input) {
       const { s, p } = range(id);
@@ -202,7 +203,8 @@ test('机枪持续连发散布达到上限，停火逐步恢复，切枪不继�
   step(s, {}, 1);
   near(p.spread, idle);
   near(shoot(s).spread, first.spread);
-  step(s, { switchTo: 'rifle' });
+  step(s, { slot: 'secondary' });
+  assert.equal(p.weapon, 'pistol');
   assert.equal(p.lastShot, null);
   assert.equal(p.bloom, 0);
   near(p.spread, Sim.spread(p));
@@ -245,8 +247,8 @@ test('同种子在每秒 30 和 60 次调用、额外瞄准预览下弹道一致
 });
 
 test('换枪后实际位移与武器移速一致，斜向不加速，撞墙不扩大散布', () => {
-  const { s, p } = range('rifle');
   for (const [id, speedsByAim] of Object.entries({ ...speeds, knife: [3.55, 3.55] })) {
+    const { s, p } = range(id);
     for (const [aim, speed] of speedsByAim.entries()) {
       const { x, y } = p;
       step(s, { switchTo: id, aim, forward: 1, right: 1 });
@@ -255,7 +257,8 @@ test('换枪后实际位移与武器移速一致，斜向不加速，撞墙不�
       near(Math.hypot(p.x - x, p.y - y), frame * speed);
     }
   }
-  step(s, { switchTo: 'pistol' });
+  const {s, p} = range('rifle');
+  step(s, { slot: 'secondary' });
   const idle = p.spread;
   p.x = 1 + p.radius;
   step(s, { forward: -1 });

@@ -5,12 +5,11 @@
     ['left', '左移', 'KeyA'], ['right', '右移', 'KeyD'],
     ['turnLeft', '向左转', 'ArrowLeft'], ['turnRight', '向右转', 'ArrowRight'],
     ['fire', '开火', 'KeyJ'], ['aim', '瞄准', 'KeyF'],
-    ['reload', '换弹', 'KeyR'], ['cycle', '切换武器', 'KeyQ'],
+    ['reload', '换弹', 'KeyR'],
     ['jump', '跳跃', 'Space'], ['use', '安放 / 拆除', 'KeyE'],
     ['hero', '变身英雄', 'KeyH'], ['shop', '商店', 'KeyB'],
-    ['pause', '暂停', 'KeyP'], ['pistol', '手枪', 'Digit1'],
-    ['rifle', '步枪', 'Digit2'], ['mg', '机枪', 'Digit3'],
-    ['sniper', '狙击枪', 'Digit4'], ['knife', '小刀', 'Digit5'],
+    ['pause', '暂停', 'KeyP'], ['primary', '主武器', 'Digit1'],
+    ['secondary', '副武器', 'Digit2'], ['melee', '近战武器', 'Digit3'],
     ['lookUp', '抬头', 'KeyI'], ['lookDown', '低头', 'KeyK'], ['level', '视角回正', 'KeyL']
   ];
   const labels = Object.assign(Object.create(null), {
@@ -24,6 +23,7 @@
   }
   const names = Object.create(null);
   for (const [id, title] of definitions) names[id] = title;
+  const ids = Object.keys(names);
   let active, actions;
   function name(code) {
     return typeof code === 'string' && labels[code] || '';
@@ -34,13 +34,13 @@
     return map;
   }
   // 只接受完整的键位快照。读取字段描述符，避免执行不可信的属性访问器。
-  function snapshot(map) {
+  function snapshot(map, fields = ids) {
     try {
       if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
-      if (Object.getOwnPropertyNames(map).length !== definitions.length ||
+      if (Object.getOwnPropertyNames(map).length !== fields.length ||
           Object.getOwnPropertySymbols(map).length) return null;
       const result = {}, used = new Set();
-      for (const [id] of definitions) {
+      for (const id of fields) {
         const item = Object.getOwnPropertyDescriptor(map, id);
         if (!item || !item.enumerable || !name(item.value) || used.has(item.value)) return null;
         result[id] = item.value;
@@ -61,23 +61,33 @@
     actions = reverse;
     return true;
   }
-  // 1.0 的设置只有 20 键，优先保留玩家已有的 I / K / L，只给新增动作分配空闲键。
+  // 1.0 和 1.3 都有 20 个动作，按完整字段区分。原枪种的非默认绑定按槽位继承。
+  const oldSlots = { primary: ['rifle', 'mg', 'sniper'], secondary: ['pistol'], melee: ['knife'] };
+  const oldCodes = { pistol:'Digit1', rifle:'Digit2', mg:'Digit3', sniper:'Digit4', knife:'Digit5' };
+  const legacy = ids.filter(id => !oldSlots[id]).concat('cycle', Object.keys(oldCodes));
+  const firstVersion = legacy.filter(id => !['lookUp','lookDown','level'].includes(id));
   function migrate(map) {
     const current = snapshot(map);
     if (current) return current;
-    if (!map || typeof map !== 'object' || Array.isArray(map) || Object.keys(map).length !== 20) return null;
+    const old = snapshot(map, legacy) || snapshot(map, firstVersion);
+    if (!old) return null;
     const next = {}, used = new Set();
-    for (const [id] of definitions.slice(0,20)) {
-      const data = Object.getOwnPropertyDescriptor(map,id);
-      if (!data || !name(data.value) || used.has(data.value)) return null;
-      next[id] = data.value;
-      used.add(data.value);
+    for (const id of ids) {
+      const source = oldSlots[id] ? oldSlots[id].find(k => old[k] !== oldCodes[k]) : id;
+      if (source && old[source]) {
+        next[id] = old[source];
+        used.add(next[id]);
+      }
     }
-    for (const [id, , preferred] of definitions.slice(20)) {
-      const key = used.has(preferred) ? Object.keys(labels).find(k=>k.indexOf('Key')===0 && !used.has(k) &&
-        !['KeyI','KeyK','KeyL'].includes(k)) : preferred;
-      next[id] = key;
-      used.add(key);
+    // 先分配所有仍空闲的默认键，再为受冲突影响的动作选备用键。
+    for (const [id, , preferred] of definitions) {
+      if (next[id] || used.has(preferred)) continue;
+      next[id] = preferred;
+      used.add(preferred);
+    }
+    for (const id of ids) if (!next[id]) {
+      next[id] = Object.keys(labels).find(k=>k.startsWith('Key') && k!=='KeyQ' && !used.has(k));
+      used.add(next[id]);
     }
     return snapshot(next);
   }

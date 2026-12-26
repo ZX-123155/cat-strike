@@ -2,11 +2,11 @@
   'use strict';
   const $ = id=>document.getElementById(id);
   const names = {survival:'生存模式', bomb:'爆破模式', bio:'生化模式'};
-  const levels = {easy:'简单',normal:'中等',hard:'困难'};
+  const levels = {easy:'简单',normal:'中等',hard:'困难',impossible:'不可能'};
   const key=id=>Keymap.key(id);
   const moveKeys=()=>['forward','left','back','right'].map(key).join('');
   const intro = {
-    survival: '每波结束可不限时购物，关店 3 秒后继续。脱战 5 秒回血，每 5 波迎战首领。',
+    survival: '每 5 波迎战首领。过波自由购物，关店 3 秒后继续。走近战利品即可拾取。',
     bomb: '10 秒买装备，光幕消失后到 A 或 B 长按安拆。AI 补位，先赢 3 回合。',
     bio: '10 秒备战，12 人随机选母体。连射可减速，近战可感染。最后 3 名人类可觉醒，选榴弹枪或重剑。'
   };
@@ -44,12 +44,17 @@
       '" data-choice="'+key+'" data-value="'+id+'">'+values[id]+'</button>');
     return '<div class="choices"><label>'+title+'</label>'+chips.join('')+'</div>';
   }
+  function intensity(level) {
+    const r=Sim.rules[level];
+    return '敌人数 ×'+r.count+'　金币 '+r.gold+'%'+(level==='impossible'?'　敌伤 +32%':'');
+  }
   function setup(config) {
     const mode=config.mode;
     const maps = mode==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:['dock','town','pine','market','reef','park'];
     const cards = maps.map(id=>'<button class="map'+(config.map===id?' chosen':'')+
       '" data-choice="map" data-value="'+id+'" aria-pressed="'+(config.map===id)+'"><canvas id="prev-'+id+'"></canvas>'+Maps[id].name+'</button>');
-    let html='<p>'+intro[mode]+'</p><div class="row mapSet">'+cards.join('')+'</div>';
+    const difficulty=mode==='survival'?'<span id="intensity">'+intensity(config.difficulty)+'</span>':'';
+    let html='<p>'+intro[mode]+difficulty+'</p><div class="row mapSet">'+cards.join('')+'</div>';
     if (mode==='bomb') {
       html+=choices('对战人数','size',{'5':'5v5','10':'10v10','20':'20v20'},config.size)+
         choices('我的阵营','side',{attack:'进攻方',defend:'防守方'},config.side);
@@ -62,6 +67,7 @@
   function choose(el,config) {
     const key=el.dataset.choice;
     config[key]=key==='size'?Number(el.dataset.value):el.dataset.value;
+    if(key==='difficulty' && $('intensity')) label('intensity',intensity(config.difficulty));
     for (const b of box.querySelectorAll('[data-choice="'+key+'"]')) {
       b.classList.toggle('chosen',b===el);
       b.setAttribute('aria-pressed',b===el?'true':'false');
@@ -81,16 +87,17 @@
     guideFromPause=fromPause;
     const entries = [
       ['移动与转向','摇杆移动，另一侧上下左右滑动瞄准。拖开火键也能瞄准。拿刀最快，机枪最慢。'],
-      ['瞄准与开火','停步开镜最准，跑动、跳跃和连射会扩大散布。头部伤害 ×2，身体 ×1，腿脚 ×0.65。'],
-      ['弹药与补给','环形箭头换弹，双箭头切枪。生存清波自动开店，其他模式准备期点金币购物。'],
+      ['瞄准与开火','停步开镜更准，移动、跳跃和连射增大散布。冲锋枪和副武器有距离衰减。'],
+      ['随身武器','主副武器各带一把。点图标拿枪或拔刀，进商店更换同类枪。'],
+      ['弹药与补给','环形箭头换弹。生存清波自动开店，其他模式准备期点金币购物。'],
       ['战场标记','小地图浅黄箭头是你，青色是队友，红色是敌人，绿色是感染者。'],
       ['生化觉醒','剩 3 人可觉醒。榴弹开镜看橙色菱形预估落点，重剑能发出穿敌剑气。'],
       ['键鼠操作',moveKeys()+' 移动，右键拖动瞄准，左键或 '+key('fire')+' 开火。'+key('lookUp')+' / '+key('lookDown')+' 调高低，'+key('level')+' 回正。']
     ];
     const list=entries.map(pair=>'<div><b>'+pair[0]+'</b><span>'+pair[1]+'</span></div>');
     show('help','玩法说明','<div class="controls">'+list.join('')+'</div>'+
-      '<p class="desktopHelp">'+key('jump')+' 跳跃　'+key('aim')+' 瞄准　'+key('reload')+' 换弹　'+key('cycle')+' 换枪　'+key('shop')+' 商店<br>'+
-      '长按 '+key('use')+' 安拆　'+key('hero')+' 变身　Esc 暂停　按键设置可改键</p>'+row(btn('back','知道了','gold')),'guide');
+      '<p class="desktopHelp">'+key('primary')+' 主武器　'+key('secondary')+' 副武器　'+key('melee')+' 近战　'+key('shop')+' 商店　'+key('reload')+' 换弹<br>'+
+      key('jump')+' 跳跃　'+key('aim')+' 瞄准　长按 '+key('use')+' 安拆　'+key('hero')+' 变身　Esc 暂停</p>'+row(btn('back','知道了','gold')),'guide');
   }
   let currentShelf='growth';
   function shop(s,message,shelf) {
@@ -107,6 +114,8 @@
   const counterPlay={
     grunt:'正面追击，靠近后点射。利用集装箱拉开距离。',
     shield:'正面盾牌能挡下大部分伤害。贴身绕后或用狙击枪穿盾。',
+    runner:'高速冲刺，贴身后挥刀。向侧面移动，拉开距离再开火。',
+    bomber:'近身点火，0.9 秒后自爆。撤到 3.25 格外或躲墙后，也能引它炸伤敌军。',
     drone:'抬枪瞄准空中的机体，跟随它左右转向。开镜点射更准。',
     sniper:'远距离蓄力重击。发现红色瞄准线，马上躲进掩体。',
     medic:'能给附近的受伤队友回血。看到绿色十字，优先消灭医疗兵。',
@@ -116,12 +125,29 @@
     toxic:'命中后中毒 4 秒，每秒扣 2 点生命。看到紫光，立即脱离视线。',
     frost:'命中后移速降低 25%，持续 2.5 秒。蓝光蓄力时优先躲避。'
   };
-  function intel(s) {
+  let intelLevel='normal';
+  const lootNotes={
+    ammo:'主副武器备弹各加一匣。没捡到的弹药在清波时回收。',
+    crate:'临时装备火箭筒，共 5 发。范围爆炸，打完换回原主武器。',
+    freeze:'冻结敌军行动和自爆引信 5 秒。你仍能移动、换弹和攻击。',
+    nuke:'消灭本波所有敌人，包括首领。照常结算金币，不再掉落道具。'
+  };
+  function intel(s,difficulty,tab) {
+    intelLevel=s?s.difficulty:difficulty || 'normal';
+    const loot=tab==='drops';
+    const toggle='<button class="chip intelToggle" data-intel="'+(loot?'units':'drops')+'">'+
+      icon(loot?'survival':'crate')+(loot?'敌军图鉴':'战场掉落')+'</button>';
+    if(loot) {
+      const cards=Sim.lootTable.slice().reverse().map(item=>'<div class="lootCard">'+icon(item.kind)+
+        '<div><b>'+item.name+'</b><em>'+item.odds/100+'%</em><p>'+lootNotes[item.kind]+'</p></div></div>');
+      return show('intel','战场掉落'+toggle,'<div class="lootList">'+cards.join('')+'</div>'+
+        '<div class="lootNote">靠近拾取　·　弹药保留 18 秒，其余 36 秒　·　商店内暂停计时</div>','intel loot','survival');
+    }
     const units=Object.keys(Sim.enemies);
     const gallery=units.map(id=>'<button class="unit" data-enemy="'+id+'"><span data-unit="'+id+'"></span>'+
       Sim.enemies[id].name+'</button>').join('');
     const detail='<div class="intelDetail" aria-live="polite"><div id="intelSummary"></div><div id="intelTip"></div></div>';
-    show('intel','敌军图鉴','<div class="gallery">'+gallery+'</div>'+detail,'intel','survival');
+    show('intel','敌军图鉴'+toggle,'<div class="gallery">'+gallery+'</div>'+detail,'intel','survival');
     const threat=s && s.actors.find(a=>!a.dead && a.kind!=='grunt');
     describe(threat?threat.kind:'elite');
   }
@@ -132,7 +158,7 @@
       const active=el.dataset.enemy===id;
       el.classList.toggle('chosen',active);el.setAttribute('aria-pressed',String(active));
     });
-    label('intelSummary',unit.name+'　·　第 '+unit.wave+' 波登场　·　击败 +'+unit.reward+' 金币');
+    label('intelSummary',unit.name+'　·　第 '+unit.wave+' 波登场　·　击败 +'+Sim.gold(intelLevel,unit.reward)+' 金币');
     label('intelTip',counterPlay[id]);
   }
   let highlighted=0, rewardTimer=0;
@@ -228,7 +254,7 @@
     if(shown!=='ranks' || model!==board) return;
     const online=model.online,level=model.level;
     const modes=Ranks.online()?'<div class="tabGroup">'+rankButton('local','个人榜',!online)+rankButton('online','公开榜',online)+'</div>':'';
-    const tabs=Object.keys(levels).map(id=>rankButton(id,levels[id],level===id)).join('');
+    const tabs=Object.keys(levels).map(id=>rankButton(id,levels[id]+'榜',level===id)).join('');
     let html='<div class="rankTabs">'+modes+'<div class="tabGroup">'+tabs+'</div></div>';
     const rows=online?data && data.rows:Ranks.list(level);
     const pages=rows?Math.ceil(rows.length/5):0;
@@ -329,6 +355,15 @@
   function stats(s) {
     const p=s.player;
     const pinned=s.phase==='fight' && p.team===2 && !p.dead && p.suppression>0;
+    const freeze=s.phase==='fight' && s.freeze>0;
+    $('status-freeze').hidden=!freeze;
+    if(freeze) label('left-freeze',(Math.ceil(s.freeze*10)/10).toFixed(1)+'s');
+    const info=s.phase==='fight' && s.pickup;
+    $('lootToast').hidden=!info;
+    if(info) {
+      label('lootToast',info.text);
+      if($('lootToast').dataset.tone!==info.tone) $('lootToast').dataset.tone=info.tone;
+    }
     $('status-suppressed').hidden=!pinned;
     if(pinned) {
       label('pinTitle',p.breakout>0?'挣脱中':'压制 ×'+p.stacks);
@@ -347,7 +382,7 @@
     const gun=Sim.weapons[p.weapon];
     label('gun',gun.name);
     label('bullets',gun.mag?p.ammo:'');
-    label('stock',gun.mag?' / '+p.reserve:p.weapon==='blade'?'剑气':'近战');
+    label('stock',p.weapon==='rocket'?' 限定':gun.mag?' / '+p.reserve:p.weapon==='blade'?'剑气':'近战');
     $('bullets').style.color=p.ammo<=3?'#ffac45':'#fffbe6';
     const canBuy=Sim.canBuy(s);
     $('buy').hidden=s.mode==='bio' && !canBuy;$('buy').disabled=!canBuy;
@@ -370,16 +405,41 @@
     $('actionBar').hidden=!(p.reload||s.progress);
     $('progress').style.width=(100*(s.progress||p.reload||0))+'%';
     label('notice',hint);
-    label('keys',s.time<15 && !Controls.isTouch()?moveKeys()+' 移动   右键瞄准   左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正':'');
-    const claw=p.weapon==='claw';
-    for(const id of ['cycle','aim','reload']) {
-      const el=touchBtns[id];
-      el.hidden=claw||(!Sim.weapons[p.weapon].mag&&id!=='cycle');
-    }
+    label('keys',s.time<15 && !s.pickup && !Controls.isTouch()?moveKeys()+' 移动   右键拖动   左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正':'');
+    weaponSlots(p);
+    touchBtns.aim.hidden=!Sim.weapons[p.weapon].mag;
+    touchBtns.reload.hidden=touchBtns.aim.hidden || p.weapon==='rocket';
     touchBtns.aim.classList.toggle('on',!!aim);
   }
   const touchBtns={};
   $('touch').querySelectorAll('button').forEach(el=>{touchBtns[el.dataset.act]=el;});
+  const slotNames={primary:'主武器',secondary:'副武器',melee:'近战武器'};
+  const placeholders={primary:'rifle',secondary:'pistol',melee:'knife'};
+  const bar=$('weaponSlots');
+  function weaponSlots(p) {
+    const hide=p.dead || p.weapon==='claw';
+    if(bar.hidden!==hide) bar.hidden=hide;
+    if(hide) return;
+    const slots=Sim.slots(p);
+    for(const id in slotNames) {
+      const el=touchBtns[id], weapon=slots[id], hotkey=key(id);
+      const selected=String(weapon===p.weapon);
+      if(el.getAttribute('aria-pressed')!==selected) el.setAttribute('aria-pressed',selected);
+      const badge=el.firstElementChild;
+      if(el.dataset.weapon===weapon && badge.textContent===hotkey) continue;
+      badge.textContent=hotkey;
+      badge.classList.toggle('long',hotkey.length>1);
+      el.dataset.weapon=weapon;
+      el.disabled=!weapon;
+      el.title=slotNames[id]+' · '+(weapon?Sim.weapons[weapon].name+' ['+hotkey+']':'空位，在商店装备');
+      el.setAttribute('aria-label',el.title);
+      const art=el.lastElementChild, icon=weapon || placeholders[id];
+      if(art.dataset.art!==icon) {
+        art.dataset.art=icon;
+        UIArt.populate(el);
+      }
+    }
+  }
   function update(s,aim,force) {
     header(s);stats(s);hints(s,aim);
     if(force||s.time<mapTick||s.time-mapTick>=.067){View.map(s);mapTick=s.time;}

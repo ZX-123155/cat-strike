@@ -59,11 +59,11 @@ async function run() {
     await action('flip');
     await action('dock');assert((await center(p,'#editorDock')).y>195);
     await action('keys');await snap('keyboard');
-    assert.equal(await p.locator('[data-bind]').count(),23);
+    assert.equal(await p.locator('[data-bind]').count(),20);
     await tap('[data-bind=fire]');await p.keyboard.press('k');
     await tap('[data-bind=pause]');await p.keyboard.press('n');
-    await tap('[data-bind=cycle]');await p.keyboard.press('f');
-    assert.equal(await p.locator('[data-bind=aim] kbd').innerText(),'Q');
+    await tap('[data-bind=secondary]');await p.keyboard.press('f');
+    assert.equal(await p.locator('[data-bind=aim] kbd').innerText(),'2');
     assert.match(await p.locator('#editorHint').innerText(),/交换/);
     await action('save');
     await p.getByText('按键设置已保存到本机').waitFor();
@@ -73,11 +73,14 @@ async function run() {
     await tap('[data-mode=survival]');await tap('[data-value=easy]');await tap('[data-cmd=start]');
     const live=await center(p,'[data-act=fire]');
     assert(near(live.x,chosen.x) && near(live.y,chosen.y) && near(live.width,chosen.width));
+    await tap('[data-act=melee]');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.weapon==='knife');
+    await p.keyboard.press('f');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.weapon==='pistol');
+    assert.equal(await p.locator('[data-act=secondary] kbd').textContent(),'F');
     await p.keyboard.press('j');await p.waitForTimeout(180);
-    assert.equal((await state(p)).player.ammo,15);
-    await p.keyboard.press('k');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.ammo===14);
+    assert.equal((await state(p)).player.ammo,12);
+    await p.keyboard.press('k');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.ammo===11);
     await p.waitForTimeout(350);await tap('[data-act=fire]');
-    await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.ammo===13);
+    await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.ammo===10);
     await p.keyboard.press('n');assert.equal((await state(p)).screen,'pause');
     const paused=await state(p);
     await tap('#panel [data-cmd=settings]');
@@ -119,7 +122,7 @@ async function run() {
     await drag(p,cdp,'#stick',middle.x,middle.y-46);
     assert((await state(p)).player.x>before,'摇杆移至屏幕中央后仍应能向前移动');
     assert.deepEqual(issues,[]);
-    console.log('Controls — 9 movable targets, left hand, size, 23 bindings, conflict swap, cancel, host restore, rotation, active play and reset passed.');
+    console.log('Controls — 9 movable targets, left hand, size, 20 bindings, conflict swap, slots, cancel, host restore, rotation, active play and reset passed.');
   } finally {await b.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

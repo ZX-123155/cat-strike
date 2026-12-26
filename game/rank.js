@@ -1,9 +1,9 @@
 (function () {
   'use strict';
-  const boards={easy:1,normal:2,hard:3};
+  const boards={easy:1,normal:2,hard:3,impossible:4};
   const key='cat_strike.survival.v1';
   const seen=new WeakSet();
-  const lists={easy:[],normal:[],hard:[]};
+  const lists={easy:[],normal:[],hard:[],impossible:[]};
   const onlineCache={},pending={};
   let service=null, storage=null, start=null, available=false, saved='session';
   let last=null, submission=null, write=Promise.resolve();
@@ -45,12 +45,12 @@
   }
   async function initialize() {
     const v=await version();
-    const api=window.xhs && window.xhs.miniTool;
+    const api=window.catStrikeStorage || (window.xhs && window.xhs.miniTool);
     if(!api) return;
     service=api;
     const has=id=>typeof api[id]==='function';
     available=v>=9510 && ['submitScore','getRankList','getMyRank'].every(has);
-    if (v<9460 || !has('getStorage') || !has('setStorage')) return;
+    if ((!window.catStrikeStorage && v<9460) || !has('getStorage') || !has('setStorage')) return;
     try {
       const response=await timeout(api.getStorage({key:key}),2200);
       if (!response || response.errMsg!=='getStorage:ok') throw new Error('read failed');
@@ -73,7 +73,7 @@
   async function persist() {
     if(!storage) return;
     try {
-      const data=JSON.stringify(lists.easy.concat(lists.normal,lists.hard));
+      const data=JSON.stringify(lists.easy.concat(lists.normal,lists.hard,lists.impossible));
       const result=await timeout(storage.setStorage({key:key,data:data}),2500);
       saved=result && result.errMsg==='setStorage:ok'?'device':'writeError';
     } catch(e) {saved='writeError';}

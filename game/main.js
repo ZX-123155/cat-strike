@@ -138,7 +138,7 @@
     if(which==='settings') return settings();
     if(which==='ranks') Screens.ranks(config.difficulty,shown);
     if(which==='rewards') Screens.rewards();
-    if(which==='intel') Screens.intel(s);
+    if(which==='intel') Screens.intel(s,config.difficulty);
     if(which==='help') Screens.help(!!s);
     if(which==='sound') toggleSound();
     if(which==='home') lobby();
@@ -177,6 +177,7 @@
     else if(el.dataset.awaken) chooseHero(el.dataset.awaken);
     else if(el.dataset.charm) Screens.rewards(Number(el.dataset.charm));
     else if(el.dataset.wear) Achievements.equip(Number(el.dataset.wear));
+    else if(el.dataset.intel) Screens.intel(s,config.difficulty,el.dataset.intel);
     else if(el.dataset.enemy) Screens.describe(el.dataset.enemy);
     else if(el.dataset.choice) Screens.choose(el,config);
     else if(el.dataset.shelf && s && s.phase==='buy') Screens.shop(s,'',el.dataset.shelf);
@@ -272,6 +273,7 @@
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
       action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
+      freeze:s.freeze,drops:s.drops,clearGold:s.clearGold,pickup:s.pickup,
       projectiles:s.projectiles.map(q=>({kind:q.kind,x:q.x,y:q.y,z:q.z})),
       target:s.phase==='fight' && !!Sim.target(s),
       others:s.actors.filter(a=>!a.dead).map(a=>[a.kind,a.team,a.x,a.y,a.hp])

@@ -37,8 +37,8 @@
   }
   async function load() {
     try {
-      const version=await window.Ranks.version(), api=window.xhs && window.xhs.miniTool;
-      if(version>=9460 && api && typeof api.getStorage==='function' && typeof api.setStorage==='function') {
+      const version=await window.Ranks.version(), api=window.catStrikeStorage || (window.xhs && window.xhs.miniTool);
+      if((window.catStrikeStorage || version>=9460) && api && typeof api.getStorage==='function' && typeof api.setStorage==='function') {
         const res=await timed(api.getStorage({key:key}));
         if(!res || res.errMsg!=='getStorage:ok') throw new Error('read');
         if(res.data!==null && res.data!=='' && !restore(res.data)) throw new Error('invalid');

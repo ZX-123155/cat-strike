@@ -58,7 +58,7 @@ test('缺省和无效难度沿用中档，固定种子逐状态一致', () => {
   }
 });
 
-test('生存三档只调整敌人行为，追击、首次反应、射击间隔随难度变化', () => {
+test('生存三档下，追击、首次反应、射击间隔随难度变化', () => {
   const rows = levels.map(level => {
     const s = Sim.create('survival', 'dock', 5, 'attack', 179, level);
     const a = s.actors[0], cd = a.cd;
@@ -114,30 +114,30 @@ test('生化转化后难度跟随玩家更换对手，影响母体追击与人�
 test('两种生存地图均可在起点击中首敌、获得金币、换弹、购买并切枪', () => {
   for (const map of ['dock', 'town']) {
     const s = survival(map), p = s.player;
-    assert.equal(s.alive[1], 5);
+    assert.equal(s.alive[1], 7);
     assert.equal(Sim.target(s).id, 1);
-    assert.equal(new Set(s.units.map(a => a.x + ',' + a.y)).size, 6);
-    step(s, .34, { fire: true });
+    assert.equal(new Set(s.units.map(a => a.x + ',' + a.y)).size, 8);
+    step(s, .24, { fire: true });
     assert.equal(p.kills, 1);
-    assert.equal(p.money, 200);
-    assert.equal(p.ammo, 13);
+    assert.equal(p.money, 170);
+    assert.equal(p.ammo, 10);
     assert.ok(p.hit > 0);
     Sim.buy(s, 'rifle');
     assert.equal(p.weapon, 'pistol');
     step(s, .45, { reload: true });
     assert.ok(p.reload > 0 && p.reload < 1);
-    step(s, .75);
-    assert.equal(p.ammo, 15);
-    assert.equal(p.reserve, 58);
+    step(s, .85);
+    assert.equal(p.ammo, 12);
+    assert.equal(p.reserve, 46);
     Sim.buy(s, 'ammo');
-    assert.equal(p.money, 200);
-    assert.equal(p.reserve, 58);
+    assert.equal(p.money, 170);
+    assert.equal(p.reserve, 46);
     for (const a of s.actors) a.dead = true;
     step(s, 1 / 60);
     assert.equal(s.phase, 'buy');
     Sim.buy(s, 'ammo');
-    assert.equal(p.money, 350);
-    assert.equal(p.reserve, 60);
+    assert.equal(p.money, 275);
+    assert.equal(p.reserve, 94);
     p.money = 9000;
     for (const id of ['rifle', 'mg', 'sniper']) {
       const old = p.money;
@@ -153,7 +153,7 @@ test('两种生存地图均可在起点击中首敌、获得金币、换弹、�
     step(s, .03, { switchTo: 'knife' });
     assert.equal(p.ammo, 0);
     step(s, .03, { switchTo: 'pistol' });
-    assert.equal(p.ammo, 15);
+    assert.equal(p.ammo, 12);
   }
 });
 
@@ -263,7 +263,7 @@ test('双图双阵营三种人数，AI 分队、光幕后生成、购买期可�
       assert.notEqual(p.x, pos[0][0]);
       assert.ok(p.jump > 0);
       assert.deepEqual(s.actors.map(a => [a.x, a.y]), pos.slice(1));
-      assert.equal(s.player.ammo, 15);
+      assert.equal(s.player.ammo, 12);
       Sim.buy(s, 'armor');
       assert.equal(s.player.money, 300);
       waitShop(s);
@@ -519,13 +519,13 @@ test('爆破和生化保留 10 秒购买窗口，不能手动提前开战，最�
     assert.equal(p.shot, 0);
     step(s, 9.75 - 1 / 60, { fire: true, switchTo: 'pistol', use: true });
     assert.equal(s.phase, 'buy');
-    assert.equal(p.ammo, 15);
+    assert.equal(p.ammo, 12);
     assert.equal(Sim.closeShop(s), false);
     approx(s.timer, 1 / 60);
     if (s.mode === 'bio') assert.ok(s.units.every(a => a.kind === 'human'));
     step(s, 1 / 60, { fire: true });
     assert.equal(s.phase, 'fight');
-    assert.equal(p.ammo, 15);
+    assert.equal(p.ammo, 12);
     assert.equal(s.timer, 180);
     assert.equal(Sim.closeShop(s), false);
     assert.equal(Sim.canBuy(s), false);
@@ -555,8 +555,8 @@ test('生存最后一击立即冻结，长时间停留、输入和剩余子步�
     assert.equal(s.wave, 1);
     assert.equal(s.alive[1], 0);
     assert.equal(p.kills, 1);
-    assert.equal(p.ammo, 14);
-    assert.equal(p.money, 8500);
+    assert.equal(p.ammo, 11);
+    assert.equal(p.money, 8425);
     assert.equal(s.effects.length, 1);
     assert.ok(p.hit > 0 && p.shot > 0);
     assert.ok(Sim.frozen(s) && Sim.canBuy(s));
@@ -568,12 +568,12 @@ test('生存最后一击立即冻结，长时间停留、输入和剩余子步�
     const item = Growth.items(s).find(x => !x.disabled);
     assert.ok(item);
     Sim.buy(s, item.id);
-    assert.equal(Growth.levels(s)[item.id], 1);
+    assert.equal(Growth.levels(s)[item.id], item.level + 1);
     Sim.buy(s, 'refresh');
     assert.equal(s.growth.refreshes, 1);
     Sim.buy(s, 'rifle');
     assert.equal(p.weapon, 'rifle');
-    assert.equal(p.money, 8500 - item.price - 100 - Sim.weapons.rifle.price);
+    assert.equal(p.money, 8425 - item.price - 100 - Sim.weapons.rifle.price);
     const purchased = JSON.stringify(s);
     step(s, 3600, held);
     assert.equal(JSON.stringify(s), purchased);
@@ -622,7 +622,7 @@ test('生存关店只触发一次 3 秒倒计时，移动回血、换枪装填�
   approx(s.time, time + 3);
   assert.equal(s.phase, 'fight');
   assert.equal(s.wave, 2);
-  assert.equal(s.alive[1], 6);
+  assert.equal(s.alive[1], 8);
   assert.equal(p.ammo, 30);
   assert.equal(p.hp, 72);
   assert.equal(Sim.closeShop(s), false);
@@ -690,11 +690,11 @@ test('生化每回合重置装备和预算，护甲抵一次感染，打满三�
     if (i === 0) {
       Sim.buy(s, 'armor');
       Sim.buy(s, 'mg');
-      assert.equal(p.money, 2300);
+      assert.equal(p.money, 2600);
     } else {
       Sim.buy(s, 'mg');
       Sim.buy(s, 'sniper');
-      assert.equal(p.money, 0);
+      assert.equal(p.money, 300);
     }
     waitShop(s);
     assert.equal(s.units.filter(a => a.kind === 'mother').length, 1);
@@ -768,7 +768,7 @@ function range() {
 test('直击、暴击、溅射、吸血与击败奖励，遮挡和特效均不连锁', () => {
   const { s, a, p, levels } = range();
   Object.assign(levels, { damage: 10, crit: 10, leech: 10, blast: 10, poison: 1 });
-  s.seed = 0;
+  s.critSeed = 0;
   const b = s.actors[1], c = s.actors[2], blocked = s.actors[3];
   Object.assign(a, { x: 8.5, y: 10.5, hp: 30 });
   Object.assign(b, { x: 10.5, y: 10.5, dead: false, hp: 50 });
@@ -786,7 +786,7 @@ test('直击、暴击、溅射、吸血与击败奖励，遮挡和特效均不�
     approx(s.effects[0].life, .32);
     approx(p.critFlash, .25);
     assert.equal(p.kills, 2);
-    assert.equal(p.money, 400);
+    assert.equal(p.money, 340);
     assert.equal(p.hp, 51);
     approx(p.healed, .5);
     step(s, .33);
@@ -823,11 +823,11 @@ test('燃烧、中毒和缓速仅刷新，按时到期，持续伤害不吸血�
   step(s, 1 / 60, { fire: true });
   step(s, 1);
   assert.ok(a.dead);
-  assert.equal(p.money, 500);
+  assert.equal(p.money, 425);
   assert.equal(p.kills, 1);
   assert.equal(s.phase, 'buy');
   step(s, 4);
-  assert.equal(p.money, 500);
+  assert.equal(p.money, 425);
 });
 
 test('再生、疾步、速射、快装在实际战斗生效，敌人属性取自当前波次', () => {
@@ -836,11 +836,11 @@ test('再生、疾步、速射、快装在实际战斗生效，敌人属性取�
   const start = p.x;
   step(s, .2, { fire: true, forward: 1 });
   approx(p.x - start, 3.05 * 1.4 * .2);
-  assert.equal(p.ammo, 13);
-  step(s, .65, { reload: true });
+  assert.equal(p.ammo, 10);
+  step(s, .7, { reload: true });
   assert.equal(p.reload, 0);
-  assert.equal(p.ammo, 15);
-  step(s, .15);
+  assert.equal(p.ammo, 12);
+  step(s, .1);
   assert.equal(p.hp, 56);
   for (let i = 0; i < 4; i++) clearWave(s);
   for (const a of s.actors) {
@@ -865,10 +865,10 @@ function duel(kind, wave = Sim.enemies[kind].wave) {
   return { s, a, p: s.player };
 }
 
-test('十类兵种图鉴与前 20 波两图编队一致，首领和新兵不挤掉原有兵种', () => {
+test('十二类兵种图鉴与前 20 波两图编队一致，首领和新兵不挤掉原有兵种', () => {
   const expected = {
-    grunt: [1, 200], shield: [2, 300], drone: [3, 230], medic: [3, 320],
-    sniper: [4, 300], flamer: [4, 280], elite: [5, 480], boss: [5, 1100],
+    grunt: [1, 200], shield: [2, 300], runner: [2, 220], drone: [3, 230], medic: [3, 320],
+    sniper: [4, 300], flamer: [4, 280], bomber: [4, 260], elite: [5, 480], boss: [5, 1100],
     toxic: [6, 280], frost: [7, 280]
   };
   assert.deepEqual(Object.keys(Sim.enemies), Object.keys(expected));
@@ -876,7 +876,7 @@ test('十类兵种图鉴与前 20 波两图编队一致，首领和新兵不挤�
     const s = survival(map);
     for (let n = 1; n <= 20; n++) {
       if (n > 1) clearWave(s);
-      assert.equal(s.actors.length, Math.min(19, n + 4));
+      assert.equal(s.actors.length, Math.round((n === 5 ? 10 : Math.min(19, n + 4)) * 1.4));
       for (const [kind, [wave, reward]] of Object.entries(expected)) {
         const spec = Sim.enemies[kind];
         assert.equal(spec.wave, wave);
@@ -895,7 +895,7 @@ test('十类兵种图鉴与前 20 波两图编队一致，首领和新兵不挤�
     const old = p.money;
     step(s, 1 / 60, { fire: true, tilt: Sim.aimAt(s,a,'body') - p.pitch });
     assert.ok(a.dead);
-    assert.equal(p.money, old + reward + 300);
+    assert.equal(p.money, old + Math.round(reward * .85) + 255);
   }
 });
 

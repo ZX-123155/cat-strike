@@ -1,0 +1,41 @@
+/* 即使不用触摸摇杆，战场上也能直接点武器。 */
+#battle:not(.mobile) #touch > :not(#weaponSlots){display:none}
+#keys{top:calc(144rem + var(--head));bottom:auto}
+#weaponSlots{position:absolute;display:flex;pointer-events:auto;touch-action:none}
+#weaponSlots button{
+  position:relative;flex:1;min-width:0;height:100%;border-radius:.23em;font:inherit;
+  background:#274865e8;border:.12em solid #a6d4ea;
+  box-shadow:inset 0 -.19em #122d48,0 .12em var(--ink),inset 0 .09em #ffffff30;
+}
+#weaponSlots button+button{margin-left:.31em}
+#weaponSlots button>*{pointer-events:none}
+#weaponSlots button[aria-pressed=true]{
+  border-color:#fff6c0;background:#ffd342;
+  box-shadow:inset 0 -.19em #e98a20,0 .12em var(--ink),inset 0 .09em #fff69b;
+}
+#weaponSlots button[aria-pressed=true]::after{
+  content:"";position:absolute;top:-.36em;left:50%;width:.32em;height:.32em;
+  background:#fff6c0;transform:translateX(-50%) rotate(45deg);
+  border-top:.1em solid var(--ink);border-left:.1em solid var(--ink);
+}
+#weaponSlots button:disabled{opacity:.79;border-style:dashed;border-color:#9baebe;background:#203247dd}
+#weaponSlots button:disabled canvas{filter:grayscale(1);opacity:.53}
+#weaponSlots button.held:not(:disabled){filter:brightness(1.18)}
+#weaponSlots kbd{
+  position:absolute;left:.1em;top:.09em;line-height:1.08;padding:0 .12em .06em;
+  font-family:inherit;font-size:.82em;color:#fffbe6;background:#0e2344ed;border-radius:.12em;
+}
+#weaponSlots kbd.long{font-size:.6em}
+#weaponSlots span{display:flex;align-items:center;justify-content:center;height:100%;margin-left:12%}
+#weaponSlots canvas,.movable[data-move=weaponSlots] canvas{height:100%;width:auto;filter:none}
+.mobile #weaponSlots kbd{display:none}
+.mobile #weaponSlots span{margin:0}
+.movable[data-move=weaponSlots]{border-radius:.23em}
+.movable[data-move=weaponSlots] span+span{border-left:.12em solid #d9f1ff}
+#keyGrid [data-bind=level]{grid-column:auto}
+.guide .controls div{padding:6rem 0}
+.guide .controls b{min-width:5.75em;white-space:nowrap}
+#root #panel.guide .desktopHelp{font-size:28rem}
+@media (hover:hover){
+  #weaponSlots button:hover:not(:disabled){filter:brightness(1.17);border-color:#fffbea}
+}

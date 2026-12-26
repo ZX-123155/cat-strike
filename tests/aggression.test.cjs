@@ -144,7 +144,7 @@ test('爆破安放和拆除期间持续操作，不会因看见敌人放弃目�
   }
 });
 
-test('隔墙初遇时简单母体先搜索再绕路，困难母体优先追击稍远但暴露的人类', () => {
+test('隔墙听见脚步时简单母体先搜索再绕路，困难母体优先追击稍远但暴露的人类', () => {
   for (const level of levels) {
     const { s, a, p } = duel('bio', level, 2, 5, 'attack', 17);
     assert.equal(a.kind, 'mother');
@@ -154,12 +154,14 @@ test('隔墙初遇时简单母体先搜索再绕路，困难母体优先追击�
     Object.assign(other, { dead: false, cd: 100, x: 9.5, y: 10.5 });
     s.map.grid[10][5] = 1;
     const start = { x: a.x, y: a.y };
-    step(s);
+    const footstep = { right: .2 };
+    Sim.step(s, footstep, frame);
+    assert.ok(p.moving > .1);
     assert.equal(s.units[a.target], level === 'hard' ? other : p);
     if (level === 'hard') assert.ok(a.x > start.x);
-    step(s, .3);
+    Sim.step(s, footstep, .3);
     assert.equal(distance(a, start) === 0, level === 'easy');
-    step(s, .2);
+    Sim.step(s, footstep, .2);
     assert.ok(distance(a, start) > 0);
     assert.equal(p.team, 0);
   }
@@ -229,7 +231,8 @@ test('实际寻路横移时露侧面，生化人类背离感染者时露背面�
   Object.assign(a, { x: 6.5, y: 10.5, cd: 100 });
   Object.assign(p, { x: 8.5, y: 10.5 });
   s.map.grid[10][7] = 1;
-  step(s, .24);
+  Sim.step(s, { forward: .2 }, .24);
+  assert.ok(p.moving > .1 && a.trail && a.target === null);
   assert.ok(Math.abs(a.y - 10.5) > .2);
   assert.ok([2, 6].includes(direction(a, p)));
   const bio = duel('bio', 'normal', 3);

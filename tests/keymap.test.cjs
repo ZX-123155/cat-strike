@@ -21,12 +21,13 @@ function game() {
     addEventListener: listen, matchMedia: () => ({ matches: false }),
     PointerEvent: function PointerEvent() {}, performance: { now: () => 500 },
     PadLayout: { rightHandStick: () => false },
-    Sim: { weapons: { pistol: { mag: 15 }, knife: { mag: 0 }, rifle: { mag: 30 } } }
+    Sim: { slots: p => p.slots, weapons: { pistol: { mag: 15 }, knife: { mag: 0 }, rifle: { mag: 30 }, claw:{mag:0} } }
   });
   context.window = context;
   for (const script of scripts) script.runInContext(context);
   const { Keymap: keys, Controls: controls } = context;
-  const state = { player: { weapon: 'pistol', owned: ['knife', 'pistol', 'rifle'] },
+  const state = { player: { weapon: 'pistol', owned: ['knife', 'pistol', 'rifle','sniper'],
+      slots:{ primary:'rifle', secondary:'pistol', melee:'knife' } },
     playing: true, phase: 'fight', canHero: false };
   controls.bind({ playing: () => state.playing, state: () => state, command: cmd => commands.push(cmd) });
   controls.resize(960, 540, false);
@@ -41,10 +42,10 @@ function game() {
   return { keys, controls, commands, handlers, state, down, up, tap, read, node };
 }
 
-test('23 个动作都有名称、独占键码和标签，默认、当前与界面草稿彼此隔离', () => {
+test('20 个动作都有名称、独占键码和标签，默认、当前与界面草稿彼此隔离', () => {
   const { keys } = game();
   const ids = ['forward', 'back', 'left', 'right', 'turnLeft', 'turnRight', 'fire', 'aim', 'reload',
-    'cycle', 'jump', 'use', 'hero', 'shop', 'pause', 'pistol', 'rifle', 'mg', 'sniper', 'knife','lookUp','lookDown','level'];
+    'jump', 'use', 'hero', 'shop', 'pause', 'primary', 'secondary', 'melee','lookUp','lookDown','level'];
   const rows = keys.rows();
   assert.deepEqual(Array.from(rows, r => r.id), ids);
   assert.deepEqual(Object.keys(keys.defaults()), ids);
@@ -144,7 +145,7 @@ test('方向副键和按住瞄准仅在未占用时生效，双方向移动保�
   assert.ok(read().aim);
 });
 
-test('逐项改为数字小键盘后，23 个动作均由实时绑定触发', () => {
+test('逐项改为数字小键盘后，20 个动作均由实时绑定触发', () => {
   for (const { id } of game().keys.rows()) {
     const { keys, down, read, commands } = game();
     const draft = keys.current();
@@ -157,8 +158,7 @@ test('逐项改为数字小键盘后，23 个动作均由实时绑定触发', ()
     else if (id === 'turnLeft' || id === 'turnRight') assert.equal(Math.sign(i.turn), id === 'turnLeft' ? -1 : 1);
     else if (id === 'lookUp' || id === 'lookDown') assert.equal(Math.sign(i.tilt), id === 'lookUp' ? 1 : -1);
     else if (id === 'pause' || id === 'shop') assert.deepEqual(commands, [id]);
-    else if (id === 'cycle') assert.equal(i.switchTo, 'rifle');
-    else if (['pistol', 'rifle', 'mg', 'sniper', 'knife'].includes(id)) assert.equal(i.switchTo, id);
+    else if (['primary', 'secondary', 'melee'].includes(id)) assert.equal(i.slot, id);
     else assert.ok(i[id], id);
   }
 });
@@ -200,25 +200,53 @@ test('Esc 固定返回，拦截后的编辑按键、组合键和暂停态均不�
   assert.deepEqual(commands, ['back', 'shop']);
 });
 
-test('旧版 20 键配置按空位扩充至 23 项，原来分配给 I/K/L 的键保持不变', () => {
-  const { keys }=game(), old=keys.defaults();
-  delete old.lookUp;delete old.lookDown;delete old.level;
-  assert.equal(keys.migrate(old).lookDown,'KeyK');
-  Object.assign(old,{fire:'KeyI',cycle:'KeyK',use:'KeyL'});
+function legacy(keys,version) {
+  const old=keys.defaults();
+  delete old.primary;delete old.secondary;delete old.melee;
+  if(version===1) {delete old.lookUp;delete old.lookDown;delete old.level;}
+  return Object.assign(old,{cycle:'KeyQ',pistol:'Digit1',rifle:'Digit2',mg:'Digit3',sniper:'Digit4',knife:'Digit5'});
+}
+test('旧 20 键、23 键存档用字段区分，同类自定义键优先，空位补全，坏档拒绝', () => {
+  const { keys }=game(), old=legacy(keys,1);
+  for(const source of [old,legacy(keys,2),keys.defaults()]) assert.deepEqual(keys.migrate(source),keys.defaults());
+  Object.assign(old,{fire:'KeyI',cycle:'KeyK',use:'KeyL',mg:'KeyZ',knife:'KeyX',pistol:'KeyC'});
   const expanded=keys.migrate(old);
-  assert.equal(new Set(Object.values(expanded)).size,23);
-  for(const [id,binding] of Object.entries(old))assert.equal(expanded[id],binding);
+  assert.equal(new Set(Object.values(expanded)).size,20);
+  assert.equal(expanded.fire,'KeyI');
+  assert.equal(expanded.primary,'KeyZ');
+  assert.equal(expanded.secondary,'KeyC');
+  assert.equal(expanded.melee,'KeyX');
+  assert.equal(expanded.lookDown,'KeyK');
   assert.equal(keys.apply(expanded),true);
   assert.equal(keys.action('KeyL'),'use');
+  assert.equal(keys.action('KeyQ'),'');
+  assert.deepEqual(keys.migrate(expanded),expanded);
+  const old23=Object.assign(legacy(keys,2),{reload:'Digit1',pistol:'KeyR',lookUp:'KeyX',knife:'Digit2',rifle:'Digit5'});
+  const upgraded=keys.migrate(old23);
+  assert.equal(upgraded.lookUp,'KeyX');
+  assert.equal(upgraded.primary,'Digit5');
+  assert.equal(upgraded.secondary,'KeyR');
+  assert.equal(upgraded.melee,'Digit2');
+  assert.equal(upgraded.reload,'Digit1');
+  const blocked=keys.migrate({...legacy(keys,2),cycle:'Digit1',pistol:'KeyQ',reload:'Digit2',rifle:'KeyR'});
+  assert.equal(blocked.secondary,'KeyQ');
+  assert.equal(blocked.primary,'KeyR');
+  const occupied=keys.migrate({...legacy(keys,2),reload:'Digit1',pistol:'KeyR'});
+  assert(keys.valid(occupied));
+  assert.notEqual(occupied.primary,'Digit1');
+  assert.notEqual(occupied.primary,'KeyQ');
   assert.equal(keys.migrate({...old,pistol:'KeyL'}),null);
   assert.equal(keys.migrate({...old,fake:'KeyJ'}),null);
+  const accessor=legacy(keys,2);
+  Object.defineProperty(accessor,'sniper',{get(){throw new Error('不应执行访问器');}});
+  assert.equal(keys.migrate(accessor),null);
 });
 
-test('改键不影响鼠标左右键拖动、短按射击与滚轮切枪', () => {
+test('改键不影响鼠标左右键拖动与短按射击，滚轮不再轮换武器', () => {
   const { keys, handlers, node, read } = game();
   const draft = keys.current();
   keys.assign(draft, 'fire', 'KeyK');
-  keys.assign(draft, 'cycle', 'KeyL');
+  keys.assign(draft, 'primary', 'KeyL');
   keys.apply(draft);
   const e = { pointerId: 1, pointerType: 'mouse', target: node, clientX: 500, clientY: 250 };
   handlers.pointerdown({ ...e, button: 2 });
@@ -232,8 +260,44 @@ test('改键不影响鼠标左右键拖动、短按射击与滚轮切枪', () =>
   handlers.pointerup(e);
   assert.ok(read().fire);
   assert.equal(read().fire, false);
-  handlers.wheel({ deltaY: -1 });
-  assert.equal(read().switchTo, 'knife');
+  assert.equal(handlers.wheel,undefined);
+  assert.equal(read().slot, '');
+});
+
+test('直选槽位只生效一帧，无 Q 或旧数字切枪，忽略空槽、变异、暂停及死亡',()=>{
+  const {keys,read,tap,down,state,controls}=game();
+  for(const [n,id] of ['primary','secondary','melee'].entries()){
+    tap('Digit'+(n+1));assert.equal(read().slot,id);
+    down('Digit'+(n+1),{repeat:true});assert.equal(read().slot,'');
+  }
+  for(const code of ['KeyQ','Digit4','Digit5']) {
+    assert.equal(keys.action(code),'');
+    tap(code);assert.equal(read().slot,'');
+  }
+  tap('KeyF');state.player.slots.primary='';
+  tap('Digit1');assert.deepEqual([read().slot,read().aim],['',true]);
+  tap('Digit2');assert.equal(read().aim,true,'重复选择当前武器不取消瞄准');
+  tap('Digit3');assert.equal(read().aim,false);
+  tap('Digit3');controls.reset();assert.equal(read().slot,'');
+  state.playing=false;tap('Digit3');assert.equal(read().slot,'');
+  state.playing=true;state.player.dead=true;tap('Digit3');assert.equal(read().slot,'');
+  state.player.dead=false;state.player.weapon='claw';tap('Digit3');assert.equal(read().slot,'');
+  assert(!('switchTo' in read()));
+});
+
+test('点武器图标、点击空槽和按住拖动不会开火、移动或转动视角',()=>{
+  const {handlers,node,read}=game();
+  for (const pointerType of ['mouse','touch']) for (const disabled of [false,true]) {
+    const button={dataset:{act:'melee'},disabled,classList:node.classList};
+    const e={pointerType,pointerId:5,target:{closest:()=>button},clientX:610,clientY:400};
+    handlers.pointerdown(e);
+    handlers.pointermove({...e,clientX:480,clientY:320,buttons:1});
+    handlers.pointerup(e);
+    const i=read();
+    assert.equal(i.slot,disabled?'':'melee');
+    assert(!i.fire && !i.forward && !i.right && !i.turn && !i.tilt);
+    assert.equal(read().slot,'');
+  }
 });
 
 test('同时使用触摸摇杆、触摸开火和自定义键盘移动时，速度正常且可独立松开', () => {

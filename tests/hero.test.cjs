@@ -84,8 +84,10 @@ test('剩四人不可觉醒，三人可选，伪造、重复和复活后过期�
     ['hero','launcher',200,200,'launcher',false]);
   for (const id of ['launcher','blade']) assert.equal(Sim.awaken(s, id), false);
   frame({ switchTo: 'rifle' });
-  assert.deepEqual([p.weapon,p.ammo], ['rifle',ammo]);
-  frame({ switchTo: 'launcher' });
+  assert.deepEqual([p.weapon,p.ammo,p.stock.rifle.ammo], ['launcher',4,ammo]);
+  frame({ slot: 'secondary' });
+  assert.equal(p.weapon,'pistol');
+  frame({ slot: 'primary' });
   assert.deepEqual([p.weapon,p.ammo,p.reserve], ['launcher',4,16]);
   assert.ok(!p.owned.includes('blade'));
 });

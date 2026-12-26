@@ -228,7 +228,6 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 #touch [data-act=fire] canvas{width:66%;height:66%;transform:rotate(32deg)}
 #touch [data-act=aim]{bottom:calc(405rem + var(--safe));right:calc(165rem + var(--right,0px))}
 #touch [data-act=jump]{bottom:calc(374rem + var(--safe));right:calc(32rem + var(--right,0px))}
-#touch [data-act=cycle]{bottom:calc(129rem + var(--safe));right:calc(295rem + var(--right,0px))}
 #touch [data-act=reload]{bottom:calc(265rem + var(--safe));right:calc(314rem + var(--right,0px))}
 #special{position:absolute;bottom:calc(135rem + var(--safe));left:50%;transform:translateX(-50%);color:#162445;background:var(--gold);font-size:35rem;padding:16rem 24rem;border:5rem solid var(--ink);box-shadow:0 6rem var(--ink);border-radius:8rem}
 #special:active{transform:translateX(-50%) translateY(4rem)}
@@ -561,3 +560,72 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
   .heroPick.ice{animation-delay:.045s}
   @keyframes heroDraw{from{opacity:0;transform:translateY(18rem)}to{opacity:1;transform:none}}
 }
+
+/* 配装与拾取。每行对应一个战场槽位，已购入和已装备使用两种颜色。 */
+#panel.armShop{width:1340rem}
+#goods.armory{grid-template-columns:1fr;gap:14rem;margin-bottom:20rem}
+.armRow{display:grid;grid-template-columns:63rem repeat(4,minmax(0,1fr));gap:14rem}
+.rowLabel{display:flex;align-items:center;justify-content:center;font-size:35rem;background:#23486c;color:#fff4da;border:4rem solid #172b4a;border-radius:6rem}
+.supplyLabel{background:#0d796d}
+.armRow .arm{min-height:0;height:140rem;display:grid;padding:7rem 3rem 12rem;grid-template-rows:52rem 30rem 34rem;justify-items:center;justify-content:stretch;white-space:nowrap}
+.arm .product b{font-size:34rem}
+.arm .product canvas{width:60rem;height:60rem;margin-right:10rem}
+.arm small{font-size:26rem;line-height:1;white-space:nowrap}
+.arm .price{font-size:31rem;margin-top:1rem}
+.arm .price canvas{width:31rem;height:31rem}
+.arm.fitted:disabled{--face:#ffda55;--edge:#ed9728;--light:#fff5aa;color:#152949;--outline:#162944}
+.arm.fitted:disabled canvas{filter:none;opacity:1}
+.arm.stocked{--face:#bcf6e6;--edge:#3fbca0}
+.arm.stocked .price{color:#056656}
+.armInfo{grid-column:span 2;background:#213f62;color:#fff4d7;border:4rem solid #112641;border-radius:7rem;display:grid;align-content:center;text-align:center;gap:10rem}
+.armInfo b{font-size:35rem;color:#ffda49}
+.armInfo small{font-size:30rem}
+#panel.shop .perks,#panel.build .perks{grid-template-columns:repeat(3,minmax(0,1fr));gap:12rem}
+#panel.shop .perk,#panel.build .perk{min-height:84rem;padding:6rem;line-height:1.05}
+#panel.shop .perk canvas,#panel.build .perk canvas{width:65rem;height:65rem}
+#panel.shop .perk small,#panel.build .perk small{font-size:25rem;white-space:nowrap}
+.choices:has([data-choice=difficulty]) .chip{white-space:nowrap;letter-spacing:0;font-size:31rem}
+.choices [data-value=impossible]:not(.chosen){--face:#8f345b;--light:#cf6488;--edge:#531a3b}
+#intensity{display:block;margin-top:11rem;color:#115780;font-size:31rem}
+.ranking .tabGroup [data-rank=impossible]{flex:1.28}
+.ranking .tabGroup+.tabGroup .chip{font-size:28rem}
+#panel.intel .gallery{grid-template-columns:repeat(6,minmax(0,1fr))}
+#panelTitle .intelToggle{font-size:29rem;height:56rem;margin-left:32rem;padding:0 18rem 4rem;flex:none;--face:#126f80;--light:#3fb5bc;--edge:#0c455c}
+#panelTitle .intelToggle canvas{width:42rem;height:42rem;margin-right:9rem}
+.lootList{display:grid;grid-template-columns:1fr 1fr;gap:16rem}
+.lootCard{background:#fff7dd;display:flex;align-items:center;gap:19rem;padding:22rem 16rem;border:4rem solid #20385a;border-radius:8rem;box-shadow:inset 0 -7rem #d8c397,0 4rem #20385a}
+.lootCard b{font-size:36rem}
+.lootCard em{color:#02706d;font-style:normal;margin-left:20rem;font-size:30rem}
+.lootCard canvas{width:105rem;height:105rem}
+.lootCard p{font-size:28rem;color:#304967;line-height:1.36;margin:8rem 0 0}
+.lootNote{font-size:29rem;color:#304967;margin-top:25rem;text-align:center}
+#status-freeze{color:#73f0ff}
+#lootToast{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--head) + 151rem);padding:10rem 22rem;background:#0d2846f0;color:#ffe169;border:3rem solid;border-radius:7rem;font-size:31rem;white-space:nowrap;pointer-events:none}
+#lootToast[data-tone=freeze]{color:#90eeff}
+#lootToast[data-tone=ammo]{color:#a0ffc1}
+@media (max-height:540px) and (orientation:landscape){
+  #panel.armShop{width:87%;max-width:1530rem}
+  .arm .product b{font-size:37rem}
+  .arm .price{font-size:32rem}
+  .arm small{font-size:29rem}
+}
+@media (orientation:portrait){
+  #root:not(.rotated) #panel.intel .gallery{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #root:not(.rotated) #panel.intel .unit{font-size:31rem}
+  #root:not(.rotated) .lootList{grid-template-columns:1fr}
+  #root:not(.rotated) .lootCard{padding:17rem 14rem}
+  #root:not(.rotated) .lootCard p{font-size:30rem}
+}
+#root.rotated #panel.armShop{width:86%;max-width:1530rem}
+#root.rotated .arm small{font-size:28rem}
+
+.armRow.primary{grid-template-columns:63rem repeat(5,minmax(0,1fr))}
+.armRow.primary .product b{font-size:32rem}
+.armRow.primary .product canvas{margin-right:5rem}
+.armRow.primary small{font-size:25rem}
+#root.rotated .armRow.primary small{font-size:25rem}
+
+#root .armRow .arm small{font-size:26rem}
+#root .armRow.primary .arm small{font-size:24rem}
+#root .armRow.primary .arm .product canvas{width:54rem;height:54rem}
+#root .armRow .arm{min-width:0}

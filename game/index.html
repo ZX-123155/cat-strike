@@ -6,6 +6,7 @@
   <title>猫猫突击队 · CAT STRIKE</title>
   <link href="./style.css" rel="stylesheet">
   <link href="./rewards.css" rel="stylesheet">
+  <link href="./slots.css" rel="stylesheet">
 </head>
 <body>
   <div id="root">
@@ -35,6 +36,7 @@
       <div id="hud">
         <div id="radarWrap"><canvas id="radar" width="160" height="160"></canvas></div>
         <div id="ailments" aria-label="负面状态">
+          <div id="status-freeze" hidden><span data-art="freeze"></span>时停 <b id="left-freeze"></b></div>
           <div id="status-burn" hidden><span data-art="burn"></span>燃烧 <b id="left-burn"></b></div>
           <div id="status-poison" hidden><span data-art="poison"></span>中毒 <b id="left-poison"></b></div>
           <div id="status-slow" hidden><span data-art="slow"></span>缓速 <b id="left-slow"></b></div>
@@ -45,6 +47,7 @@
           <button class="wallet" id="buy" aria-label="补给商店"><span data-art="coin"></span><span id="cash"></span><span data-ui="cart"></span></button>
           <button class="square" id="pause" aria-label="暂停" data-ui="pause"></button>
         </div>
+        <div id="lootToast" role="status" hidden></div>
         <div id="info"><div id="notice"></div><div id="actionBar" hidden><div id="progress"></div></div></div>
         <div id="waveLaunch" role="status" aria-live="polite" hidden><span id="waveTarget"></span><b id="waveSeconds"></b><span>秒后出击</span></div>
         <div id="vitals"><div id="hpRow"><span data-ui="heart"></span><b id="hp"></b><div id="hpbg"><i id="hpbar"></i></div></div>
@@ -57,7 +60,11 @@
           <button data-act="jump" data-ui="jump" aria-label="跳跃"></button>
           <button data-act="aim" data-ui="aim" aria-label="瞄准"></button>
           <button data-act="reload" data-ui="reload" aria-label="换弹"></button>
-          <button data-act="cycle" data-ui="cycle" aria-label="换枪"></button>
+          <div id="weaponSlots" role="group" aria-label="随身武器">
+            <button data-act="primary" aria-label="主武器"><kbd></kbd><span data-art="rifle"></span></button>
+            <button data-act="secondary" aria-label="副武器"><kbd></kbd><span data-art="pistol"></span></button>
+            <button data-act="melee" aria-label="近战武器"><kbd></kbd><span data-art="knife"></span></button>
+          </div>
           <button data-act="fire" data-ui="fire" aria-label="开火"></button>
         </div>
         <button id="special" data-act="use" hidden></button>

@@ -125,12 +125,12 @@ async function desktop(browser) {
   await tilt(page,68);
   const up=await checkView(page);
   assert(up.bar>normal.bar,'抬头后目标应向画面下方移动');
-  const head=await fire(page,'head',52);
+  const head=await fire(page,'head',78);
   await snap(page,'head-hit');
   await tilt(page,-124);
   const down=await checkView(page);
   assert(down.bar<normal.bar);
-  const foot=await fire(page,'feet',17,true);
+  const foot=await fire(page,'feet',22,true);
   await tilt(page,-75);await fire(page,'',0);
   await tilt(page,325);await fire(page,'',0);
   await page.keyboard.press('l');await page.waitForFunction(()=>!rangeMatch.player.pitch && !rangeMatch.player.bloom);
@@ -142,7 +142,7 @@ async function desktop(browser) {
   assert(ads.bar<normal.bar && ads.spread<normal.spread,'开镜未放大目标或收紧散布');
   await tilt(page,112);
   await checkView(page);await snap(page,'ads');
-  await fire(page,'head',52);
+  await fire(page,'head',78);
   await page.mouse.click(640,360,{button:'middle'});await page.waitForFunction(()=>!rangeMatch.player.zoom);
   await page.keyboard.press('l');await page.waitForFunction(()=>!rangeMatch.player.pitch && !rangeMatch.player.bloom);
   await page.mouse.move(640,360);await page.mouse.down();await page.mouse.move(650,306,{steps:3});
@@ -180,24 +180,21 @@ async function travel(page,weapon,key,expected,zoom=false) {
   near((await state(page)).player.spread,rest.spread);
 }
 async function inventory(browser) {
-  for(const list of [['mg','sniper'],['rifle']]) {
+  for(const weapon of ['smg','mg','sniper','rifle','hmg','shorty','sheriff','frenzy']) {
     const page=await open(browser,false,'bio');
     await page.locator('#buy').click();
-    for(const item of list) await page.locator('[data-good='+item+']').click();
+    await page.locator('[data-good='+weapon+']').click();
     await page.locator('.shopFoot [data-cmd=back]').click();
-    if(list.includes('mg')) {
-      await travel(page,'knife','5',3.55);
-      await travel(page,'mg','3',2.34);
-      await travel(page,'mg','3',1.30,true);
-      await travel(page,'sniper','4',2.53);
-      await travel(page,'sniper','4',1.38,true);
-      await snap(page,'sniper-ads');
-    } else {
-      await travel(page,'pistol','1',3.05);
-      await travel(page,'pistol','1',1.75,true);
-      await travel(page,'rifle','2',2.84);
-      await travel(page,'rifle','2',1.62,true);
+    if(weapon==='mg') await travel(page,'knife','3',3.55);
+    if(weapon==='rifle') {
+      await travel(page,'pistol','2',3.05);
+      await travel(page,'pistol','2',1.75,true);
     }
+    const w=await page.evaluate(name=>Sim.weapons[name],weapon);
+    const key=w.slot==='primary'?'1':'2';
+    await travel(page,weapon,key,w.speed);
+    await travel(page,weapon,key,w.adsSpeed,true);
+    if(weapon==='sniper') await snap(page,'sniper-ads');
     assert.equal((await state(page)).phase,'buy');
     await page.close();
   }
@@ -226,7 +223,7 @@ async function portrait(browser) {
   await touch('touchStart',[push,gun]);
   await touch('touchMove',[push,{...gun,x:gun.x-40,y:gun.y+24}]);
   await page.waitForFunction(()=>rangeMatch.player.x>3.7 && rangeMatch.player.pitch<.02 &&
-    rangeMatch.player.a>.07 && rangeMatch.player.ammo<14);
+    rangeMatch.player.a>.07 && rangeMatch.player.ammo<12);
   await touch('touchEnd',[]);
   await page.locator('[data-act=aim]').tap();await page.waitForFunction(()=>rangeMatch.player.zoom);
   await page.close();

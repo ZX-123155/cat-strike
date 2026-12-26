@@ -16,6 +16,9 @@
     poison: { name: '中毒', price: 370, add: 3, text: '+#/秒 · 4秒' },
     haste:  { name: '速射', price: 480, add: 5, text: '射速 +#%' },
     leech:  { name: '吸血', price: 560, add: .5, text: '吸血 +#%' },
+    chain:  { name: '闪电链', price: 590, add: 8, text: '跳电伤害 #%' },
+    thorns: { name: '反伤', price: 410, add: 25, text: '反弹 #%' },
+    magnet: { name: '磁吸', price: 220, add: .4, text: '拾取 +# 格' },
     reload: { name: '快装', price: 330, add: 8, text: '装填速度 +#%' }
   };
   const ids = Object.keys(cards);
@@ -24,11 +27,12 @@
     patch:  { name: '绷带', price: 130, icon: 'health', add: 30, desc: '回复30生命' },
     vest:   { name: '防护衣', price: 500, icon: 'armor', add: 50, desc: '护甲补至50' },
     plate:  { name: '护板', price: 210, icon: 'armor', add: 20, desc: '护甲 +20' },
-    rounds: { name: '弹匣', price: 60, icon: 'ammo', add: 1, desc: '各补1匣备弹' },
-    supply: { name: '弹药箱', price: 150, icon: 'ammo', add: 4, desc: '备弹补满' }
+    rounds: { name: '弹匣', price: 60, icon: 'ammo', add: 1, desc: '满匣 · 备弹 +1 匣' },
+    supply: { name: '弹药箱', price: 150, icon: 'ammo', add: 4, desc: '满匣 · 备弹 +4 匣' }
   };
   const monsters = {
     grunt: [50, 8], drone: [36, 6], shield: [72, 8], sniper: [56, 23], boss: [650, 16],
+    runner: [42, 14], bomber: [62, 52],
     medic: [58, 5], flamer: [54, 5], elite: [125, 12], toxic: [50, 5], frost: [52, 6]
   };
 
@@ -69,6 +73,8 @@
       damage: 1 + amount('damage', lv.damage) / 100, blast: amount('blast', lv.blast) / 100,
       burn: amount('burn', lv.burn), slow: amount('slow', lv.slow) / 100,
       poison: amount('poison', lv.poison), haste: 1 + amount('haste', lv.haste) / 100,
+      chain: amount('chain', lv.chain) / 100, thorns: amount('thorns', lv.thorns) / 100,
+      magnet: amount('magnet', lv.magnet),
       leech: amount('leech', lv.leech) / 100, reload: 1 + amount('reload', lv.reload) / 100
     };
   }
@@ -114,14 +120,8 @@
   }
   function useSupply(p, supply, apply) {
     if (supply.icon === 'ammo') {
-      let usable = false;
-      for (const id of p.owned) {
-        const mag = window.Sim.weapons[id].mag, stock = p.stock[id];
-        if (mag > 0 && stock.reserve < mag * 4) {
-          usable = true;
-          if (apply) stock.reserve = Math.min(mag * 4, stock.reserve + mag * supply.add);
-        }
-      }
+      const usable = p.owned.some(id => id !== 'rocket' && window.Sim.weapons[id].mag > 0);
+      if (usable && apply) window.Sim.resupply(p, supply.add, true);
       return usable;
     }
     const health = supply.icon === 'health';

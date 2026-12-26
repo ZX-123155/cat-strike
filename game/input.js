@@ -1,17 +1,15 @@
 (function () {
   'use strict';
   const battle = document.getElementById('battle'), pad = document.getElementById('stick');
-  const touch = document.getElementById('touch');
   const keys = Object.create(null), points = new Map();
-  const ids = ['pistol', 'rifle', 'mg', 'sniper', 'knife'];
+  const slots = ['primary', 'secondary', 'melee'];
   const once = {};
   let axis = [0,0], turn = 0, tilt = 0, aim = false, pressed = false;
-  let wire, rotate = false, width = 1, height = 1, lastWheel = 0;
+  let wire, rotate = false, width = 1, height = 1;
   let mobile = matchMedia('(pointer:coarse)').matches || !!(window.xhs && window.xhs.miniTool);
   const clamp = (v,min,max)=>Math.max(min,Math.min(max,v));
   function setTouch(flag) {
     mobile = flag;
-    touch.hidden = !flag;
     battle.classList.toggle('mobile',flag);
   }
   function coords(e) {
@@ -24,11 +22,13 @@
     for (const key of Object.keys(once)) delete once[key];
     battle.querySelectorAll('.held').forEach(el=>el.classList.remove('held'));
   }
-  function cycle(dir) {
+  function choose(slot) {
     const p = wire.state().player;
-    const i = p.owned.indexOf(p.weapon);
-    once.switchTo = p.owned[(i + dir + p.owned.length) % p.owned.length];
-    aim = false;
+    if (p.dead || p.weapon === 'claw') return;
+    const target = Sim.slots(p)[slot];
+    if (!target) return;
+    once.slot = slot;
+    if (p.weapon !== target) aim = false;
   }
   function joystick(q, x, y) {
     const length = Math.hypot(x-q.ox, y-q.oy);
@@ -40,7 +40,8 @@
   function start(e) {
     if (!wire.playing()) return;
     const el = e.target.closest('button');
-    if (el && !el.dataset.act) return;
+    if (!el && e.target.closest('#weaponSlots')) return;
+    if (el && (!el.dataset.act || el.disabled)) return;
     const mouse = e.pointerType === 'mouse';
     const xy = coords(e);
     let act = el && el.dataset.act;
@@ -65,7 +66,7 @@
       const near = Math.hypot(mid[0]-q.x,mid[1]-q.y) < pad.clientWidth*.68;
       q.ox = near ? mid[0] : q.x; q.oy = near ? mid[1] : q.y;
       joystick(q, q.x, q.y);
-    } else if (act === 'cycle') cycle(1);
+    } else if (slots.includes(act)) choose(act);
     else if (act === 'aim') aim = !aim;
     else if (act === 'fire') pressed = true;
     else if (act === 'use' && wire.state().canHero) once.hero = true;
@@ -122,27 +123,31 @@
       return;
     }
     if (!wire.playing()) return;
+    // 键盘聚焦武器格时，确认键沿用按钮的原生激活行为。
+    if ((code === 'Enter' || code === 'Space') && e.target && e.target.dataset &&
+        slots.includes(e.target.dataset.act)) return;
     if (e.cancelable && (action || code === 'Enter' || code === 'Space' || code.startsWith('Arrow'))) e.preventDefault();
     if (!action || e.repeat) return;
     if (action === 'pause') {wire.command('pause');return;}
     keys[code] = action;
-    if (action === 'cycle') cycle(1);
     if (action === 'reload') once.reload = true;
     if (action === 'hero' || (action === 'use' && wire.state().canHero)) once.hero = true;
     if (action === 'jump') once.jump = true;
     if (action === 'level') once.level = true;
     if (action === 'aim') aim = !aim;
     if (action === 'fire') pressed = true;
-    if (ids.indexOf(action) >= 0) {once.switchTo = action; aim=false;}
+    if (slots.includes(action)) choose(action);
   }
   function bind(hooks) {
     wire = hooks; setTouch(mobile);
     window.addEventListener('keydown',keyboard);
     window.addEventListener('keyup',e=>{delete keys[e.code];});
     battle.addEventListener('contextmenu',e=>e.preventDefault());
-    battle.addEventListener('wheel',e=>{
-      if (!wire.playing() || performance.now()-lastWheel < 120) return;
-      lastWheel = performance.now(); cycle(e.deltaY > 0 ? 1 : -1);
+    battle.addEventListener('click',e=>{
+      // 触摸和鼠标已在按下时响应。仅补齐键盘和辅助技术触发的 click。
+      if (e.detail || !wire.playing()) return;
+      const el=e.target.closest('button');
+      if (el && !el.disabled && slots.includes(el.dataset.act)) choose(el.dataset.act);
     });
     if (window.PointerEvent) {
       battle.addEventListener('touchstart',e=>{
@@ -178,7 +183,7 @@
       forward:forward / scale, right:right / scale,
       turn:drag * sensitivity, tilt:vertical * sensitivity, level:!!once.level,
       aim:zoom, fire:!!(pressed||held('fire')||using('fire')),
-      use:!!(held('use')||using('use')), switchTo:once.switchTo||'',
+      use:!!(held('use')||using('use')), slot:once.slot||'',
       jump:!!once.jump, reload:!!once.reload, hero:!!once.hero
     };
     pressed=false; turn=tilt=0;

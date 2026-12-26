@@ -19,16 +19,16 @@
   }
   async function restore() {
     try {
-      const version=await Ranks.version(), host=window.xhs && window.xhs.miniTool;
-      if(version<9460 || !host || typeof host.getStorage!=='function' || typeof host.setStorage!=='function') return;
+      const version=await Ranks.version(), host=window.catStrikeStorage || (window.xhs && window.xhs.miniTool);
+      if((!window.catStrikeStorage && version<9460) || !host || typeof host.getStorage!=='function' || typeof host.setStorage!=='function') return;
       const res=await timed(host.getStorage({key:storageKey}));
       if(!res || res.errMsg!=='getStorage:ok') throw new Error('read failed');
       if(res.data!==null && res.data!=='') {
         const data=JSON.parse(res.data);
-        const keys=data && Keymap.migrate(data.keys);
-        if(!keys || !PadLayout.valid(data.touch)) throw new Error('invalid preferences');
+        const keys=data && Keymap.migrate(data.keys), layout=data && PadLayout.migrate(data.touch);
+        if(!keys || !layout) throw new Error('invalid preferences');
         if(serial===0) {
-          touch=data.touch;
+          touch=layout;
           Keymap.apply(keys);
           if(view) PadLayout.apply(touch,view);
           if(draft && !dirty && !drag) {draft=copySaved();showTab(mode);}
@@ -180,7 +180,8 @@
     const icons={buy:'cart',special:'use',stick:'stick'};
     pad.innerHTML=PadLayout.ids.map(id=>{
       const title=PadLayout.defs[id][0], icon=icons[id]||id;
-      const inside=icon==='stick'?'<i></i>':icon==='use'?'交互':icon==='cart'?'<span data-ui="cart"></span>商店':
+      const inside=id==='weaponSlots'?['rifle','pistol','knife'].map(k=>'<span data-art="'+k+'"></span>').join(''):
+        icon==='stick'?'<i></i>':icon==='use'?'交互':icon==='cart'?'<span data-ui="cart"></span>商店':
         '<span data-ui="'+icon+'"></span>';
       return '<button class="movable" data-move="'+id+'" aria-label="'+title+'">'+inside+'</button>';
     }).join('');

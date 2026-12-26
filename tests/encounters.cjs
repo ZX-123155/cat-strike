@@ -34,7 +34,7 @@ function prepare() {
   }
   const create=Sim.create;
   Sim.create=function(...args) {
-    const s=fixture(create,args,5);
+    const s=fixture(create,args,7);
     window.encounter=s;
     return s;
   };

@@ -105,12 +105,12 @@
     const stage=child(node,'div','wc-stage');
     ribbons(stage);badge(stage);glints(stage);
     const title=child(stage,'div','wc-title');
-    title.textContent='守住第 '+s.wave+' 波';
+    title.textContent=s.nuked?'清图 · '+s.nuked+' 击败':'守住第 '+s.wave+' 波';
     const reward=child(stage,'div','wc-reward');
     const coin=child(reward,'canvas','wc-coin');
     coin.width=coin.height=32;
     coin.getContext('2d').drawImage(Art.icon('coin'),0,0);
-    reward.appendChild(document.createTextNode('+300 金币'));
+    reward.appendChild(document.createTextNode('+'+s.clearGold+' 金币'));
     return node;
   }
 

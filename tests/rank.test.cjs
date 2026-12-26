@@ -6,7 +6,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 const src = fs.readFileSync(path.join(__dirname, '..', 'game', 'rank.js'), 'utf8');
-const boards = { easy: 1, normal: 2, hard: 3 };
+const boards = { easy: 1, normal: 2, hard: 3, impossible: 4 };
 const session = (difficulty = 'normal', wave = 4, kills = 13, map = 'dock') => ({
   mode: 'survival', phase: 'end', difficulty, wave, player: { kills }, map: { id: map }
 });
@@ -264,4 +264,18 @@ test('提交前发起的本人排名查询晚到时，不得覆盖提交后的�
   await stale;
   assert.equal((await fresh).mine.score, 750);
   assert.equal((await ranks.globalList('normal')).mine.score, 750);
+});
+
+test('四榜独立排序，各保留十条，重新打开后旧难度和新难度可同时读取', async () => {
+  const mock = host(), ranks=await boot(mock);
+  for (const [id, board] of Object.entries(boards)) {
+    for (let i=0;i<12;i++) await ranks.record(session(id,board, i));
+  }
+  const loaded=await boot(mock);
+  for (const [id,board] of Object.entries(boards)) {
+    const list=loaded.list(id);
+    assert.equal(list.length,10);
+    assert(list.every((row,i)=>row.difficulty===id && row.score===(board-1)*100+(11-i)*10));
+  }
+  assert.equal(mock.scores.length,0);
 });
