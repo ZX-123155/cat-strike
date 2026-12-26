@@ -59,7 +59,10 @@ async function reachedShop(p,start) {
     overlays:document.querySelectorAll('#interlude').length,dirty:document.getElementById('root').classList.contains('wave-cleared')}));
   assert.equal(result.calls,1);assert.equal(result.overlays,0);assert.equal(result.dirty,false);
   assert.deepEqual(frozen(await state(p)),frozen(start),'过渡期间模拟推进');
-  assert.equal(await p.locator('#goods .goods').count(),6);
+  const ids=await p.locator('#goods [data-good]').evaluateAll(nodes=>nodes.map(n=>n.dataset.good));
+  assert.equal(ids.length,6);
+  assert.equal(new Set(ids).size,6);
+  assert.deepEqual(ids,await p.evaluate(()=>matchState.market.offers.map(item=>item.id)));
   return Math.round(result.ms);
 }
 

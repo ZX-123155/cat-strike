@@ -30,7 +30,7 @@ function createElement(tag) {
   };
 }
 const scope = { window: {}, document: { createElement } };
-for (const filename of ['maps.js', 'growth.js','rogue.js','engineer.js','bounty.js', 'bosses.js', 'treasures.js', 'sim.js']) {
+for (const filename of ['maps.js', 'growth.js','rogue.js','engineer.js','bounty.js', 'bosses.js', 'treasures.js', 'evolution.js', 'gadgets.js', 'market.js', 'sim.js']) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'game', filename), 'utf8');
   vm.runInNewContext(src, scope, { filename });
 }

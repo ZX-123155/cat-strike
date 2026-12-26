@@ -7,7 +7,7 @@ const path=require('node:path');
 const key='cat_strike.achievements.v1';
 function boot(api,version=9510,game=false){
   const context=vm.createContext({window:{Ranks:{version:async()=>version},xhs:{miniTool:api}},setTimeout,clearTimeout});
-  for(const name of game?['maps','growth','rogue','engineer','bounty','bosses','treasures','sim','achievements']:['achievements']){
+  for(const name of game?['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim','achievements']:['achievements']){
     const file=name+'.js';
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../game',file),'utf8'),context,{filename:file});
   }
@@ -106,7 +106,9 @@ test('模拟事件联通首杀、爆头、特殊敌人、真实购买、清波�
   s.player.money=20000;
   Sim.buy(s,'refresh');Sim.buy(s,'armor');Sim.buy(s,'wrong');
   assert.equal(a.snapshot().progress.upgrade,0);
-  for(const item of Growth.items(s).slice(0,3)) {Sim.buy(s,item.id);Sim.buy(s,item.id);}
+  for(const item of Growth.items(s)) {Sim.buy(s,item.id);Sim.buy(s,item.id);}
+  assert.equal(a.snapshot().progress.upgrade,2);
+  Sim.buy(s,'refresh'); Sim.buy(s,Growth.items(s)[0].id);
   assert.equal(a.snapshot().progress.upgrade,3);
   for(let i=0;i<5;i++)fight('boss','head',10);
   assert.equal(a.count(),6);

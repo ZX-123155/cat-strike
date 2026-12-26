@@ -12,7 +12,7 @@ async function check() {
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.setContent('<canvas id="world"></canvas><canvas id="radar"></canvas>');
-    for(const name of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','sim','charms','render']) {
+    for(const name of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim','charms','render']) {
       await page.addScriptTag({path:path.join(root,'game',name+'.js')});
     }
     const font=fs.readFileSync(path.join(root,'game','fusion.woff2')).toString('base64');

@@ -46,8 +46,18 @@ async function open(b,desktop=false){
 async function fit(p,name) {
   const issues=await p.evaluate(()=>{
     const panel=document.querySelector('#panel'),problems=[];
-    const parent=panel.getBoundingClientRect();
-    for(const el of panel.querySelectorAll('button:not(.square),.tier0,.tier1,.tier2,.toolPane,.toolPower,.jobCard span,.slotNote,.loadCell,#shopInfo,.draftCard>span,.draftCard small,.perk,.perk small,.folioTabs')) {
+    const parent=panel.getBoundingClientRect(),bench=panel.querySelector('.shopBench'),end=panel.querySelector('.shopFoot');
+    if(bench&&end){
+      // 竖握时整个界面旋转 90°，碰撞需同时检查宽和高方向的相交区。
+      const b=end.getBoundingClientRect();
+      for(const child of bench.children){
+        const a=child.getBoundingClientRect();
+        const dx=Math.min(a.right,b.right)-Math.max(a.left,b.left);
+        const dy=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);
+        if(dx>0&&dy>0)problems.push(['说明区域覆盖关店按钮',child.className,dx,dy]);
+      }
+    }
+    for(const el of panel.querySelectorAll('button:not(.square),.tier0,.tier1,.tier2,.toolPane,.jobCard span,.slotNote,.loadCell,#shopInfo,.stockName,.stockCard,.stockCard small,.recipe,.trackLine,.assembly,.guideTop,.perk,.perk small')) {
       if(!el.offsetWidth)continue;
       const box=el.getBoundingClientRect(),dx=el.scrollWidth-el.clientWidth,dy=el.scrollHeight-el.clientHeight;
       if(dx>2||dy>3||box.left<parent.left-1||box.right>parent.right+1||box.top<parent.top-1||box.bottom>parent.bottom+1) {
@@ -68,83 +78,144 @@ async function sizes(p,name,all=views){
   }
   await p.setViewportSize({width:844,height:390});
 }
-// 在副本上逐页检查全部 24 个候选项和满级值，随后回到真实货架。
+// 在状态副本上遍历 166 个条目、每个进化和全部满级值，不向游戏注入测试入口。
 async function catalog(p){
   const saved=await read(p);
   for(const [width,height] of [[568,320],[320,568],[768,1024],[1300,1333]]){
     await p.setViewportSize({width,height});
-    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
-    for(let page=0;page<6;page++){
-      await p.evaluate(page=>{
-        const copy={...s14,rogue:structuredClone(s14.rogue),growth:structuredClone(s14.growth),
-          treasures:structuredClone(s14.treasures)};
-        for(const key of ['skill','round']){
-          const ids=Object.keys(Rogue[key]);
-          copy.rogue.offers[key]=ids.slice(page*3,page*3+3);
-          for(const id of ids)copy.rogue.levels[id]=2;
+    const failed=await p.evaluate(async()=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const copy={...s14,rogue:structuredClone(s14.rogue),growth:structuredClone(s14.growth),
+        treasures:structuredClone(s14.treasures),gadgets:structuredClone(s14.gadgets),eng:structuredClone(s14.eng)};
+      const results=[],owned=Object.keys(copy.eng.levels).concat(Gadgets.ids);
+      for(const key of ['skill','round'])for(const id of Object.keys(Rogue[key]))copy.rogue.levels[id]=3;
+      for(const id of Bosses.ids)copy.treasures.levels[id]=3;
+      for(const id of Object.keys(copy.growth.levels))copy.growth.levels[id]=10;
+      for(const id of Object.keys(copy.eng.levels))copy.eng.levels[id]=10;
+      for(const id of Gadgets.ids)copy.gadgets.levels[id]=1;
+      function check(page){
+        Screens.shop(copy,'',page);
+        const panel=document.querySelector('#panel');
+        for(const el of [panel,...panel.querySelectorAll('.shopBench,.toolGrid,.toolCard,.toolPane,.toolButtons button,.material,.trackLine span,.entry small,.entry b,.guideTop,.guideTop button,.stockName')]){
+          if(el.offsetWidth&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+3)){
+            results.push([page,el.className,el.innerText.slice(0,14),el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight]);
+          }
         }
-        for(const id of Bosses.ids)copy.treasures.levels[id]=3;
-        for(const id of Object.keys(copy.growth.levels))copy.growth.levels[id]=10;
-        Screens.shop(copy,'',page<4?'talents':page===4?'build':'treasures');
-      },page);
-      await fit(p,'极值页 '+page);
-    }
+      }
+      for(const k of ['skill','round','special']){
+        const ids=k==='special'?owned:Object.keys(Rogue[k]);
+        ids.forEach((id,i)=>check('album-'+k+'-all-'+(1+Math.floor(i/9))+'-'+id));
+      }
+      for(const id of Object.keys(Evolution.recipes))check('evo-'+id);
+      check('build');check('treasures');
+      const expected=owned.length+Object.keys(Evolution.recipes).length+Bosses.ids.length;
+      for(const id of Object.keys(Evolution.recipes))copy.evolution={...copy.evolution,owned:{...copy.evolution.owned,[id]:true}};
+      let shown=0;
+      for(let i=0;i<Math.ceil(expected/16);i++){
+        Screens.build(copy,true,i);
+        const el=document.getElementById('panel');
+        shown+=el.querySelectorAll('.loadCell').length;
+        if(el.scrollHeight>el.clientHeight+2||el.scrollWidth>el.clientWidth+1)results.push(['装备分页',i]);
+      }
+      if(shown!==expected)results.push(['装备缺项',shown,expected]);
+      return results;
+    });
+    if(failed.length)layouts.push(['图鉴全量',p.viewportSize(),failed]);
   }
   await p.setViewportSize({width:844,height:390});
   await p.evaluate(()=>Screens.shop(s14,'','growth'));
   const restored=await read(p);
-  for(const k of ['time','levels','rogue','treasures','player'])assert.deepEqual(restored[k],saved[k]);
+  for(const k of ['time','levels','rogue','treasures','player','market','gadgets'])assert.deepEqual(restored[k],saved[k]);
 }
 async function choices(p){
   const initial=await read(p);
   assert.equal(initial.wave,1);
-  assert.deepEqual(initial.rogue.credits,{skill:1,round:1});
-  await select(p,'talents');await snap(p,'talents');await sizes(p,'talents');
+  assert.deepEqual(initial.market.free,{skill:1,round:1});
+  assert.equal(await p.locator('.stockCard').count(),6);
+  assert.equal(await p.locator('#goods [data-good]').count(),6);
+  await snap(p,'market');await sizes(p,'market');
+  const focus=initial.market.tracked;
+  await select(p,'evo');await snap(p,'evolution');await sizes(p,'evolution');
+  assert.equal(await p.locator('.arsenalBook .toolCard').count(),10);
+  await select(p,'evo-rifle');await buy(p,'track:rifle');
+  assert.equal((await read(p)).market.tracked,'rifle');
+  assert.deepEqual((await read(p)).market.offers,initial.market.offers);
+  await buy(p,'track:off');
+  await select(p,'growth');
+  const highlights=()=>p.locator('#goods footer>span').filter({hasText:'配方'}).count();
+  assert.equal(await highlights(),0,'取消追踪后不应继续标注旧配方');
+  await select(p,'evo');
+  await select(p,'evo-'+focus);
+  await buy(p,'track:'+focus);
+  await select(p,'growth');
+  assert.equal(await highlights(),2);
   for(const kind of ['skill','round']){
-    const ids=initial.rogue.offers[kind];
-    assert.equal(new Set(ids).size,3);
-    await buy(p,'learn:'+ids[0]);
+    const o=initial.market.offers.find(o=>o.kind===kind);
+    assert.equal(o.price,0);assert(o.focus);
+    await select(p,'item-'+o.id);await sizes(p,'detail '+kind);
+    assert.equal(await p.locator('.inspection .toolCard').count(),6);
+    await buy(p,o.id);
     const s=await read(p);
-    assert.equal(s.rogue.equipped[kind],ids[0]);
-    assert.equal(s.rogue.credits[kind],0);
+    assert.equal(s.rogue.equipped[kind],o.id);
+    assert.equal(s.market.free[kind],0);
     assert.equal(s.player.money,initial.player.money);
+    await select(p,'growth');
+    assert(await p.locator('[data-good="'+o.id+'"]').isDisabled());
     await fit(p,'chosen '+kind);
   }
-  await select(p,'album');await sizes(p,'album');
-  const titles=()=>p.locator('.folioCard b').allTextContents();
-  const first=await titles();
-  await select(p,'album-next');await sizes(p,'album-next');
-  assert.equal(new Set(first.concat(await titles())).size,24);
-  await select(p,'album');
+  await select(p,'album');await sizes(p,'album');await snap(p,'talents');
   const before=await read(p);
-  await click(p,'.folioCard.unseen');
-  await click(p,'.folioCard.equipped');
+  const titles=()=>p.locator('.guideShelf .toolCard b').allTextContents();
+  const first=await titles();
+  await select(p,'album-skill-all-2');await sizes(p,'album-next');
+  assert.equal(new Set(first.concat(await titles())).size,18);
+  await select(p,'album-skill-owned');assert.equal(await p.locator('.toolCard').count(),1);
+  await select(p,'album-round-owned');await sizes(p,'owned bullets');
+  await select(p,'album-special-owned');assert.equal(await p.locator('.emptyStock').count(),1);
   assert.equal((await read(p)).time,initial.time);
   assert.deepEqual((await read(p)).rogue,before.rogue);
+  assert.deepEqual((await read(p)).market,before.market);
+}
+// 此靶场资助刷新成本，仍走正式随机库存和购买按钮。自然经济路径见 natural14.cjs。
+async function showStock(p,id){
+  await p.evaluate(id=>{
+    for(let i=0;i<512;i++){
+      if(Market.items(s14).some(o=>o.id===id&&!o.disabled)){
+        Screens.shop(s14,'','growth');return;
+      }
+      s14.player.money+=Growth.refreshCost(s14);
+      Sim.buy(s14,'refresh');
+    }
+    throw Error('没有抽到 '+id);
+  },id);
 }
 async function forge(p){
-  await select(p,'growth');
-  for(let i=0;i<10&&!await p.locator('[data-good=engineering]').count();i++)await buy(p,'refresh');
+  await showStock(p,'engineering');
   const wallet=(await read(p)).player.money;
   await buy(p,'engineering');
   assert.equal((await read(p)).levels.engineering,1);
   assert.equal((await read(p)).player.money,wallet-460);
   await select(p,'build');await sizes(p,'16 perks');await snap(p,'growth');
-  await select(p,'workshop');
-  assert.equal(await p.locator('.toolCard').count(),12);
-  assert.equal(await p.locator('[data-shelf=workshop-engineering]').count(),0);
-  for(const id of ['gunKit','medicKit','flameKit','gasKit','orbiter','pulse','battery','mine','aegis','serum','repair','harpoon']){
-    await select(p,'workshop-'+id);
+  await select(p,'album');await select(p,'album-special-all');
+  assert.equal(await p.locator('.toolCard').count(),9);
+  assert.equal(await p.locator('.guidePage [data-good]').count(),0);
+  for(const id of ['gunKit','medicKit','flameKit','gasKit','orbiter','pulse','battery','mine','aegis','serum','repair','harpoon','gdBoot']){
     const n=id==='gunKit'?9:id==='flameKit'?3:id==='orbiter'?2:1;
-    for(let i=0;i<n;i++)await buy(p,id);
+    for(let i=0;i<n;i++){
+      await showStock(p,id);
+      await select(p,'item-'+id);
+      await buy(p,id);
+    }
     await fit(p,id);
-    if(id==='orbiter'||id==='gunKit')await sizes(p,id+' upgraded');
+    if(id==='orbiter'||id==='gunKit'||id==='gdBoot')await sizes(p,id+' upgraded');
   }
-  const plans=(await read(p)).eng;
+  const snapState=await read(p),plans=snapState.eng;
+  assert.deepEqual(snapState.gadgets,['gdBoot']);
   assert.deepEqual(plans.blueprints.gun,[0,0,1]);
   assert.deepEqual(plans.blueprints.flame,[0,1,0]);
   assert.equal(plans.levels.orbiter,2);assert.equal(plans.levels.engineering,undefined);
-  await select(p,'workshop-flameKit');
+  await select(p,'album');await select(p,'album-special-all');
+  await select(p,'album-special-all-1-flameKit');
   await buy(p,'lead:flameKit');await sizes(p,'first');
   assert.equal((await read(p)).eng.lead,'flame');
   await snap(p,'workshop');
@@ -191,13 +262,15 @@ async function nextOffers(p){
   const again=await read(p);
   assert.equal(again.eng.towers.length,0);assert.equal(again.eng.mines.length,0);assert.equal(again.eng.orbiter,null);
   assert.equal(again.bounty.nextWave,5);assert.equal(again.bounty.contracts.length,3);
-  await select(p,'talents');
   const old=again.rogue.equipped.skill;
-  const swap=again.rogue.offers.skill.find(id=>id!==old);
-  await buy(p,'learn:'+swap);
-  await select(p,'album');await buy(p,'equip:'+old);
+  let swap=again.market.offers.find(o=>o.kind==='skill').id;
+  if(swap===old){await buy(p,'refresh');swap=(await read(p)).market.offers.find(o=>o.kind==='skill').id;}
+  const wallet=(await read(p)).player.money;
+  assert.notEqual(old,swap);await buy(p,swap);
+  await select(p,'album');await select(p,'album-skill-all-1-'+old);
+  await buy(p,'equip:'+old);
   assert.equal((await read(p)).rogue.equipped.skill,old);
-  assert.equal((await read(p)).player.money,again.player.money);
+  assert.equal((await read(p)).player.money,wallet);
 }
 async function contract(p){
   await select(p,'bounty');await sizes(p,'orders');
@@ -228,14 +301,14 @@ async function contract(p){
   assert.equal(after.bounty.relics.find(i=>i.id===id).level,1);
   assert.equal(after.player.money,won.player.money);
   await select(p,'vault');await fit(p,'owned relic');
-  await select(p,'workshop');assert.deepEqual(after.eng.blueprints,won.eng.blueprints);
+  await select(p,'album');await select(p,'album-special-all');assert.deepEqual(after.eng.blueprints,won.eng.blueprints);
 }
 // 在浏览器真实战场中差分画面，检查炮塔、弹头、工程特效和墙体遮挡。
 function artCheck() {
   const s=s14, p=s.player, e=s.eng;
   const ensure=(ok,desc)=>{if(!ok)throw Error(desc);};
   const unique=new Set();
-  const ids=Object.keys(Rogue.skill).concat(Object.keys(Rogue.round),Object.keys(e.levels),
+  const ids=Object.keys(Rogue.skill).concat(Object.keys(Rogue.round),Object.keys(e.levels),Gadgets.ids,Object.keys(Evolution.recipes).map(id=>"evo:"+id),
     Bounty.view(s).relics.map(r=>r.id),['base','rush','guard','duel','last','engineering']);
   for(const id of ids){
     const art=RogueArt.icon(id);
@@ -293,6 +366,22 @@ function artCheck() {
       radius:type==='pulse'?4.5:.65,a:0,duration:.5,max:.5,life:.26}];
     different(type,2);
   }
+  const volleys=[];
+  for(const [form,kind] of Object.entries({pistol:'bounce',mg:'bounce',frenzy:'chain',sheriff:'thorns',
+    rifle:'pierce',sniper:'pierce',knife:'pierce'})){
+    const a=front(1.8,-.6),b=front(3.8,.3);
+    const shot={kind,x:a.x,y:a.y,z:.34,tx:b.x,ty:b.y,tz:.42,max:.22,life:.143};
+    s.effects=[shot];
+    const plain=pixel();
+    shot.form=form;shot.lane=-1;
+    const first=pixel();
+    ensure(delta(plain,first)>24,form+' 未变更轨迹');
+    if(form==='pistol'||form==='mg'){
+      shot.lane=1;
+      ensure(delta(first,pixel())>30,form+' 分轨重合');
+    }
+    volleys.push(shot);
+  }
   s.effects=[];
   // 人为架设整面遮挡，验证遮挡后连炮塔血条、矿灯、鱼和光效一起消失。
   for(let i=row-2;i<=row+2;i++)s.map.grid[i][col]=1;
@@ -300,10 +389,11 @@ function artCheck() {
   e.towers=[tower];e.mines=[{...front(2.4,-.55),arm:0}];
   s.drops=[{...front(2.6),kind:'fish',life:7}];
   s.effects=[{kind:'eng',type:'block',x:tower.x,y:tower.y,radius:.32,life:.2,duration:.32}];
+  s.effects.push(...volleys);
   const throughWall=delta(wall,pixel());ensure(!throughWall,'穿墙 '+throughWall);
   s.drops=[];s.effects=effects;s.map=map;s.actors=actors;
   e.towers=[];e.mines=[];e.active=false;
-  return {icons:unique.size,towers:towers.size,visible,throughWall};
+  return {icons:unique.size,towers:towers.size,visible,volleys:volleys.length,throughWall};
 }
 async function main() {
   fs.mkdirSync(out,{recursive:true});
@@ -321,6 +411,6 @@ async function main() {
     if(layouts.length||errors.length)console.error({layouts:layouts.length,first:JSON.stringify(layouts[0]),errors:errors.slice(0,4)});
   }
   assert(!layouts.length&&!errors.length,'检查测试日志与 artifacts/run14-failures.json');
-  console.log('1.5 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
+  console.log('1.6 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

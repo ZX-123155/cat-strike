@@ -6,7 +6,7 @@
   const key=id=>Keymap.key(id);
   const moveKeys=()=>['forward','left','back','right'].map(key).join('');
   const intro = {
-    survival: '每波结束免费选天赋和弹头，特殊道具可造塔。每 5 波挑战首领，赢专属遗物。',
+    survival: '每波逛六格商店，学天赋、换弹头。每 5 波击败首领，集齐材料进化武器。',
     bomb: '10 秒买装备，光幕消失后到 A 或 B 长按安拆。AI 补位，先赢 3 回合。',
     bio: '10 秒备战，12 人随机选母体。连射可减速，近战可感染。最后 3 名人类可觉醒，选榴弹枪或重剑。'
   };
@@ -119,9 +119,9 @@
     }
     ShopView.tick(s);
   }
-  function build(s,special=false) {
+  function build(s,special=false,page=0) {
     const swap='<button class="big" data-log="'+(special?'base':'special')+'">'+(special?'基础强化':'天赋与装备')+'</button>';
-    const content=special?Workshop.summary(s):ShopView.inventory(s);
+    const content=special?Workshop.summary(s,page):ShopView.inventory(s);
     show('build',special?'天赋与装备':'本局成长',content+row(swap+btn('back','返回暂停菜单','gold')),'build','survival');
   }
   const counterPlay={
@@ -361,7 +361,6 @@
       label('waveSeconds',Math.ceil(s.timer));
     }
     if(s.phase==='between') str='<b>'+s.score.join(' : ')+'</b>　下回合 '+clock(s.timer);
-    if(phaseText!==str){$('stats').innerHTML=str;phaseText=str;}
     let goal=s.objective;
     if(next) goal=ShopView.forecast(s) || '可走位、换弹';
     if (s.mode==='bomb' && s.phase!=='between') goal='第 '+s.round+' 回合 · '+goal;
@@ -374,7 +373,7 @@
       const guard=Bosses.guard(s,boss),shielded=guard&&guard.active;
       const tone=shielded?'#65eaff':second?'#ff675f':def.color;
       const status=guard?(shielded?guard.spec.name+' 减伤 '+guard.spec.percent+'%':guard.spec.name+' 蓄能'):'';
-      if(status!==gauge.dataset.guard)gauge.dataset.guard=status;
+      if(status)str+='<em id="bossWard" class="'+(shielded?'active':'')+'">'+status+'</em>';
       goal=def.name+' · '+(second?'二阶段':'一阶段')+'　'+boss.hp+' / '+boss.maxHp;
       gauge.firstChild.style.transform='scaleX('+Math.min(1,boss.hp/boss.maxHp)+')';
       gauge.firstChild.style.background=tone;
@@ -393,6 +392,7 @@
     if (s.mode==='bio' && s.player.team===2 && s.phase==='fight')
       goal=(s.player.kind==='mother'?'母体':'变异体')+' · 近战感染';
     if (s.player.dead && s.phase==='fight') goal='观战中 · 8 倍速';
+    if(phaseText!==str){$('stats').innerHTML=str;phaseText=str;}
     label('objective',goal);
   }
   // 局内状态只在配置改变时重建图标，避免在战斗帧反复创建画布。
@@ -465,7 +465,7 @@
     $('hpbar').style.backgroundColor=p.hp<p.maxHp*.3?'#ff604f':'#5ce590';
     $('hurt').classList.toggle('visible',p.flash>0);
     const gun=Sim.weapons[p.weapon];
-    label('gun',gun.name);
+    label('gun',Evolution.has(s,p.weapon)?Evolution.recipes[p.weapon].name:gun.name);
     label('bullets',gun.mag?p.ammo:'');
     label('stock',p.weapon==='rocket'?' 限定':gun.mag?' / '+p.reserve:p.weapon==='blade'?'剑气':'近战');
     $('bullets').style.color=p.ammo<=3?'#ffac45':'#fffbe6';
@@ -492,7 +492,7 @@
     $('progress').style.width=(100*(s.progress||p.reload||0))+'%';
     label('notice',hint);
     label('keys',s.time<15 && !s.pickup && !Controls.isTouch()?moveKeys()+' 移动   右键拖动   左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正':'');
-    weaponSlots(p);
+    weaponSlots(s,p);
     touchBtns.aim.hidden=!Sim.weapons[p.weapon].mag;
     touchBtns.reload.hidden=touchBtns.aim.hidden || p.weapon==='rocket';
     touchBtns.aim.classList.toggle('on',!!aim);
@@ -502,7 +502,7 @@
   const slotNames={primary:'主武器',secondary:'副武器',melee:'近战武器'};
   const placeholders={primary:'rifle',secondary:'pistol',melee:'knife'};
   const bar=$('weaponSlots');
-  function weaponSlots(p) {
+  function weaponSlots(s,p) {
     const hide=p.dead || p.weapon==='claw';
     if(bar.hidden!==hide) bar.hidden=hide;
     if(hide) return;
@@ -512,14 +512,16 @@
       const selected=String(weapon===p.weapon);
       if(el.getAttribute('aria-pressed')!==selected) el.setAttribute('aria-pressed',selected);
       const badge=el.firstElementChild;
-      if(el.dataset.weapon===weapon && badge.textContent===hotkey) continue;
+      const evolved=Evolution.has(s,weapon);
+      if(el.dataset.weapon===weapon && badge.textContent===hotkey && el.classList.contains('evolved')===evolved) continue;
+      el.classList.toggle('evolved',evolved);
       badge.textContent=hotkey;
       badge.classList.toggle('long',hotkey.length>1);
       el.dataset.weapon=weapon;
       el.disabled=!weapon;
-      el.title=slotNames[id]+' · '+(weapon?Sim.weapons[weapon].name+' ['+hotkey+']':'空位，在商店装备');
+      el.title=slotNames[id]+' · '+(weapon?(evolved?Evolution.recipes[weapon].name:Sim.weapons[weapon].name)+' ['+hotkey+']':'空位，在商店装备');
       el.setAttribute('aria-label',el.title);
-      const art=el.lastElementChild, icon=weapon || placeholders[id];
+      const art=el.lastElementChild, icon=evolved?'evo:'+weapon:weapon || placeholders[id];
       if(art.dataset.art!==icon) {
         art.dataset.art=icon;
         UIArt.populate(el);

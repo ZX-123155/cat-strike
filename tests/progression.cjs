@@ -33,8 +33,11 @@ require('../game/engineer.js');
 require('../game/bounty.js');
 require('../game/bosses.js');
 require('../game/treasures.js');
+require('../game/evolution.js');
+require('../game/gadgets.js');
+require('../game/market.js');
 require('../game/sim.js');
-const { Sim, Growth } = window;
+const { Sim, Growth, Market } = window;
 const policies = {
   supply: [],
   assault: ['damage','haste','crit','chain','blast','reload','burn','poison','leech','health'],
@@ -95,6 +98,7 @@ function shop(s, policy, log) {
     }
     assert.ok(p.money >= 0 && p.money <= before);
   }
+  // 三组都不领免费天赋或弹头，保持只比较军需与两种强化优先级。
   // 共用首波手枪。机枪和狙击枪先攒金币，买到前用手枪过渡。
   const primary = log.weapon;
   if (!p.owned.includes(primary)) buy(primary);
@@ -103,7 +107,7 @@ function shop(s, policy, log) {
   if (p.armor < 30) buy('armor');
   let upgraded = 0, refreshed = false;
   while (priorities.length && upgraded < 3) {
-    const cards = Growth.items(s);
+    const cards = Market.items(s).filter(o => o.kind === 'growth');
     const pick = priorities.find(id => cards.some(c => c.id === id && !c.disabled));
     if (!refreshed && p.money >= Growth.refreshCost(s) + 650 &&
         (!pick || priorities.indexOf(pick) >= 4)) {
@@ -208,14 +212,14 @@ function run(seed, map, difficulty, policy, weapon) {
       cleared = s.wave;
       assert.equal(s.timer, 0);
       assert.ok(Object.values(s.player.debuffs).every(t => t === 0), '过关后残留异常状态');
-      assert.equal(Growth.items(s).length, 6);
+      assert.equal(Market.items(s).length, 6);
       if (cleared === 1) {
         assert.equal(s.player.money, Sim.gold(difficulty,300)+s.actors.length*Sim.gold(difficulty,200));
         log.firstClearSec = fixed(s.time);
         log.firstClearHp = s.player.hp;
       }
       if (cleared === horizon) break;
-      const event = trace && { wave: cleared, money: s.player.money, offers: Growth.items(s), hp: s.player.hp };
+      const event = trace && { wave: cleared, money: s.player.money, offers: Market.items(s), hp: s.player.hp };
       const offset = log.buys.length;
       shop(s, policy, log);
       const time = s.time, paidHp = s.player.hp, healed = s.player.healed;

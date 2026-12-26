@@ -4,8 +4,9 @@
   const BUY_SECONDS = 10, FIGHT_SECONDS = 180, BIO_CREDITS = 5200;
   const pendingMother = new WeakMap();
   const Rogue=window.Rogue, Engineer=window.Engineer, Bounty=window.Bounty, Bosses=window.Bosses, Treasures=window.Treasures;
+  const {Evolution,Gadgets,Market}=window;
   // 缺失依赖时留给 main.js 的加载重试界面处理，避免半初始化的战斗内核。
-  if(!Rogue||!Engineer||!Bounty||!Bosses||!Treasures)return;
+  if(!Rogue||!Engineer||!Bounty||!Bosses||!Treasures||!Evolution||!Gadgets||!Market)return;
   // 图鉴、出场顺序和击败奖励共用此表。首领只在自身首波的整数倍出现。
   const enemies = {
     grunt:  { name: '普通兵', wave: 1, reward: 200 },
@@ -287,30 +288,38 @@
         disabled: closed || equipped || full || (!owned && p.money < item.price) };
     });
   }
+  // 获得任一材料时都能完成，不要求某一固定购买顺序。只在本波商店展示本波的新武器。
+  function evolve(s) {
+    if(!s.evolution)return '';
+    const added=Evolution.sync(s,supportApi);
+    if(!added.length)return '';
+    if(s.market.earnedWave!==s.wave)s.market.unlocked=[];
+    s.market.earnedWave=s.wave;
+    s.market.unlocked.push(...added);
+    return '进化成功 · '+added.map(id=>Evolution.recipes[id].name).join('、');
+  }
   function buy(s, id) {
     if (!canBuy(s) || typeof id !== 'string') return '当前无法购买';
     if (s.rogue && id.includes(':')) {
       const i=id.indexOf(':'), action=id.slice(0,i), key=id.slice(i+1);
       const result=action==='bounty' ? Bounty.select(s,key) :
-        action==='lead' ? Engineer.lead(s,key) : Rogue.select(s,action,key);
+        action==='lead' ? Engineer.lead(s,key) : action==='track' ? Market.track(s,key) :
+        action==='equip' ? Rogue.select(s,action,key) : '';
       if (!result) return '当前无法选择';
       sound('buy');
       return notice(s,result);
     }
-    if (s.eng && Object.prototype.hasOwnProperty.call(s.eng.levels,id)) {
-      const before=s.player.money, result=Engineer.buy(s,id);
-      if (s.player.money<before) sound('buy');
-      return notice(s,result);
-    }
     const p = s.player, item = items(s).find(e => e.id === id);
-    if (!item && s.mode === 'survival' && !Object.prototype.hasOwnProperty.call(shop, id)) {
+    if (!item && s.market) {
       const before = p.money;
-      const message = window.Growth.buy(s, id);
-      if (p.money < before) {
+      const offer=s.market.offers.find(o=>o.id===id&&!o.sold);
+      const message=Market.buy(s,id);
+      if (p.money<before || offer && offer.sold) {
         if (Object.prototype.hasOwnProperty.call(s.growth.levels,id)) milestone('upgrade');
         sound('buy');
+        return notice(s,evolve(s)||message);
       }
-      return notice(s, message);
+      return notice(s,message);
     }
     if (!item || item.disabled) return '当前无法购买';
     p.money -= item.price;
@@ -324,10 +333,10 @@
       p.slots.primary = 'rocket';
       equip(p, held);
       sound('buy');
-      return notice(s, '火箭用尽后换回' + item.name);
+      return notice(s, evolve(s) || '火箭用尽后换回' + item.name);
     } else give(p, id);
     sound('buy');
-    return notice(s, item.owned ? '已换装 · ' + item.name : id === 'ammo' ? '弹匣已满 · 每把枪备弹 +4 匣' : '已购入' + item.name);
+    return notice(s, evolve(s) || (item.owned ? '已换装 · ' + item.name : id === 'ammo' ? '弹匣已满 · 每把枪备弹 +4 匣' : '已购入' + item.name));
   }
   function reload(p) {
     const w = weapons[p.weapon];
@@ -372,6 +381,9 @@
       Bounty.init(s);
       Bosses.init(s);
       Treasures.init(s);
+      Gadgets.init(s);
+      Evolution.init(s);
+      Market.init(s);
       wave(s);
     }
     else if (mode === 'bomb') round(s);
@@ -453,6 +465,8 @@
     Bounty.begin(s);
     Treasures.begin(s);
     Engineer.begin(s,supportApi);
+    Evolution.begin(s);
+    Gadgets.begin(s,supportApi);
     s.objective = boss ? '击败巨型首领' : '清除敌人';
     if (n > 1) notice(s, boss ? Bosses.defs[s.actors[0].bossId].name+'来袭！' : '第 ' + n + ' 波');
   }
@@ -463,27 +477,31 @@
     p.hp = Math.min(p.maxHp, p.hp + units);
     p.healed = p.hp === p.maxHp ? 0 : Math.max(0, p.healed - units);
   }
+  function endWave(s) {
+    Rogue.end(s);
+    Engineer.end(s);
+    Bosses.end(s);
+    Treasures.end(s);
+    Gadgets.end(s);
+    Evolution.end(s);
+  }
   function survival(s) {
     const p = s.player;
     if (p.dead || !s.alive[1]) {
       p.debuffs.burn = p.debuffs.poison = p.debuffs.slow = p.dotRemainder = 0;
     }
-    if (p.dead) { Rogue.end(s); Engineer.end(s); Bosses.end(s); Treasures.end(s); finish(s, false, '坚守至第 ' + s.wave + ' 波'); return; }
+    if (p.dead) { endWave(s); finish(s, false, '坚守至第 ' + s.wave + ' 波'); return; }
     if (s.phase === 'fight' && !s.alive[1]) {
       s.phase = 'buy';
       s.timer = 0;
       s.clearGold = gold(s.difficulty, 300);
       p.money += s.clearGold;
-      Rogue.end(s);
-      Engineer.end(s);
-      Bosses.end(s);
-      Treasures.end(s);
+      endWave(s);
       finishDrops(s);
       s.objective = '补给时间';
       milestone('survive',s.wave);
-      window.Growth.roll(s);
-      Rogue.open(s);
       Bounty.open(s);
+      Market.open(s);
       notice(s, '守住了！奖励 ' + s.clearGold + ' 金币');
     }
   }
@@ -970,9 +988,10 @@
       }
     }
   }
-  function arc(s, kind, from, to) {
+  function arc(s, kind, from, to, form, lane) {
     const fx = { kind, x: from.x, y: from.y, z: .35, tx: to.x, ty: to.y, tz: .35,
       fromPlayer: from === s.player, life: .22, max: .22 };
+    if (form) { fx.form=form; fx.lane=lane||0; }
     if (from.kind === 'drone') fx.z += .34;
     if (to.kind === 'drone') fx.tz += .34;
     s.effects.push(fx);
@@ -1007,7 +1026,15 @@
     }
     sound('kill');
     if (s.mode === 'survival') {
-      if(a.bossId) Treasures.award(s,a,supportApi);
+      if(a.bossId && Treasures.award(s,a,supportApi)){
+        const message=evolve(s);
+        if(message)pickupText(s,message,'evolved');
+      }
+      if(!s.clearing&&!s.gadgetChain) {
+        s.gadgetChain=true;
+        try { Gadgets.kill(s,a,supportApi); }
+        finally { s.gadgetChain=false; }
+      }
       const reward = gold(s.difficulty, enemies[a.kind].reward);
       if (!s.clearing) drop(s, a);
       p.money += reward;
@@ -1042,6 +1069,7 @@
       return;
     }
     if (a.bossId) damage = Bosses.mitigate(s,a,damage);
+    if (a===p && s.gadgets) damage=Gadgets.hurt(s,damage,attacker,supportApi);
     if (a.kind === 'mother' && a.protectedUntil - s.time > 1e-8) damage = Math.round(damage * .35);
     if (!secondary && a.shield && Math.cos(angle(a, attacker) - a.a) > .36 && attacker.weapon !== 'sniper') {
       const blocked = Math.min(a.shield, Math.round(.83 * damage));
@@ -1084,10 +1112,13 @@
     if (p.lastShot) p.lastShot.crit = crit;
     if (crit) p.critFlash = .25;
     strike(s, p, a, damage);
+    if(a.dead&&weapons[p.weapon].mag&&p.lastShot)p.lastShot.directKill=true;
     heal(p, (before - a.hp) * stats.leech);
     // 实弹命中才触发遗物，短炮按整枪首个命中目标结算一次。
     if(weapons[p.weapon].mag && (!group || p.lastShot.hits===1)) {
       Treasures.hit(s,a,p.lastShot.damage,supportApi);
+      Evolution.hit(s,a,p.lastShot.damage,supportApi);
+      Gadgets.hit(s,a,p.lastShot.damage,supportApi);
     }
     if (!a.dead) {
       if (stats.burn) a.burn = 2;
@@ -1326,9 +1357,14 @@
     if (stats && p.weapon === 'rocket') s.rogue.quiet=0;
     if (p.weapon === 'rocket') return launchRocket(s, x, y, stats);
     if (special) return startHeroAttack(s, x, y);
-    if (w.pellets) return pellets(s, w, stats, cone, hit);
-    const boost=stats && w.mag ? Rogue.shot(s,hit && hit.actor,hit && hit.zone) : 1;
-    if (hit) resolveHit(s, stats, hit.actor, hit.zone, impactPower(w, hit.zone, dist(p, hit.actor)), boost);
+    if (stats && w.mag) p.lastShot.empty=p.ammo===0;
+    if (w.pellets) pellets(s, w, stats, cone, hit);
+    else {
+      const boost=stats && w.mag ? Rogue.shot(s,hit && hit.actor,hit && hit.zone) : 1;
+      if (hit) resolveHit(s, stats, hit.actor, hit.zone, impactPower(w, hit.zone, dist(p, hit.actor)), boost);
+    }
+    if (stats) Evolution.fire(s,w.pellets?p.lastShot.hits>0:!!hit,supportApi);
+    if (stats && w.mag) Gadgets.fire(s,supportApi);
   }
   function control(s, input, dt, stats) {
     const p = s.player;
@@ -1358,6 +1394,7 @@
     p.vz -= 9 * dt;
     p.jump = Math.max(0, p.jump + p.vz * dt);
     if (!p.jump) p.vz = 0;
+    if (stats && s.phase==='fight') Rogue.motion(s);
     if (input.reload) reload(p);
     if (p.reload) {
       const w = weapons[p.weapon];
@@ -2041,6 +2078,7 @@
     }
     const stats = s.mode === 'survival' ? window.Growth.stats(s) : null;
     if (stats && s.phase === 'fight') {
+      Gadgets.stats(s,stats);
       Bounty.tick(s,dt);
       collect(s, stats, dt);
       if (s.nuked) { recount(s); survival(s); return; }
@@ -2070,7 +2108,10 @@
     s.player.hit = Math.max(0, s.player.hit - dt);
     if (stats) {
       statuses(s, stats, dt);
-      if(s.phase==='fight') Rogue.tick(s,dt,supportApi);
+      if(s.phase==='fight') {
+        Rogue.tick(s,dt,supportApi);
+        Evolution.tick(s,dt,supportApi);
+      }
       // 持续伤害清掉末敌后立即冻结，不让同帧按住的开火再扣弹。
       if (s.phase === 'fight' && !s.actors.some(a => !a.dead)) { recount(s); survival(s); return; }
     }
@@ -2085,6 +2126,7 @@
       if (stats) {
         Treasures.tick(s,dt,supportApi);
         Engineer.tick(s,dt,supportApi);
+        Gadgets.tick(s,dt,supportApi);
         afflictions(s, dt);
       }
       if (s.mode === 'bio' && (s.projectiles.length || s.effects.length)) updateHeroEffects(s, dt);

@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 global.window={};
-for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim']) require('../game/'+file+'.js');
+for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim']) require('../game/'+file+'.js');
 const {Sim,Growth}=window;
 const dt=1/60;
 const start=(level='normal',seed=741,map='dock')=>Sim.create('survival',map,5,'attack',seed,level);

@@ -40,27 +40,33 @@
 - `Sim.rules` 为各档数量、金币和伤害参数。`Sim.roster(wave,level)` 确定该波配置，`Sim.gold(level,amount)` 逐笔四舍五入。`Sim.impactPower(weapon,zone,distance)` 处理枪弹分区与衰减。`Sim.lootTable` 的 odds 以万分之一为单位，`s.drops` 记录种类、位置与剩余秒数。
 - 战斗弹道、暴击、掉落、AI 和强化抽卡拥有独立随机序列。`s.freeze` 是剩余时停秒数。敌人行动、侦察冷却与引信用 `s.aiTime` 和敌方计时器，时停中暂停。玩家行动与火箭按正常战斗时间推进。生存商店同时冻结两套时钟。
 
-## 生存天赋、特殊道具、首领和专属遗物
+## 生存商店、进化、首领和专属遗物
 
-按 `maps → growth → rogue → engineer → bounty → bosses → treasures → sim` 加载经典脚本。生存开局创建 `s.rogue`、`s.eng`、`s.bounty`、`s.bosses` 和 `s.treasures`，其他模式不创建这些状态。天赋、悬赏及遗物各用独立的抽选序列，切换商店页不会推进随机数。只由 `Sim.buy` 处理交易或换装。
+规则脚本依次加载 `maps → growth → rogue → engineer → bounty → bosses → treasures → evolution → gadgets → market → sim`。生存开局创建 `s.growth`、`s.rogue`、`s.eng`、`s.bounty`、`s.bosses`、`s.treasures`、`s.evolution`、`s.gadgets` 和 `s.market`。其他模式跳过初始化。交易、换装与追踪均由 `Sim.buy` 统一检查阶段。切换页面不消费随机数。
 
 | 商店调用 | 条件和效果 |
 | --- | --- |
-| `Sim.buy(s,'learn:triple')` | 消耗本栏一次免费机会，必须在当前候选中。升级至多三级，成功自动装备 |
+| `Market.items(s)` | 读取六件商品的编号、类别、图标、说明、价格、等级、售出和禁用状态。只读快照，重复调用不改变库存 |
+| `Sim.buy(s,'refresh')` | 花费 `Growth.refreshCost(s)` 整批刷新。初次 100，每次多 100，下一波重置。余额不足不改库存 |
+| `Sim.buy(s,'triple')` | 商品在本批中才可学，优先使用本栏一次免费机会，否则扣除标价。学后自动装备，最高三级。旧的 `learn:` 路径已关闭 |
 | `Sim.buy(s,'equip:ice')` | 免费装备本局已学的冰爪，保留另一栏 |
-| `Sim.buy(s,'engineering')` | 只在当波强化货架出现、未买过且没满级时购买。等级记录在 `s.growth.levels.engineering`，四系炮塔按等级结算 |
-| `Sim.buy(s,'gunKit')` | 花金币买机枪系扳手，触发三进一。价格和可购买状态读 `Engineer.items(s)` |
-| `Sim.buy(s,'lead:gunKit')` | 指定或取消一座机枪塔首发。只影响蓝图队列的第一座 |
+| `Sim.buy(s,'track:rifle')` | 切换到步枪配方，下一批优先补齐未学的材料。传入 `track:off` 暂停、`track:auto` 恢复自动推荐。追踪不改现货、首领或持有状态 |
+| `Sim.buy(s,'engineering')` | 仅在强化格出现且可购买时生效，等级记在 `s.growth.levels.engineering`，四系炮塔按等级结算 |
+| `Sim.buy(s,'gunKit')` | 从特殊道具格买机枪系扳手，三件同阶自动合成一件高阶 |
+| `Sim.buy(s,'gdPrism')` | 购买本批出现的唯一道具。事件在下一波按已持有商品登记，再次购买或从图鉴购买无效 |
+| `Sim.buy(s,'lead:gunKit')` | 指定或取消一座机枪塔首发，只影响蓝图队列的第一座 |
 | `Sim.deviceStats(s,id)` | 扳手返回三阶的输出、耐久、射程、间隔。其他装备预览购买后数值。取值与部署和开火共用公式 |
 | `Sim.buy(s,'bounty:rush')` | 选择当前提供的闪电追缉。可在关店前免费改选 |
 | `Sim.buy(s,'bounty:gear')` | 只有待领遗物中有发条齿轮时才能领取。等级、候选和展示金币取自 `Bounty.view(s)` |
 
-- 正式开波重置射击连段、应用开波遗物，登记本波首领并启动工程队列。回合倒计时不扣建造冷却。我方击败首领时立即通过 `Treasures.award` 结算对应的专属遗物。悬赏独立记录结果，清场后由 `Bounty.open` 支付赏金、生成遗物或下一波委托。时停不会暂停部署、悬赏时钟和焰芯引信。
-- `Bosses.peek(s)` 只读取下一个首领 ID。`Bosses.spawn(s,a)` 在指定波次消费首领序列。战斗中的 `a.kind` 仍为 `boss`，按 `bossId`、`stage`、`charge` 和 `shot` 选择 `BossArt.sprite`。跨半血后 `Bosses.phase` 清掉上个技能。每个 `marks` 元素记录世界坐标、形状、宽度或半径及生效时间，地板与雷达都读这一数组。炮塔拦截使用沿途先接触的目标。
-- `Treasures.begin(s)` 绑定当波首领角色，防止同波重复发放。普通枪单次开火的首个直接命中可触发 `Treasures.hit`，移动及跳跃事件由 `tick` 读取，波末 `end` 只清理临时效果。`view(s)` 读取六个等级，`catalog()` 只在无对局的图鉴中显示初级效果。
-- 单次射击先确定直接命中的主目标和命中部位，再调用一次 `Rogue.shot`。强化枪通过 `Rogue.apply` 结算弹头。炮塔、浮游炮、溅射等派生伤害走共用扣血、击败与奖励入口，避免再次触发射击天赋。清场和阵亡都清理战场实体与未爆焰芯。
-- `RogueArt` 向 `Art.icon` 提供物品图标，并缓存分方向的炮塔画布。`View.draw` 将炮塔、地雷和浮游炮放进深度队列，工程特效按墙深度裁剪。`Workshop` 生成商店页面和暂停摘要，`Screens` 更新天赋、部署与悬赏提示。`Sim.lootOdds` 同时驱动稀有道具抽取与图鉴显示，单位为万分之一。
-- `render_game_to_text()` 额外返回 `rogue` 的等级、装备、候选、剩余次数和连击，`eng` 的设备和队列，含进度的 `bounty`、当前与下位首领和预警 `boss`、六件专属遗物与本波最新奖励 `treasures`。测试用驱动只存在于浏览器测试进程，交付页面没有改钱或跳波入口。
+- 清场时 `Market.open` 每波执行一次。通常抽两项强化、一项天赋、一项弹头、两件特殊道具。抽完的有限池使用补给或其他道具补足，扳手可以反复合成，确保六件互异。售出不补货。天赋与弹头的免费次数分开累积，耗尽后单价为 260 加已学等级乘 140。波内首批及每第三次刷新优先提供追踪缺项，切换追踪也会触发下一批优先。图鉴列出整个目录，不生成报价或购买入口。
+- 自动追踪先匹配已获遗物，其次匹配下一位首领。已有武器和已学材料优先。新购材料、基础武器或获得首领专属遗物时调用 `Evolution.sync(s)`。进化键为基础武器编号，武器槽和弹药库存不变。战斗中取得最后材料时，当前扳机及其他弹丸不会倒算进化伤害。详见[十种进化](EVOLUTION16.md)。
+- 正式开波重置射击连段、应用开波遗物、登记本波首领，启动工程队列、进化攻击和当前道具事件。倒计时不扣建造冷却。我方击败首领时立即通过 `Treasures.award` 结算专属遗物。清场后由 `Bounty.open` 支付悬赏、生成奖励选项或下一波委托。时停冻结敌方技能进度，玩家部署、悬赏时钟、进化追击和焰芯引信继续。
+- `Bosses.peek(s)` 只读下个首领 ID。`Bosses.spawn(s,a)` 在指定波次消费首领序列。`a.kind` 为 `boss`，按 `bossId`、`stage`、`charge` 和 `shot` 选择像素帧。跨半血后 `Bosses.phase` 清掉上个技能及护盾。地板与雷达共用 `s.bosses.marks` 的坐标、形状、尺寸和生效时间。炮塔拦截沿途先接触的目标。
+- 首领最大生命先按原公式取整再乘三。`Bosses.guard(s,a)` 依照技能阶段返回 `null` 或带有 `spec`、`active`、`left` 的护盾状态。铁甲犀冲锋起步至多 0.60 秒、熔炉熊蓄力最后 0.55 秒、霜翼鸮二阶段横扫开始后 0.64 秒分别减伤 30%、25%、20%。`Bosses.mitigate` 在扣血处统一处理，正伤害至少为 1，清图炸弹豁免。
+- `Treasures.begin(s)` 绑定当波首领，防止同波重复发放。普通枪每次开火的首个直接命中可触发 `Treasures.hit`、`Evolution.hit` 和 `Gadgets.hit`。单次射击只判定一次 `Rogue.shot`，强化枪通过 `Rogue.apply` 结算弹头。短炮聚合后只触发一次开火事件。派生伤害共用生命、击败与奖励入口，不递归触发射击天赋。清场或阵亡后清除延迟效果和场上装置。
+- `RogueArt` 缓存分方向的炮塔画布。`TalentArt`、`GadgetArt` 和 `EvoArt` 与 `Art.icon` 对接，`evo:` 前缀选择进化图标。`View.draw` 将炮塔、地雷和浮游炮放进深度队列，光效按墙深度裁剪。进化弹道的 `form` 和 `lane` 只影响图案与轨迹，不参与伤害计算。商店与暂停摘要由 `Workshop` 生成。
+- `render_game_to_text()` 返回 `market` 的报价、免费次数、追踪、刷新价格及本波新进化，`evolved`、`gadgets` 的持有编号，`rogue` 的等级、装备、触发和连击，`eng` 的设备及队列，`bounty` 的委托和进度，`boss` 的当前与下位首领及预警，`treasures` 的专属遗物与最新奖励。测试驱动只存在于浏览器测试进程，交付页面没有改钱或跳波入口。
 
 ## 阶段与交易
 
@@ -70,7 +76,7 @@
 | 爆破 | `buy` 持续 10 秒，双方受 `s.barriers` 限制。随后 `fight` 最多 180 秒。安放后另计 30 秒，回合分胜负后进入 4 秒 `between` 或整场 `end`。 |
 | 生化 | `buy` 开始即抽取母体，10 秒可购买和全图走位。`fight` 开始揭晓身份，战斗最多 180 秒，回合间 `between` 持续 4 秒。满 3 回合进入 `end`。 |
 
-任何消费都先检查 `Sim.canBuy(s)`，再由 `Sim.buy(s,id)` 检验余额、库存、售出和等级上限。常规货架用 `Sim.items(s)`，强化货架用 `Growth.items(s)`，刷新传入 `refresh`。只有生存商店会使 `Sim.frozen(s)` 为真。此时 `Sim.step` 不推进，`Sim.closeShop(s)` 仅第一次生效。另两种模式关闭面板仍维持原有购买时间。
+任何消费都先检查 `Sim.canBuy(s)`，再由 `Sim.buy(s,id)` 检验余额、库存、售出和等级上限。常规货架用 `Sim.items(s)`，生存六格用 `Market.items(s)`，刷新传入 `refresh`。只有生存商店会使 `Sim.frozen(s)` 为真。此时 `Sim.step` 不推进，`Sim.closeShop(s)` 仅第一次生效。另两种模式关闭面板仍维持原有购买时间。
 
 ## 设置、排行榜与诊断
 

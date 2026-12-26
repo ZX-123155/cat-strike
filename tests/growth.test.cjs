@@ -10,6 +10,9 @@ require('../game/engineer.js');
 require('../game/bounty.js');
 require('../game/bosses.js');
 require('../game/treasures.js');
+require('../game/evolution.js');
+require('../game/gadgets.js');
+require('../game/market.js');
 require('../game/sim.js');
 const { Growth: G, Sim } = window;
 const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','chain','thorns','magnet','reload','engineering'];
@@ -30,9 +33,10 @@ test('首波不开商店，清场后六项互异，开战、倒计时、非生�
   assert.ok(Sim.items(s).every(o => o.disabled));
   const t = store(), p = t.player;
   assert.equal(t.timer, 0);
+  assert.equal(new Set(window.Market.items(t).map(o=>o.id)).size,6);
   const offers = G.items(t), choice = offers[0];
-  assert.equal(offers.length, 6);
-  assert.equal(new Set(inventory(t)).size, 6);
+  assert.equal(offers.length, 2);
+  assert.equal(new Set(inventory(t)).size, 2);
   assert.ok(offers.every(o => o.icon === o.id && o.level === 0 && !o.disabled && !o.sold));
   const missing = ids.find(id => !inventory(t).includes(id));
   for (const id of [missing, 'constructor', 'kit', 'notAnItem']) Sim.buy(t, id);
@@ -131,16 +135,16 @@ test('同种子可复现，刷新不改变战斗随机序列或次波货架，�
   assert.equal(a.seed, b.seed);
 });
 
-test('连续 4096 个局种子中每项入选约 37.5%，无单组重复', () => {
+test('连续 4096 个局种子中每项入选约 12.5%，无单组重复', () => {
   const counts = Object.fromEntries(ids.map(id => [id, 0]));
   for (let seed = 0; seed < 4096; seed++) {
     const s = { seed, wave: 1, player: { money: 1300 } };
     G.init(s); G.roll(s);
     const picks = inventory(s);
-    assert.equal(new Set(picks).size, 6);
+    assert.equal(new Set(picks).size, 2);
     for (const id of picks) counts[id]++;
   }
-  for (const id of ids) assert.ok(Math.abs(counts[id] / 4096 - 6 / ids.length) < .04, id + ' ' + counts[id]);
+  for (const id of ids) assert.ok(Math.abs(counts[id] / 4096 - 2 / ids.length) < .04, id + ' ' + counts[id]);
 });
 
 test('首级、续购、下一波价格来自同一结算规则，差一个金币也不能成交', () => {
@@ -165,7 +169,7 @@ test('首级、续购、下一波价格来自同一结算规则，差一个金�
   }
   for (const wave of [2, 19, 20, 100]) {
     s.wave = wave;
-    G.roll(s);
+    window.Market.open(s);
     p.money = 1000000;
     const find = () => G.items(s).find(o => o.id === 'damage');
     for (let i = 0; !find() && i < 50; i++) Sim.buy(s, 'refresh');
@@ -182,7 +186,7 @@ test('实际购买全部160级，核对累计倍率、即时生命、满级移�
   let total = 0;
   for (let round = 0; round < 100 && total < 160; round++) {
     const cards = G.items(s);
-    assert.equal(new Set(inventory(s)).size, 6);
+    assert.equal(new Set(inventory(s)).size, 2);
     for (const card of cards.filter(o => ids.includes(o.id))) {
       assert.ok(card.level < 10 && !card.disabled && card.name.length <= 4);
       const before = p.money;
@@ -201,13 +205,14 @@ test('实际购买全部160级，核对累计倍率、即时生命、满级移�
   assert.equal(details.length, ids.length);
   assert.ok(details.every(o => o.level === 10 && o.desc && o.name));
   assert.ok(G.items(s).every(o => !ids.includes(o.id)));
-  assert.equal(new Set(inventory(s)).size, 6);
+  assert.equal(new Set(inventory(s)).size, 2);
   p.reserve = 0;
-  for (const id of ['patch','kit','plate','vest','rounds','supply']) Sim.buy(s, id);
+  for (const id of ['patch','kit','plate','vest','rounds','supply']) require('./market-fixture.cjs')(s,id);
   assert.equal(p.hp, p.maxHp);
   assert.equal(p.armor, 50);
   assert.equal(p.reserve, 60);
-  assert.ok(G.items(s).every(o => o.sold && o.disabled));
+  assert.ok(G.items(s).find(o=>o.id==='supply').sold);
+  assert.ok(G.items(s).find(o=>o.id==='supply').disabled);
   assert.ok(Object.values(G.levels(store())).every(n => n === 0));
 });
 

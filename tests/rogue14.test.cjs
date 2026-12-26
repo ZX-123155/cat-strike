@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 global.window={};
-for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim'])require('../game/'+file+'.js');
+for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+file+'.js');
 const {Sim:S,Rogue:R,Bounty:B}=window;
 const create=(seed=72,mode='survival')=>S.create(mode,mode==='bomb'?'mill':'dock',5,'attack',seed,'easy');
 function shop(s) {
@@ -35,34 +35,40 @@ function range(skill='ambush',round='',weapon='pistol'){
 function frame(s,input={}){S.step(s,input,1/60);}
 function fire(s){frame(s,{fire:true});return s.player.lastShot;}
 function wait(s){while(s.player.cd>1/60+1e-8)frame(s);}
-test('首波开店各三选一，积攒、满级、换装、交易校验和重置',()=>{
+test('新商店中每局按波领取天赋和弹头学习机会，积攒、满级、换装、交易校验和重置',()=>{
   for(let seed=1;seed<=32;seed++){
-    const s=create(seed),r=s.rogue;
-    assert.deepEqual(r.credits,{skill:0,round:0});
+    const s=create(seed),r=s.rogue,m=s.market;
+    assert.deepEqual(m.free,{skill:0,round:0});
     shop(s);
-    const drawn=JSON.stringify(r.offers);
-    assert.deepEqual(r.credits,{skill:1,round:1});
-    R.open(s);frame(s);
-    assert.equal(JSON.stringify(r.offers),drawn);
+    const drawn=JSON.stringify(m.offers);
+    assert.deepEqual(m.free,{skill:1,round:1});
+    window.Market.open(s);frame(s);
+    assert.equal(JSON.stringify(m.offers),drawn);
     for(const id of ['learn:constructor','learn:__proto__','equip:ambush','bounty:gear','learn:bogus'])S.buy(s,id);
-    assert.equal(JSON.stringify(r.offers),drawn);
+    assert.equal(JSON.stringify(m.offers),drawn);
     next(s);shop(s);
-    assert.deepEqual(r.credits,{skill:2,round:2});
-    assert.equal(JSON.stringify(r.offers),drawn);
+    assert.deepEqual(m.free,{skill:2,round:2});
     for(let w=2;w<=37;w++){
       if(w>2){next(s);shop(s);}
       const money=s.player.money;
-      for(const k of ['skill','round'])while(r.credits[k]){
-        const pool=r.offers[k];
-        assert.ok(pool.length>0&&pool.length<=3&&pool.length===new Set(pool).size);
-        const id=pool[0];S.buy(s,'learn:'+id);assert.equal(r.equipped[k],id);
+      for(const k of ['skill','round']){
+        const offer=m.offers.find(o=>o.kind===k);
+        if(k==='round'&&w===37){assert(!offer);continue;}
+        assert(offer);assert.equal(offer.price,0);
+        const id=offer.id;S.buy(s,id);assert.equal(r.equipped[k],id);
+        assert(offer.sold);assert.equal(S.buy(s,id),'当前无法购买');
       }
-      assert.equal(s.player.money,money);
+      if(w===2){
+        S.buy(s,'refresh');
+        for(const item of m.offers.filter(o=>o.kind==='skill'||o.kind==='round'))S.buy(s,item.id);
+        assert.equal(m.free.skill+m.free.round,0);
+      }
+      assert.equal(s.player.money,money-(w===2?100:0));
     }
-    assert.deepEqual(Object.values(r.levels),Array(24).fill(3));
-    assert.deepEqual(r.offers,{skill:[],round:[]});
-    S.buy(s,'equip:triple');S.buy(s,'equip:fish');
-    assert.deepEqual(r.equipped,{skill:'triple',round:'fish'});
+    for(const id of Object.keys(R.round))assert.equal(r.levels[id],3);
+    const learned=Object.keys(R.skill).find(id=>r.levels[id]);
+    S.buy(s,'equip:'+learned);S.buy(s,'equip:fish');
+    assert.deepEqual(r.equipped,{skill:learned,round:'fish'});
     next(s);S.buy(s,'equip:ice');assert.equal(r.equipped.round,'fish');
     assert.deepEqual(create(seed).rogue.levels,{});
   }
@@ -142,7 +148,7 @@ test('首发只提前本人指定的一座最高阶塔，保留默认队列，�
   const s=create(),e=s.eng;
   shop(s);s.player.money=12000;
   S.buy(s,'lead:flameKit');assert.equal(e.lead,'');
-  for(const id of ['gunKit','gunKit','gunKit','gasKit','flameKit','flameKit']) S.buy(s,id);
+  for(const id of ['gunKit','gunKit','gunKit','gasKit','flameKit','flameKit']) require('./market-fixture.cjs')(s,id);
   const paid=s.player.money;
   S.buy(s,'lead:flameKit');assert.equal(e.lead,'flame');assert.equal(paid,s.player.money);
   next(s);assert.equal(e.towers[0].kind,'flame');
@@ -208,7 +214,7 @@ test('工坊各阶预览跟随工程学和遗物，部署耐久与实际开火�
   for(let i=0;i<32&&!window.Growth.items(s).some(x=>x.id==='engineering');i++)S.buy(s,'refresh');
   S.buy(s,'engineering');
   assert.equal(window.Growth.stats(s).engineering,1);
-  for(let i=0;i<3;i++)S.buy(s,'gunKit');
+  for(let i=0;i<3;i++)require('./market-fixture.cjs')(s,'gunKit');
   const spec=S.deviceStats(s,'gunKit');
   assert.deepEqual(spec.map(a=>a.power),[9,29,97]);
   assert.deepEqual(spec.map(a=>a.hp),[40,136,473]);

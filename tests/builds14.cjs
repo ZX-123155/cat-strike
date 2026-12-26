@@ -19,12 +19,12 @@ const fields = ['dock', 'town', 'pine', 'market', 'reef', 'park'];
 const maps = opts['all-maps'] ? fields : opts.map ? [opts.map] : ['dock', 'town'];
 assert.ok(maps.every(m => fields.includes(m)) && !(opts.map && opts['all-maps']), '请选择生存地图');
 global.window = {};
-for (const name of ['maps', 'growth', 'rogue', 'engineer', 'bounty', 'bosses', 'treasures', 'sim']) {
+for (const name of ['maps', 'growth', 'rogue', 'engineer', 'bounty', 'bosses', 'treasures', 'evolution', 'gadgets', 'market', 'sim']) {
   const file = join(__dirname, '..', 'game', name + '.js');
   if (['rogue', 'engineer', 'bounty'].includes(name) && !existsSync(file)) continue;
   require(file);
 }
-const { Sim, Growth, Rogue, Engineer, Bounty } = window;
+const { Sim, Market, Rogue, Engineer, Bounty } = window;
 const { level, weapon, contract } = opts;
 assert.ok(Object.hasOwn(Sim.rules, level), '难度不存在');
 assert.ok(Object.hasOwn(Sim.weapons, weapon) && Sim.weapons[weapon].mag && 'price' in Sim.weapons[weapon]);
@@ -74,15 +74,18 @@ function control(s, frame, searching) {
 }
 
 function checkOffers(s) {
-  const r = s.rogue;
-  assert.equal(r.granted, s.wave);
+  const r = s.rogue, offers = Market.items(s);
+  assert.equal(s.market.wave, s.wave);
+  assert.equal(offers.length, 6);
+  assert.equal(new Set(offers.map(o => o.id)).size, 6);
   for (const [kind, pool] of Object.entries(priorities)) {
-    const levels = pool.map(id => r.levels[id] || 0), offers = r.offers[kind];
+    const levels = pool.map(id => r.levels[id] || 0);
     assert.ok(levels.every(l => Number.isInteger(l) && l >= 0 && l <= 3));
-    assert.equal(sum(levels) + r.credits[kind], Math.min(pool.length * 3, s.wave), '每次清场各获一次，学满即止');
-    assert.equal(new Set(offers).size, offers.length, '选项重复');
-    assert.equal(offers.length, r.credits[kind] ? Math.min(3, levels.filter(l => l < 3).length) : 0);
-    assert.ok(offers.every(id => pool.includes(id) && !(r.levels[id] >= 3)));
+    assert.equal(sum(levels) + s.market.free[kind], Math.min(pool.length * 3, s.wave), '本对照只用免费额度');
+    const cards = offers.filter(o => o.kind === kind);
+    assert.ok(cards.length <= 1);
+    if (s.market.free[kind]) assert.ok(cards.some(o => !o.sold && o.price === 0));
+    assert.ok(cards.every(o => pool.includes(o.id) && o.level < 3 && (!o.sold || o.disabled)));
   }
 }
 
@@ -91,10 +94,11 @@ function learn(s, build) {
   const [skill, round] = build.includes('/') ? build.split('/') : ['triple', 'fuse'];
   for (const [kind, preferred] of Object.entries({ skill, round })) {
     const order = [preferred, ...priorities[kind].filter(id => id !== preferred)];
-    if (r.credits[kind]) {
-      const id = order.find(x => r.offers[kind].includes(x)), prev = r.levels[id] || 0;
-      assert.ok(id && prev < 3);
-      Sim.buy(s, 'learn:' + id);
+    if (s.market.free[kind]) {
+      const card = Market.items(s).find(o => o.kind === kind && !o.disabled && !o.price);
+      assert.ok(card, '缺少免费名额对应的在架商品');
+      const { id, level: prev } = card;
+      Sim.buy(s, id);
       assert.equal(r.levels[id], prev + 1);
       assert.equal(r.equipped[kind], id);
     }
@@ -107,7 +111,7 @@ function learn(s, build) {
 }
 
 const growthOrder = ['damage', 'haste', 'health', 'leech', 'regen', 'crit', 'chain', 'blast', 'reload', 'slow', 'burn', 'poison'];
-const engineerOrder = ['gunKit', 'orbiter', 'gunKit', 'gunKit', 'aegis', 'medicKit', 'battery', 'pulse', 'mine', 'flameKit', 'gasKit', 'harpoon', 'serum'];
+const engineerOrder = ['gunKit', 'orbiter', 'aegis', 'medicKit', 'battery', 'pulse', 'mine', 'flameKit', 'gasKit', 'harpoon', 'serum', 'repair'];
 function shopping(s, row) {
   const p = s.player, bought = [];
   function buy(item) {
@@ -129,9 +133,11 @@ function shopping(s, row) {
   function purchaseTool() {
     const n = row.kits.length;
     if (single && n >= 3) return false;
-    const id = single ? row.build + 'Kit' : engineerOrder[n] || (n % 2 ? 'orbiter' : 'repair');
-    const item = Engineer.items(s).find(e => e.id === id);
-    assert.ok(item, '特殊道具缺少 ' + id);
+    // 单塔组只等指定扳手。组合组按原优先级挑在售工程件，允许先买后面的配件。
+    const order = single ? [row.build + 'Kit'] : engineerOrder;
+    const items = Market.items(s).filter(o => o.kind === 'special' && !o.disabled);
+    const id = order.find(key => items.some(o => o.id === key));
+    const item = items.find(o => o.id === id);
     if (!buy(item)) return false;
     row.engineeringSpent += item.price;
     row.kits.push(id);
@@ -142,7 +148,7 @@ function shopping(s, row) {
   if (p.armor < 30) supply('armor');
   if (workshop) while (picks < 2 && purchaseTool()) picks++;
   for (; picks < 3; picks++) {
-    const items = Growth.items(s);
+    const items = Market.items(s).filter(o => o.kind === 'growth');
     const order = workshop ? ['engineering', ...growthOrder] : growthOrder;
     const id = order.find(key => items.some(e => e.id === key && !e.disabled));
     if (!id || !buy(items.find(e => e.id === id))) break;
@@ -192,7 +198,7 @@ function bounty(s, row) {
 
 function freeze(s) {
   const snap = () => JSON.stringify([s.time, s.aiTime, s.seed, s.shotSeed, s.critSeed, s.dropSeed,
-    s.player, s.drops, s.growth, s.rogue, s.eng, s.bounty]);
+    s.player, s.drops, s.growth, s.rogue, s.eng, s.bounty, s.market, s.gadgets, s.evolution]);
   const before = snap();
   Sim.step(s, {}, 120);
   assert.equal(snap(), before, '开店冻结战场、成长与随机数');
@@ -380,14 +386,16 @@ function fight(s, row) {
   }
   if (wave === 1) {
     if (s.phase === 'buy') assert.equal(s.player.money, Sim.gold(level, 300) + s.actors.length * Sim.gold(level, 200));
+    const offers = Market.items(s);
     row.opening = { seconds: s.time, hp: s.player.hp, end: s.phase, seed: s.seed, coins: s.player.money,
-      cards: Growth.items(s).map(c => c.id), skill: r?.offers.skill.slice(), round: r?.offers.round.slice() };
+      cards: offers.map(c => c.id), skill: offers.filter(o => o.kind === 'skill').map(o => o.id),
+      round: offers.filter(o => o.kind === 'round').map(o => o.id) };
   }
   if (s.phase === 'buy') {
     row.cleared = wave;
     if (wave === 5) row.fifthSeconds = rounded(s.time - start);
     if (wave === 10) row.tenthSeconds = rounded(s.time - start);
-    assert.equal(Growth.items(s).length, 6);
+    assert.equal(Market.items(s).length, 6);
     if (!preview) {
       checkOffers(s);
       bounty(s, row);

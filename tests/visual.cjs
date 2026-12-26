@@ -8,7 +8,7 @@ async function check() {
   try {
     const page=await browser.newPage();
     await page.setContent('<canvas id="world"></canvas><canvas id="radar" width="160" height="160"></canvas>');
-    for(const name of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','sim','render']) {
+    for(const name of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim','render']) {
       await page.addScriptTag({path:path.resolve(__dirname,'../game',name+'.js')});
     }
     const result=await page.evaluate(renderCases);

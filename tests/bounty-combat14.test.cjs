@@ -2,7 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 global.window={};
-for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim']) require('../game/'+file+'.js');
+for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim']) require('../game/'+file+'.js');
 const {Sim:S,Bounty:B}=window;
 const tick=(s,input={},time=1/60)=>S.step(s,input,time);
 const add=(s,kind)=>s.drops.push({kind,x:s.player.x,y:s.player.y,life:36});
@@ -21,7 +21,7 @@ function spawn(id, mode='normal', map='dock', kit=''){
     if(id!=='base')S.buy(s,'bounty:'+id);
     assert.equal(B.view(s).selected,id);
     assert.equal(p.money,before);
-    if(kit)S.buy(s,kit);
+    if(kit)require('./market-fixture.cjs')(s,kit);
     assert(S.closeShop(s));tick(s,{},3);
     assert.equal(s.bounty.active.id,id);
     const m=s.map;

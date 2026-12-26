@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const context = vm.createContext({ window: {} });
-for (const file of ['maps.js', 'growth.js','rogue.js','engineer.js','bounty.js', 'bosses.js', 'treasures.js', 'sim.js']) {
+for (const file of ['maps.js', 'growth.js','rogue.js','engineer.js','bounty.js', 'bosses.js', 'treasures.js', 'evolution.js', 'gadgets.js', 'market.js', 'sim.js']) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'game', file), 'utf8');
   vm.runInContext(src, context, { filename: file });
 }

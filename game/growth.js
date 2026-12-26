@@ -98,10 +98,11 @@
   }
   function stock(g) {
     const pool = shuffle(g, ids.filter(id => g.levels[id] < cap));
-    const picks = pool.slice(0, 6);
-    // 可选项足够时避免付费后原封不动地抽回同一组。
-    if (pool.length > 6 && picks.every(id => g.offers.some(o => o.id === id))) picks[0] = pool[6];
-    if (picks.length < 6) picks.push.apply(picks, shuffle(g, Object.keys(supplies)).slice(0, 6 - picks.length));
+    // 统一六格中有两格强化，其余天赋与特殊道具由 Market 抽取。
+    const picks = pool.slice(0, 2);
+    const same = id => g.offers.some(o => o.id === id);
+    if (pool.length > 2 && picks.every(same)) picks[0] = pool.find(id => !same(id));
+    if (picks.length < 2) picks.push(...shuffle(g, Object.keys(supplies)).slice(0, 2 - picks.length));
     g.offers = picks.map(id => ({ id, sold: false }));
   }
   function roll(s) {

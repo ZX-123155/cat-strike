@@ -751,22 +751,59 @@
     c.restore();
   }
   const raysColor={pierce:'#d8f7ff',scatter:'#ffaaee',mend:'#69ffaf',repair:'#3bffc8',harpoon:'#ffa034'};
+  // 进化弹道只绘制上一发已经结算的轨迹。飞蜂、蜂针与冰晶共享墙体深度。
+  function seeker(v,form,t,color) {
+    if(!clipFX(v,11))return;
+    const x=v.x,y=v.y,dark='#13213d';
+    if(form==='mg'){
+      const lift=Math.floor(t*6)%2?2:4;
+      for(const side of [-1,1]){
+        const left=x+(side<0?-8:3);
+        rect(left,y-lift-3,6,5,dark);
+        rect(left+1,y-lift-2,4,3,'#7be9ff');
+        rect(left+1,y-lift-2,3,1,'#ffffff');
+      }
+      rect(x-5,y-3,11,6,dark);rect(x-3,y-5,7,10,dark);
+      rect(x-4,y-2,9,3,'#ffb523');rect(x-2,y+2,5,2,'#ffdd34');
+      rect(x-2,y-4,5,2,color);rect(x-2,y-1,2,2,dark);rect(x+1,y-1,2,2,dark);
+      rect(x,y+5,1,2,'#fff8c9');
+    }else{
+      const ice=form==='sniper',n=ice?5:3;
+      for(let i=-n;i<=n;i++){
+        const h=n-Math.abs(i)+(ice?2:1);
+        rect(x+i,y-h,1,2*h+1,ice?'#2861be':'#a24a15');
+        rect(x+i,y-h+1,1,2*h-1,i<0?'#fffbe1':color);
+      }
+      rect(x,y-n,1,2*n+1,'#ffffff');
+    }
+    c.restore();
+  }
   function arcFX(e) {
     const a=arcEnd(e.x,e.y,e.z,e.fromPlayer),b=arcEnd(e.tx,e.ty,e.tz,e.toPlayer);
     if(!a || !b || Math.max(a.x,b.x)<-16 || Math.min(a.x,b.x)>W+16) return;
     const repel=e.kind==='thorns',bounce=e.kind==='bounce',t=clamp(1-e.life/(e.max||.22),0,1);
+    const form=e.form,recipe=form&&Evolution.recipes[form];
     const beamColor=raysColor[e.kind];
-    const glow=beamColor?beamColor+'55':bounce?'#dc7c0759':repel?'#ed247057':'#1962ff77';
-    const color=beamColor||(bounce?'#ffcf46':repel?'#ff417e':'#32d5ff');
+    const color=recipe?recipe.color:beamColor||(bounce?'#ffcf46':repel?'#ff417e':'#32d5ff');
+    const glow=recipe||beamColor?color+'55':bounce?'#dc7c0759':repel?'#ed247057':'#1962ff77';
+    if(recipe&&e.fromPlayer){
+      a.x=Math.round(mid+H*.16);a.y=Math.round(H*.7);
+    }
     const vx=b.x-a.x,vy=b.y-a.y,len=Math.max(1,Math.hypot(vx,vy));
     const nx=-vy/len,ny=vx/len,teeth=clamp(Math.round(len/16),3,25);
     const tick=Math.floor(t*5),gain=clamp(len*.09,2,9);
     const steps=clamp(Math.ceil(len*1.4),6,920);
+    const bee=form==='mg',seeking=recipe&&bounce;
+    const curve=seeking?Math.min(len*.62,H*.17)*(bee?1:.62)*e.lane:0;
+    const head=clamp(.07+t*1.18,0,1);
     c.save();c.globalAlpha=clamp((1-t)*3,0,1);
     for(let i=0;i<=steps;i++) {
       const f=i/steps, part=f*teeth,cell=Math.floor(part),local=part-cell;
       let offset;
-      if(beamColor){
+      if(seeking){
+        if(f>head||f<head-.48||Math.floor(len*(head-f)/4)%2)continue;
+        offset=curve*4*f*(1-f);
+      }else if(beamColor){
         if((e.kind==='mend'||e.kind==='repair') && Math.floor(len*(f-t)/5)%2!==0)continue;
         offset=e.kind==='scatter'?Math.sin(f*Math.PI)*gain*.6:0;
       }else if(bounce) {
@@ -780,7 +817,8 @@
         const end=cell+1<teeth?(((cell+1)*7+tick*3)%11-5):0;
         offset=(start+(end-start)*local)*gain*.2;
       }
-      const x=Math.round(a.x+vx*f+nx*offset),y=Math.round(a.y+vy*f+ny*offset);
+      const lift=bee?Math.min(H*.11,len*.42)*4*f*(1-f):0;
+      const x=Math.round(a.x+vx*f+nx*offset),y=Math.round(a.y+vy*f+ny*offset-lift);
       if(x<0||x>=W||y<-8||y>H+8) continue;
       // 屏幕直线沿逆深度插值，逐列检查墙面，防止连接线跨过前方遮挡物。
       const depthAt=1/((1-f)/a.d+f/b.d);
@@ -793,15 +831,23 @@
         rect(x,y-3,1,7,glow);rect(x,y-1,1,3,color);
       }
       rect(x,y,1,1,repel?'#ffccd9':'#faffff');
-      if(repel && (i===Math.round(t*steps) || (i%24===tick*3 && i>10))) {
+      if((repel && (i===Math.round(t*steps) || (i%24===tick*3 && i>10))) ||
+         (form==='rifle' && i===Math.round(head*steps))) {
         for(let k=1;k<7;k++) for(const sign of [-1,1]) {
           const px=Math.round(x+(nx*sign-vx/len)*k),py=y+(ny*sign-vy/len)*k;
           if(depth[px]>depthAt) rect(px,py,1,2,k<4?'#fff6e1':color);
         }
       }
     }
-    if(!repel) arcSpark(a,color,glow);
-    arcSpark(b,color,glow);
+    if(seeking||form==='sniper'){
+      const f=head,bend=4*f*(1-f);
+      const v={x:Math.round(a.x+vx*f+nx*curve*bend),
+        y:Math.round(a.y+vy*f+ny*curve*bend-(bee?Math.min(H*.11,len*.42)*bend:0)),
+        d:1/((1-f)/a.d+f/b.d)};
+      seeker(v,form,t,color);
+    }
+    if(!repel&&!recipe)arcSpark(a,color,glow);
+    if(!seeking||head>.87)arcSpark(b,color,glow);
     c.restore();
   }
   function blastFX(effect,v) {
@@ -1105,15 +1151,22 @@
     const recoil = Math.min(1, p.shot / (p.weapon==='blade' ? .36 : .105));
     if (!sniper) {
       const stride = moving && !aim ? Math.sin(s.time * 10) * 2.5 : Math.sin(s.time*2)*.75;
-      const gun = Art.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0, p.ammo, p.reserve);
+      const model=Evolution.has(s,p.weapon)?EvoArt:Art;
+      const gun = model.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0, p.ammo, p.reserve);
       const h = Math.ceil(Math.min(H * 1.07, W * .725)), w = Math.round(h * 16 / 9);
       const x=Math.round(mid - w / 2 + stride), y=H-h+Math.round(Math.abs(stride)+1);
       c.drawImage(gun,x,y,w,h);
       if (window.Charms && Sim.weapons[p.weapon].mag) Charms.hang(c,s,x,y,w,h,zoomed,recoil);
     } else {
-      const radius = Math.floor(H * .46);
+      const radius = Math.floor(H * .46),ice=Evolution.has(s,'sniper');
       c.fillStyle = 'rgba(6,14,29,.95)'; c.beginPath(); c.rect(0,0,W,H); c.arc(mid,sight,radius,0,tau,true); c.fill('evenodd');
       c.strokeStyle = '#091933'; c.lineWidth = 3; c.beginPath(); c.arc(mid,sight,radius,0,tau); c.stroke();
+      if(ice){
+        c.strokeStyle='#51e1ff'; c.lineWidth=1; c.beginPath(); c.arc(mid,sight,radius-3,0,tau); c.stroke();
+        for(const a of [-1,1])for(const b of [-1,1]){
+          for(let n=0;n<5;n++)rect(mid+a*(16+n),sight+b*(16+n),2,2,'#9bf9ff');
+        }
+      }
       rect(mid-radius,sight,2*radius,1,'#091933');
       rect(mid,sight-radius,1,2*radius,'#091933');
       for (let n=-4; n<=4; n++) {rect(mid + n*15,sight-3,1,7,'#091933'); rect(mid-3,sight+n*15,7,1,'#091933');}

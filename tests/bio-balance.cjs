@@ -18,7 +18,7 @@ const folder = option('game') ? path.resolve(option('game')) :
   path.resolve(__dirname, baseline ? '../artifacts/baseline110' : '../game');
 global.window = {};
 for (const file of ['maps.js', 'growth.js']) require(path.join(folder, file));
-for (const file of ['rogue.js', 'engineer.js', 'bounty.js', 'bosses.js', 'treasures.js']) {
+for (const file of ['rogue.js', 'engineer.js', 'bounty.js', 'bosses.js', 'treasures.js', 'evolution.js', 'gadgets.js', 'market.js']) {
   if (require('node:fs').existsSync(path.join(folder, file))) require(path.join(folder, file));
 }
 const filename = path.join(folder, 'sim.js');

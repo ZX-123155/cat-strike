@@ -1,0 +1,107 @@
+/* 统一六格商店，放大图标以分辨像素细节。按钮下沿对齐，购买和查看详情分开。 */
+#goods.mixedStock{height:432rem;gap:18rem;grid-template-rows:repeat(2,minmax(0,1fr))}
+.stockCard{--accent:#1661a1;--paper:#e6f4ff;--rim:#8ab7da;--panel:#c2e3fa;display:grid;grid-template-rows:1fr 76rem;background:var(--paper);border:4rem solid #132c48;border-radius:9rem;box-shadow:inset 0 6rem #fff,0 5rem #102648,0 10rem #13294424;min-width:0}
+.stockCard.skill{--accent:#b04b19;--paper:#fff5d8;--rim:#e5ac5d;--panel:#ffdf93}
+.stockCard.round{--accent:#7047a5;--paper:#f5ebff;--rim:#b090d9;--panel:#e3d2fa}
+.stockCard.special{--accent:#0b726a;--paper:#dcfff2;--rim:#63bca7;--panel:#acedd8}
+.stockCard .inspect{display:grid;grid-template-columns:96rem 1fr;align-items:center;align-content:center;gap:4rem 13rem;padding:8rem 15rem;text-align:left;min-width:0}
+.stockArt{width:96rem;height:96rem;grid-area:1/1/3/2;display:grid;place-content:center;background:var(--panel);border:3rem solid var(--rim);border-radius:6rem;box-shadow:inset 0 4rem #ffffff6b}
+.stockArt canvas{width:83rem;height:83rem}
+.stockName{display:flex;align-items:center;gap:10rem;color:#132f51;white-space:nowrap}
+.stockName b{font-size:37rem;line-height:1.2}
+.stockName em,.entry em,.recipe em{display:block;font-size:24rem;background:var(--accent);color:#fffbe7;border-radius:4rem;font-style:normal;padding:3rem 8rem 5rem}
+.stockCard .inspect small{font-size:26rem;color:#2c4661;line-height:1.1}
+.stockCard footer{display:flex;align-items:center;justify-content:space-between;padding:2rem 11rem 8rem 16rem;background:var(--panel);border-top:3rem solid var(--rim);border-radius:0 0 5rem 5rem}
+.stockCard footer>span{color:var(--accent);font-size:29rem;line-height:1;white-space:nowrap}
+.stockCard .take{flex:0 0 175rem;margin:0;--sz:3rem;font-size:31rem;line-height:1;height:57rem;padding-bottom:4rem}
+.stockCard .take canvas{width:33rem;height:33rem;margin-right:6rem}
+.stockCard .take.free{--face:#08756b;--light:#3cb69b;--edge:#06515d}
+.stockCard .take:disabled{--face:#c6d8e5;--light:#e7f4fa;--edge:#8faec3;--deep:#345275;--outline:#365476;color:#335170;opacity:1}
+.stockCard.sold{--paper:#d8e6ec;--rim:#93adbf;--panel:#c1d7e0;--accent:#536f8c}
+.stockCard.sold .stockArt{filter:saturate(.45)}
+.stockCard.sold .take:disabled{--face:#b8e9d8;--light:#e1fff4;--edge:#7ec5b8;color:#14665f}
+#panel.runShop .shelves .chip.chosen{color:#182440}
+@media(hover:hover){
+ .stockCard .inspect:hover{background:#ffffff44;outline:4rem solid var(--accent);outline-offset:-4rem}
+ .stockCard .take:not(:disabled):hover,.guideTop button:hover,.runShop .toolPane button:enabled:hover{filter:brightness(1.09)}
+}
+.guidePage{height:430rem;display:grid;grid-template-rows:63rem 1fr;gap:17rem;margin-bottom:22rem}
+.guideTop,.guideTop>div{display:flex;align-items:center;gap:12rem}
+.guideTop>div{margin-left:auto}
+.guideTop>div b{min-width:120rem;text-align:center;white-space:nowrap}
+#panel .guideTop .chip{flex:0 0 auto;padding:0 20rem 5rem;font-size:29rem;height:62rem;margin:0;--sz:3rem}
+#panel .guideTop>div .chip{--face:#146875;--light:#289c94;--edge:#0c4657}
+#panel .guideTop .chip.chosen{--face:#ffdb55;--edge:#e39426;--light:#fff1a1;color:#182541}
+.guideShelf{height:350rem;margin:0;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr)}
+.guideShelf .toolGrid{grid-template-rows:repeat(3,minmax(0,1fr));gap:12rem}
+.guideShelf .toolCard{grid-template-columns:34% 66%}
+.guideShelf .toolCard b{font-size:29rem}
+.guideShelf .toolCard small{font-size:25rem}
+.guideShelf .toolCard canvas{width:68rem;height:68rem}
+.emptyStock{display:grid;place-items:center;background:#cbe2f4;color:#20466c;border-radius:8rem;font-size:31rem}
+.inspection .toolGrid{grid-template-rows:repeat(2,minmax(0,1fr))}
+.inspection .toolCard{display:flex;flex-direction:column;gap:7rem}
+.inspection .toolCard>span canvas{width:81rem;height:81rem}
+.inspection .toolCard b{font-size:34rem}
+.inspection .toolCard small{font-size:31rem}
+.entry{justify-content:space-evenly;padding:8rem 16rem 13rem;gap:7rem;line-height:1.18}
+.entry>b,.recipe>b{display:flex;align-items:center;gap:16rem;white-space:nowrap}
+.entry>b canvas,.recipe>b canvas{width:80rem;height:80rem}
+.entry em,.recipe em{background:#295586;font-size:26rem;color:#cff7ff}
+#panel .entry p,#panel .recipe p{padding:0;margin:0;color:#fff9e8;font-size:30rem;line-height:1.2}
+#panel .entry small{font-size:27rem;line-height:1.15;color:#a1edff}
+#panel .entry .toolButtons .chip{height:65rem;font-size:31rem;flex:1;--sz:3rem}
+#panel .entry .toolButtons .chip canvas{height:35rem;width:35rem;margin:0 4rem 0 12rem}
+#panel .entry .evolution{min-height:0}
+#panel .entry .evolution canvas{width:53rem;height:53rem}
+#panel .entry .evolution small{font-size:23rem}
+#panel .entry .evolution b{font-size:25rem}
+#panel .entry.kit>b canvas{width:50rem;height:50rem}
+#panel .entry.kit>small{font-size:24rem}
+.guideShelf .kit{gap:3rem;padding:6rem 14rem 12rem}
+#panel .guideShelf .kit .evolution small{line-height:1.05}
+#panel .guideShelf .kit .evolution canvas{width:48rem;height:48rem}
+#panel .guideShelf .entry.kit>b{font-size:35rem}
+.ledger{display:flex;align-items:center;gap:14rem;font-size:29rem;line-height:1.25;color:#244164}
+.ledger>span{margin-right:auto}
+#panel.build .ledger .chip{flex:0 0 auto;padding:0 18rem 4rem;margin:0;font-size:29rem;height:64rem}
+.runReport .loadCell{min-width:0}
+.runReport .loadCell b{font-size:25rem}
+.runReport .loadCell span:not([data-art],[data-relic]){white-space:nowrap}
+
+.shopBench{grid-template-rows:minmax(0,1fr)}
+.shopBench .toolGrid,.shopBench .toolPane,.shopBench .toolCard{min-height:0}
+.arsenalBook{grid-template-columns:480rem 1fr}
+.arsenalBook .toolGrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(5,minmax(0,1fr));gap:10rem}
+.arsenalBook .toolCard{grid-template-columns:37% 63%;padding:3rem 4rem 9rem;box-shadow:inset 0 4rem #ffffff88,inset 0 -6rem #6b686535,0 4rem #20364d}
+.arsenalBook .toolCard>span canvas{width:57rem;height:57rem}
+.arsenalBook .toolCard b{font-size:29rem}
+.arsenalBook .toolCard small{font-size:24rem;color:#704121}
+#panel .recipe{padding:6rem 15rem 12rem;justify-content:space-evenly;gap:6rem}
+#panel .recipe>b{color:var(--tone);font-size:40rem}
+.recipe>b canvas{width:76rem;height:76rem}
+.recipe em{font-size:28rem}
+.assembly,.trackLine{display:flex;align-items:center;justify-content:space-between;width:100%;gap:4rem}
+.assembly i{font-style:normal;color:#88accc}
+.material{flex:1;display:flex;flex-direction:column;align-items:center;background:#0f294a;border:3rem solid #41658b;border-radius:6rem;padding:3rem 2rem 7rem;font-size:27rem;color:#fff3da;line-height:1.06}
+.material canvas{width:59rem;height:59rem}
+.material small{font-size:23rem;color:#a9c6e9}
+.material.owned{border-color:#41d4ae;background:#174c53}
+.material.owned small{color:#7ef4c7}
+.material.owned b{color:#cbffe7}
+#panel .recipe p{width:100%;text-align:left;line-height:1.19;font-size:28rem}
+.trackLine{gap:9rem;justify-content:flex-start;color:#9ee3ff;font-size:25rem;line-height:1.1}
+.trackLine>span:not([data-boss]){margin-right:auto;text-align:left}
+.trackLine canvas{width:58rem;height:58rem}
+#panel .trackLine .chip{flex:0 0 auto;font-size:28rem;--sz:3rem;height:64rem;padding:0 15rem 5rem;margin:0}
+.trackLine .complete{color:#74ffd2;font-size:28rem;white-space:nowrap}
+.bossPrize>div{flex:1;min-width:0}
+.bossPrize b{display:flex;align-items:center;justify-content:space-between}
+.bossPrize .prizePath,.prizePath>span{display:inline-flex;align-items:center;gap:14rem;color:#725024;font-size:26rem}
+.prizePath>span{gap:7rem;color:#183354}
+.bossPrize .prizePath canvas{width:44rem;height:44rem}
+#weaponSlots button.evolved{border-color:#3ad6ec}
+#weaponSlots button.evolved[aria-pressed=true]{border-color:#ffef82}
+#lootToast[data-tone=evolved]{color:#fff599;background:#224678}
+.armRow .arm.ascended .product b{color:#673614;font-size:31rem}
+.armRow .arm.ascended small{font-size:24rem}

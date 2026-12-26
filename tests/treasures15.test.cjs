@@ -268,7 +268,7 @@ test('非战斗帧不推进，时停中随玩家推进，跨波清理临时状�
 });
 
 // 端到端走正式模拟器。仅在进入第五波后固定场景，所有奖励都由模拟器的击败路径产生。
-for(const name of ['maps','growth','engineer','bounty','sim'])require('../game/'+name+'.js');
+for(const name of ['maps','growth','engineer','bounty','evolution','gadgets','market','sim'])require('../game/'+name+'.js');
 const S=window.Sim;
 function fifth(id,device=false){
   const s=S.create('survival','dock',5,'attack',113,'normal');
@@ -277,7 +277,7 @@ function fifth(id,device=false){
     S.step(s,{},1/60);
     if(n===4){
       s.bosses.next=id;
-      if(device)assert.doesNotMatch(S.buy(s,'gunKit'),/无法/);
+      if(device)assert.doesNotMatch(require('./market-fixture.cjs')(s,'gunKit'),/无法/);
     }
     assert(S.closeShop(s));
     S.step(s,{},3);

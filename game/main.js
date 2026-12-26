@@ -5,7 +5,8 @@
   const root=$('root'), battle=$('battle'), home=$('home');
   if (!document.createElement('canvas').getContext('2d') || !window.Art || !window.Maps || !window.Textures || !window.Sim || !window.UIArt ||
       !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Workshop || !window.RogueArt || !window.Growth || !window.Engineer || !window.Bounty || !window.Rogue ||
-      !window.Bosses || !window.BossArt || !window.Treasures ||
+      !window.Bosses || !window.BossArt || !window.Treasures || !window.Evolution || !window.Market || !window.Gadgets ||
+      !window.EvoArt || !window.GadgetArt || !window.TalentArt ||
       !window.Keymap || !window.Editor || !window.PadLayout || !window.Interlude ||
       !window.Achievements || !window.Charms) {
     $('loading').disabled=false;
@@ -189,10 +190,11 @@
       $('shopInfo').textContent=Workshop.detail(s,el.dataset.detail);
     } else if(el.dataset.good && s && s.phase==='buy') {
       const id=el.dataset.good, msg=Sim.buy(s,id);
-      const extra=msg && /^(learn|equip):/.test(id)?' · '+Workshop.info[id.split(':')[1]]:'';
+      const extra=msg && id.startsWith('equip:')?' · '+Workshop.info[id.split(':')[1]]:'';
       Screens.shop(s,msg+extra);Screens.update(s,false,true);
     } else if(el.dataset.log && s && s.mode==='survival' && Screens.current()==='build') {
-      Screens.build(s,el.dataset.log==='special');
+      const dest=el.dataset.log;
+      Screens.build(s,dest!=='base',dest.startsWith('items-')?Number(dest.slice(6)):0);
     }
     else if(el.classList.contains('sound')) toggleSound();
     else command(el.dataset.cmd || (el.id==='buy'?'shop':el.id));
@@ -285,8 +287,12 @@
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
       action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
-      rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,credits:s.rogue.credits,
-        offers:s.rogue.offers,procs:s.rogue.procs,streak:s.rogue.streak,charges:s.rogue.charges}:null,
+      rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,
+        procs:s.rogue.procs,streak:s.rogue.streak,charges:s.rogue.charges}:null,
+      market:s.market?{offers:Market.items(s),free:s.market.free,tracked:s.market.tracked,
+        refresh:Growth.refreshCost(s),unlocked:s.market.earnedWave===s.wave?s.market.unlocked:[]}:null,
+      evolved:s.evolution?Object.keys(s.evolution.owned):null,
+      gadgets:s.gadgets?Object.keys(s.gadgets.levels).filter(id=>s.gadgets.levels[id]):null,
       boss:s.bosses ? {next:Bosses.peek(s),active:s.bosses.owner===null?'':s.bosses.last,
         stage:(s.actors.find(a=>a.bossId&&!a.dead)||{}).stage||0,marks:s.bosses.marks,flash:s.bosses.flash} : null,
       treasures:s.treasures ? {items:Treasures.view(s),last:s.treasures.last} : null,

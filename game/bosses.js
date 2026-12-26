@@ -3,13 +3,13 @@
   'use strict';
   const defs={
     rhino:{name:'铁甲犀',skill:'破阵冲锋',color:'#ff774e',desc:'锁定直线高速冲撞',second:'重新瞄准再冲一次',tip:'向侧面闪开，防第二撞',
-      guard:{name:'铁壁',percent:30,life:.6,hint:'冲锋前 0.6 秒减伤 30%'},
+      guard:{name:'铁壁',percent:30,life:.6,hint:'冲锋起步减伤 30%，至多 0.6 秒'},
       range:7,stop:1.4,wind:.84,cool:1.28},
     bear:{name:'熔炉熊',skill:'熔星炮',color:'#ffa42d',desc:'炮击地面并点燃目标',second:'横排三炮同时落地',tip:'沿炮线前后跑出火圈',
       guard:{name:'炉甲',percent:25,life:.55,hint:'蓄力末 0.55 秒减伤 25%'},
       range:11,stop:5,wind:1.05,cool:1.25},
     owl:{name:'霜翼鸮',skill:'寒光束',color:'#59e6ff',desc:'锁定光束命中减速',second:'光束横扫两条边线间',tip:'远离光束，横扫时找掩体',
-      guard:{name:'冰镜',percent:20,life:.64,hint:'二阶段横扫时减伤 20%'},
+      guard:{name:'冰镜',percent:20,life:.64,hint:'二阶段横扫 0.64 秒内减伤 20%'},
       range:12,stop:5.2,wind:.82,cool:1.05},
     wolf:{name:'雷牙狼',skill:'雷鸣环',color:'#bda0ff',desc:'向外释放贴地电环',second:'连续释放两道电环',tip:'电环接近时起跳',
       range:8,stop:2.4,wind:.64,cool:.72},

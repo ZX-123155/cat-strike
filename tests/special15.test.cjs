@@ -184,13 +184,13 @@ test('特殊道具计时仅在生存战斗进行，下一波重新计时，新�
 
 // 正式内核通过真实购买接口与三秒倒数，固定敌人的位置和攻击时机。
 test('正式战斗同波触发折光、净化、修塔与穿透清场，下一波只保留等级和蓝图', () => {
-  for (const id of ['maps','rogue','bounty','bosses','treasures','sim']) require('../game/'+id+'.js');
+  for (const id of ['maps','rogue','bounty','bosses','treasures','evolution','gadgets','market','sim']) require('../game/'+id+'.js');
   const S=window.Sim, s=S.create('survival','dock',5,'attack',5,'easy'), p=s.player;
   for(const a of s.actors)a.dead=true;
   S.step(s,{},frame);
   assert.equal(s.phase,'buy');
   p.money=50000;
-  for(const id of ['aegis','serum','harpoon','repair','gunKit'])S.buy(s,id);
+  for(const id of ['aegis','serum','harpoon','repair','gunKit'])require('./market-fixture.cjs')(s,id);
   S.closeShop(s);S.step(s,{},3);
   assert.equal(s.phase,'fight');
   const t=s.eng.towers[0], [a,b]=s.actors;

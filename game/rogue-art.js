@@ -332,6 +332,9 @@
   }
   function icon(id) {
     if(cache[id])return cache[id];
+    if(id.startsWith('paw')&&window.TalentArt)return window.TalentArt.icon(id);
+    if(id.startsWith('gd')&&window.GadgetArt)return window.GadgetArt.icon(id);
+    if(id.startsWith('evo:')&&window.EvoArt)return window.EvoArt.icon(id.slice(4));
     if(id==='orbiter')return turret('orbiter');
     const tower=/^(gun|flame|medic|gas)Tower([123])$/.exec(id);
     if(tower)return turret(tower[1],Number(tower[2]));

@@ -13,66 +13,74 @@
     const a=current(s,k);
     return a ? a.name+' Lv.'+a.level : k==='skill'?'待选能力':'待选弹头';
   }).join(' × ');
+  const typeNames={growth:'强化',skill:'天赋',round:'弹头',special:'特殊道具'};
+  const info=Rogue.tips;
+  const locked=disabled=>disabled?' disabled':'';
   function navigation(s,page,refresh){
-    const r=s.rogue, b=s.bounty;
-    const albumPage=page.startsWith('album'),vault=page==='vault'||page==='treasures';
-    const main=albumPage?'talents':vault||page==='orders'?'bounty':page.split('-')[0];
-    const opt=main==='growth'?refresh:
-      main==='talents'?tab(albumPage?'talents':'album',albumPage?'返回抽取':'已学搭配',false,'subpage'):
+    const b=s.bounty,m=s.market;
+    const vault=page==='vault'||page==='treasures';
+    const main=page.startsWith('item-')?'growth':vault||page==='orders'?'bounty':page.split('-')[0];
+    const opt=page==='growth'?refresh:page.startsWith('item-')?tab('growth','返回六格',false,'subpage'):
       main==='bounty'?tab(vault?'bounty':'vault',vault?'返回悬赏':'遗物收藏',false,'subpage'):
       '<span class="healthText">生命 '+s.player.hp+' / '+s.player.maxHp+'</span>';
-    const pending=r.credits.skill+r.credits.round;
     const due=b.free || (b.contracts.length && b.selected==='base'?'!':'');
-    const names={growth:'强化',weapons:'武器',talents:tip('天赋',pending),workshop:'特殊道具',
-      bounty:tip('悬赏',due),build:'成长'};
+    const names={growth:'商店',weapons:'武器',evo:tip('进化',m.earnedWave===s.wave&&m.unlocked.length?'新':''),
+      album:'搭配图鉴',bounty:tip('悬赏',due),build:'成长'};
     return '<div class="shelves rogueTabs">'+Object.keys(names).map(k=>tab(k,names[k],main===k)).join('')+opt+'</div>';
   }
-  const info={
-    ambush:'首枪或前后两枪相隔至少 0.4 秒',triple:'连续命中三枪触发一次，落空或间隔超过 2.5 秒重计',
-    hunt:'1.2 秒内命中另一个敌人，冷却 0.65 秒',skate:'移动时命中，冷却 0.9 秒',
-    refit:'完成换弹后，前两枪强化',rescue:'命中 3 格内敌人，冷却 1 秒',
-    bounce:'在 5 格内弹向可见的低血敌人',ice:'减速 1.6 秒，打断蓄力与自爆引信',
-    fish:'强化枪击败掉鱼，保留 7 秒，满血不捡',bell:'标记 3 秒，炮塔和浮游炮优先攻击',
-    fuse:'0.55 秒后引爆，爆炸半径 2.5 格',recycle:'命中后转移备弹，单次短炮最多 1 发'
-  };
-  Object.assign(info,Rogue.tips);
-  const locked=disabled=>disabled?' disabled':'';
-  function talentCard(s,id,readOnly){
-    const r=s.rogue,lv=r.levels[id]||0,up=readOnly?lv:lv+1;
-    const item=Rogue.info(id,up),selected=readOnly && r.equipped[item.kind]===id;
-    const tag=readOnly?(selected?'已装备':'未选'):(lv?'升至 ':'学会 ')+'Lv.'+up;
-    return '<button class="draftCard '+item.kind+(selected?' equipped':'')+'" data-good="learn:'+id+'"'+
-      locked(readOnly)+' title="'+info[id]+'"><span>'+icon(id)+'<b>'+item.name+'</b><em>'+tag+
-      '</em></span><small>'+item.desc+'</small><strong>'+item.detail+'</strong></button>';
+  function price(item){
+    return item.sold?'已购入':item.price?coin+item.price:'免费学';
   }
-  function drawLine(s,kind) {
-    const r=s.rogue,n=r.credits[kind],title=kind==='skill'?'能力':'弹头';
-    const ids=n?r.offers[kind]:r.last[kind]||[];
-    const cards=ids.map(id=>talentCard(s,id,!n)).join('');
-    return '<div class="draftLine '+kind+'"><div class="draftTag">'+title+'<i>'+(n?'任选 1':'已选')+
-      '</i><small>'+(n?'余 '+n:'本波')+'</small></div>'+cards+'</div>';
+  function label(o){
+    if(o.kind==='special')return !o.cap?'扳手':o.cap===1?'唯一':'Lv.'+(o.level+1);
+    if(o.kind==='growth'&&o.id!==o.icon)return '补给';
+    return 'Lv.'+(o.level+1);
   }
-  function talents(s){
-    return '<div class="draftArea">'+drawLine(s,'skill')+drawLine(s,'round')+'</div>';
+  function offer(o,recipe){
+    const hint=recipe&&recipe[o.kind]===o.id&&!o.level?'配方 · ':'';
+    return '<article class="stockCard '+o.kind+(o.sold?' sold':'')+'">'+
+      '<button data-shelf="item-'+o.id+'" class="inspect" aria-label="查看'+o.name+'详情">'+
+      '<span class="stockArt">'+icon(o.icon)+'</span><span class="stockName"><b>'+o.name+'</b><em>'+label(o)+'</em></span>'+
+      '<small>'+o.desc+'</small></button><footer><span>'+hint+typeNames[o.kind]+'</span>'+
+      '<button class="chip take'+(o.price?' gold':' free')+'" data-good="'+o.id+'"'+locked(o.disabled)+
+      ' aria-label="'+(o.sold?'已购入':o.price?'购买':'免费学习')+o.name+'">'+price(o)+'</button></footer></article>';
+  }
+  function market(s){
+    const recipe=Evolution.recipes[s.market.tracked];
+    return '<div id="goods" class="mixedStock">'+Market.items(s).map(o=>offer(o,recipe)).join('')+'</div>';
+  }
+  // 持有优先，翻页不影响库存或战斗随机流。
+  function collection(s,kind){
+    if(kind==='special')return Engineer.items(s).concat(Gadgets.items(s));
+    return Object.keys(Rogue[kind]).map(id=>{
+      const lv=s.rogue.levels[id]||0;
+      return Object.assign(Rogue.info(id,lv),{level:lv,icon:id,summary:lv?
+        (s.rogue.equipped[kind]===id?'在用 ':'已学 ')+'Lv.'+lv:'未学会'});
+    });
   }
   function album(s,page){
-    const more=page==='album-next', start=more?6:0;
-    const menu='<div class="folioTabs">'+tab('album','第 1 页',!more)+tab('album-next','第 2 页',more)+
-      '<span>'+combo(s)+'</span></div>';
-    return '<div class="draftArea album">'+menu+['skill','round'].map(kind=>{
-      const r=s.rogue;
-      // 已学项目排在各栏最前，页内按原始顺序排列，换装不会改变位置。
-      const pool=Object.keys(Rogue[kind]);
-      const sequence=pool.filter(id=>r.levels[id]).concat(pool.filter(id=>!r.levels[id]));
-      const cards=sequence.slice(start,start+6).map(id=>{
-        const lv=r.levels[id]||0,selected=r.equipped[kind]===id,item=Rogue.info(id,lv);
-        const cmd=lv&&!selected?'data-good="equip:'+id+'"':'data-detail="'+id+'"';
-        return '<button class="folioCard '+kind+(selected?' equipped':!lv?' unseen':'')+'" '+
-          cmd+' title="'+info[id]+'">'+icon(id)+'<b>'+item.name+'</b><small>'+
-          (lv?(selected?'装备中 ':'换装 ')+'Lv.'+lv:'未学会')+'</small></button>';
-      }).join('');
-      return '<div class="folio">'+cards+'</div>';
-    }).join('')+'</div>';
+    const parts=page.split('-'),kind=['skill','round','special'].includes(parts[1])?parts[1]:'skill';
+    const owned=parts[2]==='owned',view=owned?'owned':'all',pool=collection(s,kind);
+    const held=pool.filter(a=>a.level),ordered=owned?held:held.concat(pool.filter(a=>!a.level));
+    const pages=Math.max(1,Math.ceil(ordered.length/9)),n=Math.min(pages,Math.max(1,Number(parts[3])||1));
+    const path='album-'+kind+'-'+view+'-',batch=ordered.slice((n-1)*9,n*9);
+    const current=batch.find(a=>a.id===parts[4])||batch[0];
+    const count=k=>k==='special'?Gadgets.ids.length+Object.keys(s.eng.levels).length:Object.keys(Rogue[k]).length;
+    const tabs=['skill','round','special'].map(k=>tab('album-'+k+'-'+view,typeNames[k]+' '+count(k),kind===k)).join('');
+    const menu='<div class="guideTop">'+tabs+tab('album-'+kind+'-'+(owned?'all':'owned'),owned?'查看全部':'已得 '+held.length,owned)+
+      '<div>'+tab(path+(n===1?pages:n-1),'上一页',false)+'<b>'+n+' / '+pages+'</b>'+tab(path+(n===pages?1:n+1),'下一页',false)+'</div></div>';
+    const grid=batch.map(o=>{
+      const status=kind!=='special'?o.summary:!o.level?'未获得':o.cap===1?'已持有':o.counts?
+        (s.eng.lead===o.kind?'首发 ':'' )+o.counts.reduce((v,a)=>v+a,0)+' 座':'Lv.'+o.level;
+      return mini(o,path+n+'-'+o.id,status,o===current);
+    }).join('');
+    const body=current?'<div class="shopBench guideShelf"><div class="toolGrid">'+grid+'</div>'+
+      panel(s,current,kind,null)+'</div>':'<div class="emptyStock">本局还没有获得'+typeNames[kind]+'，在商店找到后再来吧。</div>';
+    return {body:'<div class="guidePage">'+menu+body+'</div>',note:kind==='special'?'特殊道具自动生效 · 扳手可设为首发':combo(s)+' · 强化射击触发弹头'};
+  }
+  function mini(o,path,status,selected){
+    return '<button class="toolCard'+(selected?' current':'')+'" data-shelf="'+path+'" aria-pressed="'+selected+'">'+
+      icon(o.icon||o.id)+'<b>'+o.name+'</b><small>'+status+'</small></button>';
   }
   const craft={
     gunKit:'每 0.32 秒射击，射程 9～11 格',
@@ -98,30 +106,80 @@
     if(id==='pulse')return v.power+' 伤害 · 打断 '+v.seconds+' 秒';
     return '每 8 秒恢复 '+v.armor+' 护甲';
   }
-  function workshop(s,page) {
-    const list=Engineer.items(s);
-    const chosen=list.find(a=>a.id===page.slice(9))||list.find(a=>a.id==='gunKit');
-    const grid=Object.keys(craft).map(id=>{
-      const a=list.find(item=>item.id===id);
-      const status=a.kind===s.eng.lead?'首发':a.counts?a.counts.reduce((m,n)=>m+n,0)+' 座':'Lv.'+a.level;
-      return '<button data-shelf="workshop-'+id+'" class="toolCard'+(a===chosen?' current':'')+
-        '" aria-pressed="'+(a===chosen)+'">'+icon(id)+'<b>'+a.name+'</b><small>'+
-        (a.level?status:coin+a.price)+'</small></button>';
+  function panel(s,a,kind,offer){
+    const id=a.id,shop=!!offer,tech=craft[id],kit=!!a.counts;
+    const equipped=s.rogue.equipped[kind]===id;
+    const lv=offer?(offer.level+1):(a.level||1);
+    let action='',body='',caption='',subtitle=typeNames[kind];
+    if(tech){
+      const stats=Sim.deviceStats(s,id),type=id==='medicKit'?'治疗':'伤害';
+      if(kit){
+        subtitle='工程扳手';
+        body='<div class="evolution">'+a.counts.map((n,i)=>'<div class="tier'+i+(n?' owned':'')+'">'+
+          icon(a.kind+'Tower'+(i+1))+'<b>'+stats[i].name+' ×'+n+'</b><small>'+type+' '+stats[i].power+
+          '<br>耐久 '+stats[i].hp+'</small></div>').join('<i>›</i>')+'</div>';
+        caption=tech+' · 同阶 3 合 1';
+        if(!shop&&a.level)action='<button class="chip leadTower'+(s.eng.lead===a.kind?' chosen':'')+
+          '" aria-pressed="'+(s.eng.lead===a.kind)+'" data-good="lead:'+id+'">'+(s.eng.lead===a.kind?'取消首发':'设为首发')+'</button>';
+      }else{
+        body='<p>'+tech[0]+'<br>'+tech[1]+'</p>';
+        caption=(a.level===a.cap?'满级':'预览')+' Lv.'+stats.level+' · '+prediction(id,stats);
+      }
+    }else if(kind==='skill'||kind==='round'){
+      const data=Rogue.info(id,lv);
+      body='<p>'+info[id]+'</p>';
+      const recipe=Object.values(Evolution.recipes).find(r=>r[kind]===id);
+      caption='Lv.'+lv+' · '+data.detail+(recipe?'<br>进化材料 · '+recipe.name:'');
+      if(!shop&&a.level)action='<button class="chip gold" data-good="equip:'+id+'"'+locked(equipped)+'>'+
+        (equipped?'已装备':'装备'+typeNames[kind])+'</button>';
+    }else if(kind==='growth'){
+      body='<p>'+a.desc+'</p>';
+      const now=Growth.details(s).find(g=>g.id===id);
+      caption=now?'当前 Lv.'+now.level+' · '+now.desc+'<br>本局上限 Lv.10':'立即使用';
+    }else{
+      subtitle=a.family+'道具';
+      body='<p>'+a.detail+'</p>';
+      caption=a.level?a.summary:'本局限购 1 件 · 获得后自动生效';
+    }
+    if(shop)action='<button class="chip gold purchase" data-good="'+id+'"'+locked(offer.disabled)+'>'+
+      (offer.sold?'已购入':offer.disabled?'暂不可购':offer.price?'购买 '+price(offer):price(offer))+'</button>';
+    return '<div class="toolPane entry'+(kit?' kit':'')+'"><b>'+icon(a.icon||a.id)+a.name+'<em>'+subtitle+
+      '</em></b>'+body+'<small>'+caption+'</small>'+(action?'<div class="toolButtons">'+action+'</div>':'')+'</div>';
+  }
+  function inspect(s,page){
+    const list=Market.items(s),chosen=list.find(a=>a.id===page.slice(5))||list[0];
+    const data=chosen.kind==='growth'?chosen:collection(s,chosen.kind).find(a=>a.id===chosen.id);
+    const cards=list.map(o=>mini(o,'item-'+o.id,price(o),o===chosen)).join('');
+    return {body:'<div class="shopBench inspection"><div class="toolGrid">'+cards+'</div>'+panel(s,data,chosen.kind,chosen)+'</div>',
+      note:'本批六件 · 点击左侧查看详情 · 在商店整批刷新'};
+  }
+  function evolve(s,page){
+    const m=s.market,book=Evolution.recipes,ids=Object.keys(book);
+    const ready=id=>Evolution.has(s,id),target=m.tracked;
+    const fresh=m.earnedWave===s.wave&&m.unlocked[0];
+    const key=page.slice(4),id=ids.includes(key)?key:fresh||target||ids[0];
+    const row=book[id],lv=s.rogue.levels,relic=s.treasures.levels;
+    const steps=r=>[s.player.owned.includes(r.id),!!lv[r.skill],!!lv[r.round],!!relic[r.relic]];
+    const grid=ids.map(base=>{
+      const r=book[base],state=ready(base)?'已进化':(target===base?'追踪 ':'')+steps(r).filter(Boolean).length+'/4';
+      return mini({icon:'evo:'+base,name:Sim.weapons[base].name},'evo-'+base,state,base===id);
     }).join('');
-    const a=chosen,data=craft[a.id],kit=!!a.counts, max=a.cap && a.level>=a.cap;
-    const stats=Sim.deviceStats(s,a.id),type=a.id==='medicKit'?'治疗':'伤害';
-    const tiers=kit?'<div class="evolution">'+a.counts.map((n,i)=>'<div class="tier'+i+(n?' owned':'')+'">'+
-      icon(a.kind+'Tower'+(i+1))+'<b>'+stats[i].name+' ×'+n+'</b><small>'+type+' '+stats[i].power+
-      '</small><small>耐久 '+stats[i].hp+'</small></div>').join('<i>›</i>')+'</div>':
-      '<div class="toolPower">'+icon(a.id)+'<span>'+(max?'满级':'购买后')+' Lv.'+stats.level+
-      '<small>'+prediction(a.id,stats)+'</small></span></div>';
-    const note=kit?'每 3 把同阶合成 1 把高阶':data[1];
-    const lead=kit&&a.level?'<button class="chip leadTower'+(s.eng.lead===a.kind?' chosen':'')+
-      '" aria-pressed="'+(s.eng.lead===a.kind)+'" data-good="lead:'+a.id+'">'+(s.eng.lead===a.kind?'取消首发':'设为首发')+'</button>':'';
-    const buy='<button class="chip gold purchase" data-good="'+a.id+'"'+locked(a.disabled)+'>'+
-      (max?'已经满级':(a.disabled?'金币不足':kit?'购买扳手':a.level?'升级':'购买')+'　'+coin+a.price)+'</button>';
-    return '<div class="shopBench"><div class="toolGrid">'+grid+'</div><div class="toolPane"><b>'+(kit?'工程扳手 · ':'')+a.name+
-      '</b><span>'+(kit?data:data[0])+'</span>'+tiers+'<small>'+note+'</small><div class="toolButtons">'+lead+buy+'</div></div></div>';
+    const have=steps(row),need=[
+      [icon(id),Sim.weapons[id].name,'武器'],[icon(row.skill),Rogue.skill[row.skill][0],'天赋'],
+      [icon(row.round),Rogue.round[row.round][0],'弹头'],[badge(row.relic),Treasures.name(row.relic),'遗物']];
+    const recipe=need.map(([art,name,tag],i)=>'<div class="material'+(have[i]?' owned':'')+'">'+
+      '<small>'+(have[i]?'已得':tag)+'</small>'+art+'<b>'+name+'</b></div>').join('<i>+</i>');
+    const tracking=target===id;
+    const follow=ready(id)?'<span class="complete">已进化 · 本局永久生效</span>':
+      '<button class="chip '+(tracking?'chosen':'gold')+'" data-good="track:'+(tracking?'off':id)+'">'+(tracking?'取消追踪':'追踪配方')+'</button>'+
+      (m.manual&&!tracking?'<button class="chip" data-good="track:auto">自动推荐</button>':'');
+    const source=have[3]?'已获 '+Treasures.name(row.relic):'击败'+Bosses.defs[row.relic].name+'可得遗物'+
+      (Bosses.peek(s)===row.relic?' · 第 '+(Math.floor(s.wave/5)+1)*5+' 波':'');
+    return {body:'<div class="shopBench arsenalBook"><div class="toolGrid">'+grid+'</div>'+
+      '<div class="toolPane recipe" style="--tone:'+row.color+'"><b>'+icon('evo:'+id)+row.name+'<em>'+row.desc+'</em></b>'+
+      '<div class="assembly">'+recipe+'</div><p>'+row.detail+'</p><div class="trackLine">'+portrait(row.relic)+
+      '<span>'+source+'</span>'+follow+'</div></div></div>',
+      note:'集齐自动进化 · 无需装备材料 · 追踪后下批优先补缺'};
   }
   const badge=id=>'<span data-relic="'+id+'"></span>';
   const portrait=(id,stage=1,pose=0)=>'<span data-boss="'+id+'" data-stage="'+stage+'" data-pose="'+pose+'"></span>';
@@ -137,12 +195,15 @@
         '" data-intel="bosses-'+item.id+'" style="--tone:'+data.color+'">'+portrait(item.id)+'<b>'+data.name+'</b></button>';
     }).join('');
     const loot=relic.level?'本局 Lv.'+relic.level:'击败获得';
+    const paths=Object.keys(Evolution.recipes).filter(key=>Evolution.recipes[key].relic===id)
+      .map(key=>'<span title="'+Evolution.recipes[key].name+'">'+icon('evo:'+key)+Sim.weapons[key].name+'</span>').join('');
     return '<div class="bossBook" style="--tone:'+d.color+'"><div class="bossRoster">'+faces+'</div>'+
       '<div class="bossFile" aria-live="polite"><div class="bossPair">'+portrait(id,1,4)+portrait(id,2,5)+
       '<b>'+d.name+' · '+d.skill+'</b></div><div class="bossTech"><span><b>初始</b>'+d.desc+'</span>'+
       '<span><b>半血</b>'+d.second+'</span><span><b>应对</b>'+d.tip+'</span></div></div>'+
-      '<div class="bossPrize">'+badge(id)+'<div><b>'+relic.name+'　·　'+loot+'</b><span>'+relic.detail+'</span></div></div>'+
-      '<div class="bossRule">每 5 波随机出现 1 位 · 击败即获专属遗物 · 最高 Lv.3</div></div>';
+      '<div class="bossPrize">'+badge(id)+'<div><b>'+relic.name+'　·　'+loot+
+      '<span class="prizePath">可进化'+paths+'</span></b><span>'+relic.detail+'</span></div></div>'+
+      '<div class="bossRule">'+(d.guard?d.guard.name+' · '+d.guard.hint+' · 蓝盾消失后集中攻击':'每 5 波随机出现 1 位 · 击败即获专属遗物 · 最高 Lv.3')+'</div></div>';
   }
   function treasureShelf(s){
     const items=Treasures.view(s);
@@ -176,32 +237,41 @@
       (list.length?'<div class="jobs">'+cards+'</div>':guide)+'</div>',note};
   }
   function extra(s,page) {
-    if(page==='talents') return {body:talents(s),note:'强化枪触发弹头 · 重复升级 · 次数可攒'};
-    if(page.startsWith('album')) return {body:album(s,page),note:'点格子查看或换装 · 已学优先显示'};
+    if(page.startsWith('item-'))return inspect(s,page);
+    if(page.startsWith('album'))return album(s,page);
+    if(page.startsWith('evo'))return evolve(s,page);
     if(page==='bounty'||page==='vault'||page==='treasures'||page==='orders') return jobs(s,page);
-    if(page.startsWith('workshop')) return {body:workshop(s,page),note:page==='workshop'||page.endsWith('Kit')?
-      '首塔开波部署 · 每 5 秒补建 · 强化里升工程学':'本局自动生效 · 可以重复购买升级'};
     return null;
   }
-  function summary(s) {
+  function summary(s,page=0) {
     const pair=['skill','round'].map(kind=>{
       const a=current(s,kind);
-      if(!a)return '<div class="slotNote empty">'+(kind==='skill'?'射击能力':'特殊弹头')+'待选 · 过波后点天赋</div>';
+      if(!a)return '<div class="slotNote empty">'+(kind==='skill'?'射击能力':'特殊弹头')+'待选 · 过波后逛商店</div>';
       return '<div class="slotNote">'+icon(a.id)+'<div><b>'+a.name+' Lv.'+a.level+' · '+
         a.detail+'</b><span>'+info[a.id]+'</span></div></div>';
     }).join('');
-    const inventory=Engineer.items(s);
-    const gear=Object.keys(craft).map(id=>{
-      const a=inventory.find(item=>item.id===id);
-      const amount=a.counts?a.counts.reduce((n,m)=>n+m,0)+' 座':'Lv.'+a.level;
-      return '<div class="loadCell'+(a.level?' owned':'')+'">'+icon(id)+'<span>'+a.name+'</span><b>'+amount+'</b></div>';
-    }).join('');
-    const relics=Bounty.view(s).relics.concat(Treasures.view(s)).map(a=>'<div class="loadCell'+(a.level?' owned':'')+'">'+
-      (Bosses.ids.includes(a.id)?badge(a.id):icon(a.id))+'<span>'+a.name+'</span><b>Lv.'+a.level+'</b></div>').join('');
-    return '<div class="runReport"><div class="pairNote">'+pair+'</div><div class="loadoutGrid">'+
-      gear+'</div><div class="loadoutGrid">'+relics+'</div></div>';
+    const slots=[];
+    function add(art,name,stat){
+      slots.push('<div class="loadCell owned">'+art+'<span>'+name+'</span><b>'+stat+'</b></div>');
+    }
+    for(const id of Object.keys(s.evolution.owned))add(icon('evo:'+id),Evolution.recipes[id].name,'进化');
+    for(const a of Engineer.items(s).filter(a=>a.level)){
+      add(icon(a.id),a.name,a.counts?a.counts.reduce((n,m)=>n+m,0)+' 座':'Lv.'+a.level);
+    }
+    for(const a of Bounty.view(s).relics.concat(Treasures.view(s)).filter(a=>a.level)){
+      add(Bosses.ids.includes(a.id)?badge(a.id):icon(a.id),a.name,'Lv.'+a.level);
+    }
+    for(const a of Gadgets.items(s).filter(a=>a.level)){
+      add(icon(a.id),a.name,'×'+(s.gadgets.procs[a.id]||0));
+    }
+    const size=16,count=Math.max(1,Math.ceil(slots.length/size)),index=Math.max(0,Math.min(count-1,page));
+    const turn=(n,text)=>'<button class="chip" data-log="items-'+n+'">'+text+'</button>';
+    const nav='<div class="ledger"><span>本局持有 '+slots.length+' 件 · × 为道具触发次数</span>'+
+      (count>1?turn((index+count-1)%count,'上一页')+'<b>'+(index+1)+' / '+count+'</b>'+turn((index+1)%count,'下一页'):'')+'</div>';
+    return '<div class="runReport"><div class="pairNote">'+pair+'</div>'+nav+'<div class="loadoutGrid">'+
+      slots.slice(index*size,(index+1)*size).join('')+'</div></div>';
   }
-  // 移动端没有悬停。点已装备或未解锁格可查阅说明，点已学格直接换装。
+  // 移动端直接点遗物格查看完整说明。
   function detail(s,id) {
     if(id.startsWith('relic:')){
       const found=Treasures.view(s).find(a=>a.id===id.slice(6));
@@ -211,5 +281,5 @@
     if(!a)return '';
     return a.name+' · '+a.detail+'　'+info[id];
   }
-  window.Workshop={navigation,extra,combo,info,detail,summary,codex};
+  window.Workshop={navigation,market,extra,combo,info,detail,summary,codex};
 }());

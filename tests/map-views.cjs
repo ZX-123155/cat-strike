@@ -12,7 +12,7 @@ async function run(){
   try{
     const p=await b.newPage({viewport:{width:1200,height:630}});
     await p.setContent('<canvas id="world" hidden></canvas><canvas id="radar" hidden></canvas><canvas id="scenes" width="1200" height="630"></canvas>');
-    for(const id of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','sim','render'])await p.addScriptTag({path:path.join(root,'game',id+'.js')});
+    for(const id of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim','render'])await p.addScriptTag({path:path.join(root,'game',id+'.js')});
     await p.addStyleTag({content:'body { background:#102240;margin:0 }'});
     const colors=await p.evaluate(()=>{
       const ctx=document.getElementById('scenes').getContext('2d');

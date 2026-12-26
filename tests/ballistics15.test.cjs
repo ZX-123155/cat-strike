@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 global.window={};
-for(const id of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim'])require('../game/'+id+'.js');
+for(const id of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+id+'.js');
 const {Sim:S,Rogue:R}=window;
 const frame=(s,input={},dt=1/60)=>S.step(s,input,dt);
 function range(skill='ambush',round='',weapon='pistol',level=1) {
@@ -31,21 +31,17 @@ function fire(s,input={}){
   frame(s,{fire:true,...input});
   return s.player.lastShot;
 }
-test('12 项射击能力与 12 种弹头均能学满、免费重配，不消耗主随机流',()=>{
-  assert.equal(Object.keys(R.skill).length,12);assert.equal(Object.keys(R.round).length,12);
+test('52 项射击能力与 12 种弹头均能学满、免费重配，不消耗主随机流',()=>{
+  assert.equal(Object.keys(R.skill).length,52);assert.equal(Object.keys(R.round).length,12);
   const s={mode:'survival',phase:'buy',player:{money:23},seed:126};
   R.init(s);
-  for(s.wave=1;s.wave<=37;s.wave++){
-    R.open(s);
-    for(const kind of ['skill','round']){
-      const ids=s.rogue.offers[kind];
-      assert.equal(ids.length,new Set(ids).size);
-      assert.equal(s.rogue.credits[kind],Number(s.wave<=36));
-      if(ids.length)assert(R.select(s,'learn',ids[0]));
+  for(const id of [...Object.keys(R.skill),...Object.keys(R.round)]){
+    for(let i=1;i<=3;i++){
+      assert(R.acquire(s,id));assert.equal(s.rogue.levels[id],i);
     }
+    assert(!R.acquire(s,id));
   }
-  assert.deepEqual(Object.values(s.rogue.levels),Array(24).fill(3));
-  assert.deepEqual(s.rogue.offers,{skill:[],round:[]});
+  assert.deepEqual(Object.values(s.rogue.levels),Array(64).fill(3));
   for(const id of Object.keys(R.tips)){
     assert(R.info(id,3).detail);
     assert(!R.select(s,'learn',id));
@@ -207,7 +203,7 @@ function combo(skill,round,level) {
 }
 test('144 套组合各验三级，432 组分别检查弹头反馈和单次触发',()=>{
   let count=0;
-  for(const skill of Object.keys(R.skill))for(const round of Object.keys(R.round)){
+  for(const skill of ['ambush','triple','hunt','skate','refit','rescue','pinpoint','tail','focus','reprisal','scope','leap'])for(const round of Object.keys(R.round)){
     for(const level of [1,2,3])combo(skill,round,level);
     count++;
   }

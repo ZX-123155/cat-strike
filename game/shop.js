@@ -18,23 +18,28 @@
       '><span data-ui="reload"></span>刷新 '+coin+cost+'</button>';
     return Workshop.navigation(s,shelf,refresh);
   }
-  function offer(item) {
-    const badge=item.icon===item.id?'<em>Lv.'+(item.level+(item.sold?0:1))+'</em>':'';
-    return '<button class="goods'+(item.sold?' sold':'')+'" data-good="'+item.id+'"'+(item.disabled?' disabled':'')+'>'+
-      '<span class="product">'+icon(item.icon)+'<b>'+item.name+'</b>'+badge+'</span>'+
-      '<small>'+item.desc+'</small><span class="price">'+(item.sold?'已购入':coin+item.price)+'</span></button>';
+  function progress(s) {
+    const m=s.market,key=m.tracked,f=m.free;
+    const item=key&&Evolution.recipes[key];
+    const done=m.earnedWave===s.wave&&m.unlocked.length;
+    if(done)return '新进化 · '+m.unlocked.map(id=>Evolution.recipes[id].name).join('、')+'　去进化页查看';
+    const hint=item?(s.player.owned.includes(key)?'':'需购'+Sim.weapons[key].name+' · ')+
+      '追踪 '+item.name:'点击商品查看详情';
+    return hint+'　免费天赋 ×'+f.skill+' · 弹头 ×'+f.round;
   }
   function armory(s) {
     const list=Sim.items(s), p=s.player;
+    const name=id=>Evolution.has(s,id)?Evolution.recipes[id].name:Sim.weapons[id].name;
     function card(item) {
-      const w=Sim.weapons[item.id];
+      const w=Sim.weapons[item.id],ascended=Evolution.has(s,item.id);
+      const product=ascended?name(item.id):item.name;
       const state=item.equipped?' fitted':item.owned?' stocked':'';
       const price=item.equipped?'已装备':item.owned?'免费换装':coin+item.price;
       const damage=w && (w.pellets?w.damage+'×'+w.pellets:w.damage);
-      const sub=w?damage+' 伤 · '+w.mag+' 发':item.desc;
-      const title=w?item.name+' · '+item.desc+' · 移速 '+w.speed+' 格/秒 · '+sub:item.desc;
-      return '<button type="button" class="goods arm'+state+'" data-good="'+item.id+'" title="'+title+
-        '"'+(item.disabled?' disabled':'')+'><span class="product">'+icon(item.id)+'<b>'+item.name+
+      const sub=ascended?Evolution.recipes[item.id].desc:w?damage+' 伤 · '+w.mag+' 发':item.desc;
+      const title=w?product+' · '+item.desc+' · 移速 '+w.speed+' 格/秒 · '+sub:item.desc;
+      return '<button type="button" class="goods arm'+(ascended?' ascended':'')+state+'" data-good="'+item.id+'" title="'+title+
+        '"'+(item.disabled?' disabled':'')+'><span class="product">'+icon(ascended?'evo:'+item.id:item.id)+'<b>'+product+
         '</b></span><small>'+sub+'</small><span class="price">'+price+'</span></button>';
     }
     function row(slot,name) {
@@ -43,12 +48,12 @@
     }
     const reserves=p.owned.includes('rocket');
     const primary=reserves?p.previousPrimary:p.slots.primary;
-    const loadout=primary?Sim.weapons[primary].name:'空';
-    let heading='主 '+loadout+'　副 '+Sim.weapons[p.slots.secondary].name;
-    let detail='同类枪仅在商店换装';
+    const loadout=primary?name(primary):'空';
+    let heading='主 '+loadout+'　副 '+name(p.slots.secondary);
+    let detail=s.mode==='survival'?'持有即可进化 · 可先用主枪过渡':'同类枪仅在商店换装';
     if(reserves){
       heading='火箭筒 · 余 '+p.stock.rocket.ammo+' 发';
-      detail='用尽回到'+Sim.weapons[primary||p.slots.secondary].name;
+      detail='用尽回到'+name(primary||p.slots.secondary);
     } else if(s.mode==='bomb') {
       heading=s.attack?'防守方':'进攻方';
       detail='胜 +3000　负 +'+Math.min(2900,1900+500*s.streak);
@@ -60,9 +65,8 @@
   }
   function render(s,shelf,message) {
     const survival=s.mode==='survival', upgrade=shelf==='growth';
-    const goods=upgrade?Growth.items(s).map(offer):[];
     const extra=survival && Workshop.extra(s,shelf);
-    const note=extra?extra.note:survival && shelf==='weapons'?'补给满匣 · 备弹无上限':survival?((forecast(s)||'每项最高 Lv.10')+' · 关店后倒计时 3 秒'):
+    const note=extra?extra.note:survival && shelf==='weapons'?'补给满匣 · 备弹无上限':survival?progress(s):
       s.mode==='bomb'?'光幕解除后商店关闭，存活保留装备':'护甲可挡一次感染，每回合重新配装';
     const title=survival?'第 '+s.wave+' 波完成 <span class="frozen"><span data-ui="pause"></span>战场冻结</span>':
       battlefield[s.mode]+' <span id="shopTimer"></span>';
@@ -70,13 +74,16 @@
     const timer=survival?'':'<div class="shopClock"><i id="shopBar"></i></div>';
     const trophy=survival&&s.treasures.last;
     const loot=trophy?trophy.name+(trophy.duplicate?' 补甲 +'+trophy.armor:' Lv.'+trophy.level)+'　':'';
-    const reward=loot+(survival&&s.bounty.result?Bounty.view(s).summary:'');
+    const unlocked=survival&&s.market.earnedWave===s.wave?s.market.unlocked:[];
+    const reward=loot+(unlocked.length?'已进化 '+unlocked.map(id=>Evolution.recipes[id].name).join('、'):
+      survival&&s.bounty.result?Bounty.view(s).summary:'');
     const clue=survival&&s.bounty.contracts.length?forecast(s)+' · 可在悬赏页接单':
-      survival&&s.wave===1?'天赋免费选能力和弹头 · 特殊道具买扳手':'';
+      survival&&s.wave===1&&s.market.tracked&&!s.market.manual?'第 5 波 '+Bosses.defs[Bosses.peek(s)].name+
+        ' · 推荐'+Sim.weapons[s.market.tracked].name+' · 进化页看配方':'';
     const summary=s.nuked?'炸弹清除 '+s.nuked+' 名 · 击败奖励已结算':s.recovered?'已回收 '+s.recovered+' 个弹药包':'';
     const info='<div class="shopFoot"><span id="shopInfo" role="status">'+(message||(upgrade&&(reward||clue||summary))||note)+'</span>'+
       '<button class="chip gold" data-cmd="back">'+(survival?'关店 · 下一波':'返回战场')+'</button></div>';
-    const list=extra?extra.body:shelf==='build'?inventory(s):upgrade?'<div id="goods">'+goods.join('')+'</div>':armory(s);
+    const list=extra?extra.body:shelf==='build'?inventory(s):upgrade?Workshop.market(s):armory(s);
     const body=timer+tab+list+info;
     return {body:body,title:title,style:(survival?'shop supply runShop':'shop')+(shelf==='weapons'?' armShop':'')};
   }

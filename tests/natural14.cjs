@@ -8,7 +8,7 @@ const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'artifacts');
 const entry=pathToFileURL(path.resolve(process.argv[2]||path.join(root,'dist','cat-strike.html'))).href;
-// 此种子第一波可选三连和焰芯，第三波出现工程学，第四波有速决悬赏。
+// 初始推荐蜂后双刺，第三波首刷可买机枪扳手。第五波以真实奖励解锁第二套配方。
 const seed=21;
 function pilot(seed) {
   const create=Sim.create,step=Sim.step;
@@ -37,8 +37,19 @@ function pilot(seed) {
     const keys={turn,tilt,fire,aim:near&&nearest>=4&&Math.abs(turn)<.12,
       jump:status.frames%24===0,right:nearest<4?(status.frames%32<16?.25:-.25):0,
       reload:!near&&p.ammo<w.mag*.4};
+    // 第六波靠近到猎蜂的 10 格索敌范围内，再扫射至第一批放飞。
+    if(s.wave===6&&p.weapon==='mg'&&!status.hive){
+      keys.fire=near&&nearest<9.5;
+      keys.forward=near&&nearest>6?.55:0;
+    }
     if(!p.ammo&&!p.reserve)keys.switchTo=Sim.slots(p).secondary;
+    if(s.wave===6&&status.hive&&!status.switched){keys.slot='secondary';status.switched=true;}
     step(s,keys,.1);
+    if(s.wave===6&&s.phase==='fight'){
+      const visuals=s.effects.filter(fx=>fx.form===p.weapon&&fx.life>.04&&fx.life<.19);
+      if(p.weapon==='mg'&&!status.hive&&visuals.length)status.stop=status.hive=true;
+      if(p.weapon==='pistol'&&!status.sting&&visuals.length===2)status.stop=status.sting=true;
+    }
     status.frames++;
     if(s.rogue.procs>status.activations){
       status.activations=s.rogue.procs;
@@ -63,27 +74,43 @@ async function main(){
   const click=sel=>p.locator(sel).first().tap();
   const tab=id=>click('[data-shelf="'+id+'"]');
   const buy=id=>click('[data-good="'+id+'"]');
-  async function tool(id){
-    await tab('workshop-'+id);
-    await buy(id);
-  }
   try{
     await p.goto(entry);
     await p.waitForFunction(()=>typeof render_game_to_text==='function'&&Achievements.ready());
     await p.addScriptTag({content:'const assert={ok(v){if(!v)throw Error("瞄准数据异常");}};'+visible.toString()+'\n'+track.toString()});
     await p.evaluate(pilot,seed);
     await click('[data-mode=survival]');await click('[data-value=easy]');await click('[data-cmd=start]');
-    for(let n=1;n<=5;n++){
+    for(let n=1;n<=6;n++){
       for(;;){
         await p.waitForFunction(()=>drive.stop||run.phase==='end'||Screens.current()==='shop',null,{timeout:30000});
         const stopped=await p.evaluate(()=>drive.stop);
         if(!stopped)break;
-        await shot('proc');await p.evaluate(()=>{drive.stop=false;});
+        const mode=await p.evaluate(()=>drive.sting?'sting':drive.hive?'hive':'proc');
+        if(mode!=='proc'){
+          const id=mode==='sting'?'pistol':'mg';
+          const lanes=await p.evaluate(k=>run.effects.filter(fx=>fx.form===k).map(fx=>fx.lane),id);
+          if(id==='pistol')assert.deepEqual(lanes.sort(),[-1,1]);
+          else assert(lanes.length>0);
+          const slot=p.locator('#weaponSlots button[data-weapon="'+id+'"]');
+          assert.equal(await slot.getAttribute('aria-pressed'),'true');
+          assert.equal(await slot.locator('[data-art="evo:'+id+'"]').count(),1);
+          assert.equal(await p.locator('#gun').innerText(),id==='mg'?'蜂巢机群':'蜂后双刺');
+        }
+        await shot(mode);await p.evaluate(()=>{drive.stop=false;});
       }
       const s=await state();
       console.log('清场',s.wave,s.phase,s.player.hp,'生命',s.player.kills,'击败',s.player.money,'金币',s.rogue.procs,'强化');
       assert.equal(s.phase,'buy');assert.equal(s.wave,n);assert(!s.player.dead);assert(!s.eng.towers.length);
+      if(n===6){
+        assert.deepEqual(new Set(s.evolved),new Set(['pistol','mg']));
+        assert.deepEqual(s.gadgets,['gdPrism']);
+        assert.equal(s.rogue.equipped.skill,'hunt');
+        break;
+      }
       if(n===5){
+        assert.deepEqual(s.evolved,['pistol']);
+        assert((await p.locator('#shopInfo').innerText()).includes('蜂后双刺'));
+        await shot('evolved');
         await tab('bounty');
         console.log(s.bounty.result);
         assert.equal(s.bounty.result.tier,'rush');
@@ -93,45 +120,45 @@ async function main(){
         assert.equal(s.bounty.free,1);assert.equal(s.bounty.offers.length,3);
         await shot('prize');await buy('bounty:'+s.bounty.offers[0].id);
         assert.equal((await state()).bounty.free,0);
-        break;
+        await tab('growth');
+        await buy('hunt');await buy('bell');
+        await tab('weapons');await buy('mg');await buy('ammo');
+        assert((await p.locator('#shopInfo').innerText()).includes('蜂巢机群')|| (await state()).evolved.includes('mg'));
+        await shot('weapons');await tab('evo');await tab('evo-mg');await shot('double');
+        await click('.shopFoot [data-cmd=back]');
+        continue;
       }
-      await tab('talents');
       if(n===1){
         assert(await p.locator('#rewardToast').isHidden());
-        assert(await p.locator('[data-shelf=album]').isVisible());
-        await shot('talents');
+        assert.equal(await p.locator('.stockCard').count(),6);
+        assert.equal(s.market.tracked,'pistol');
+        await shot('market');await tab('evo');await shot('recipe');await tab('growth');
+        await buy('triple');await buy('bounce');
+        assert.equal((await state()).player.money,s.player.money);
+        await tab('weapons');await buy('smg');
       }
-      for(const [kind,id] of [['skill','triple'],['round','fuse']]){
-        const ids=s.rogue.offers[kind], chosen=ids.includes(id)?id:ids[0];
-        await buy('learn:'+chosen);
-        if(chosen!==id){
-          await tab('album');await buy('equip:'+id);await tab('talents');
-        }
+      if(n===2){
+        for(const id of ['damage','haste','battery'])await buy(id);
       }
-      await tab('weapons');
-      if(n===1)await buy('smg');
-      if(n>1&&(await state()).player.reserve<110)await buy('ammo');
-      if(n>=3&&s.player.armor<27)await buy('armor');
-      if(n===2||n===3||n===4){
-        await tab('workshop');
-        if(n===2)for(let i=0;i<3;i++)await tool('gunKit');
-        if(n===3){
-          await tool('orbiter');await tab('growth');await buy('engineering');
-          assert.equal((await state()).levels.engineering,1);
-          await tab('workshop');
-          await tab('workshop-gunKit');await shot('workshop');
-        }
-        if(n===4){
-          await tool('medicKit');
-          await tab('bounty');await buy('bounty:rush');await shot('contract');
-        }
+      if(n===3){
+        await tab('weapons');await buy('ammo');await buy('armor');
+        await tab('growth');await buy('bounce');await buy('orbiter');await buy('refresh');
+        await tab('item-gunKit');await buy('gunKit');await shot('workshop');
+        assert.equal((await state()).rogue.levels.bounce,2);
       }
-      assert.deepEqual((await state()).rogue.equipped,{skill:'triple',round:'fuse'});
+      if(n===4){
+        for(const id of ['engineering','crit','battery','gdPrism'])await buy(id);
+        assert.equal((await state()).levels.engineering,1);
+        await tab('bounty');await buy('bounty:rush');await shot('contract');
+      }
+      assert.deepEqual((await state()).rogue.equipped,{skill:'triple',round:'bounce'});
       await click('.shopFoot [data-cmd=back]');
     }
-    const proof=await p.evaluate(()=>({...drive,seen:[...drive.seen],towers:run.eng.blueprints.gun,paid:run.bounty.result.gold}));
-    assert.deepEqual(proof.seen,['fuse']);assert(proof.shots>10&&proof.activations>0&&proof.captured);
-    console.log(proof);assert.deepEqual(proof.towers,[0,1,0]);assert(proof.bossTime<=20);assert.deepEqual(errors,[]);
+    const proof=await p.evaluate(()=>({...drive,seen:[...drive.seen],towers:run.eng.blueprints.gun}));
+    assert(proof.seen.includes('bounce'));assert(proof.shots>10&&proof.activations>0&&proof.captured);
+    console.log(proof);assert.deepEqual(proof.towers,[1,0,0]);assert(proof.bossTime<=20);
+    assert(proof.hive&&proof.sting);
+    assert.deepEqual(errors,[]);
   }catch(err){
     console.error(errors);await shot('error');throw err;
   }finally{await b.close();}

@@ -220,6 +220,9 @@ if (require.main === module) {
   require('../game/bounty.js');
   require('../game/bosses.js');
   require('../game/treasures.js');
+  require('../game/evolution.js');
+  require('../game/gadgets.js');
+  require('../game/market.js');
   require('../game/sim.js');
   Sim = window.Sim;
   main(process.argv[2]);

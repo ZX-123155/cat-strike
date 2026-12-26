@@ -9,33 +9,12 @@
 .rogueTabs .point{position:absolute;right:1rem;top:1rem;color:white;font-size:22rem;background:#c92f48;border:2rem solid #88283d;min-width:32rem;font-style:normal;border-radius:6rem;line-height:28rem;padding:0 3rem;text-shadow:2rem 2rem #943548;z-index:2}
 #panel.runShop #shopInfo{flex:1;line-height:1.2;min-width:0;padding-right:12rem;font-size:31rem}
 #panel.runShop .shopFoot>.chip{flex:0 0 390rem;font-size:36rem}
-.draftArea,.shopBench,.contractZone{height:430rem;margin-bottom:22rem;display:grid;gap:17rem;min-width:0}
-.draftArea{grid-template-rows:repeat(2,minmax(0,1fr))}
-.draftLine{display:grid;grid-template-columns:132rem repeat(3,minmax(0,1fr));gap:14rem}
-.draftCard,.folioCard,.toolCard,.jobCard{background:#fff7df;border:4rem solid #142849;border-radius:9rem;box-shadow:inset 0 5rem #fff, inset 0 -8rem #d6ba85,0 5rem #132d4d,0 10rem #122b472e;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5rem;padding:4rem 5rem 11rem;min-width:0}
-.draftCard:disabled,.folioCard:disabled,.jobCard:disabled{opacity:1;background:#d5e5ec;color:#455f77;border-color:#577088;box-shadow:inset 0 -7rem #abc6d5}
-.draftCard.equipped,.folioCard.equipped,.jobCard.equipped,.toolCard.current{background:#baf5e6;border-color:#0c5c65;color:#084457;box-shadow:inset 0 6rem #eafff5,inset 0 -8rem #68cfb0,0 5rem #154f64}
-.draftTag{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#225081;color:#fff8d8;border:5rem solid var(--ink);border-radius:8rem;gap:12rem;font-size:38rem}
-.round .draftTag{background:#69469a}
-.draftTag i,.draftTag small{font-style:normal;font-size:28rem;color:#ffdf62}
-.draftTag small{color:#dcf8ff}
-.draftCard>span{display:flex;align-items:center;gap:10rem}
-.draftCard canvas{width:72rem;height:72rem}
-.draftCard b{font-size:34rem}
-.draftCard em,.jobCard em{background:#165475;color:white;font:26rem/1.24 Fusion,"Microsoft YaHei",sans-serif;padding:3rem 9rem;border-radius:6rem;white-space:nowrap}
-.draftCard.round em{background:#613895}
-.draftCard small{font-size:26rem;color:#223b59;line-height:1.27;white-space:nowrap}
-.draftCard strong{font-size:30rem;color:#8c4108}
-.draftCard.equipped strong{color:#066658}
-.folio{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:13rem}
-.draftArea.album{grid-template-rows:56rem repeat(2,minmax(0,1fr));gap:13rem}
-.folioTabs{display:flex;gap:15rem;align-items:center}
-#panel .folioTabs .chip{flex:0 0 auto;height:52rem;--sz:3rem;padding:0 30rem 4rem;margin:0;font-size:27rem}
-.folioTabs span{font-size:29rem;color:#22517a;margin-left:auto}
-.folioCard{font-size:31rem}
-.folioCard canvas{width:64rem;height:64rem;display:block}
-.folioCard small{font-size:26rem}
-.folioCard:disabled:not(.equipped) canvas,.jobCard:disabled:not(.equipped) canvas{filter:grayscale(.7);opacity:.66}
+.shopBench,.contractZone{height:430rem;margin-bottom:22rem;display:grid;gap:17rem;min-width:0}
+.toolCard,.jobCard{background:#fff7df;border:4rem solid #142849;border-radius:9rem;box-shadow:inset 0 5rem #fff, inset 0 -8rem #d6ba85,0 5rem #132d4d,0 10rem #122b472e;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5rem;padding:4rem 5rem 11rem;min-width:0}
+.jobCard:disabled{opacity:1;background:#d5e5ec;color:#455f77;border-color:#577088;box-shadow:inset 0 -7rem #abc6d5}
+.jobCard.equipped,.toolCard.current{background:#baf5e6;border-color:#0c5c65;color:#084457;box-shadow:inset 0 6rem #eafff5,inset 0 -8rem #68cfb0,0 5rem #154f64}
+.jobCard em{background:#165475;color:white;font:26rem/1.24 Fusion,"Microsoft YaHei",sans-serif;padding:3rem 9rem;border-radius:6rem;white-space:nowrap}
+.jobCard:disabled:not(.equipped) canvas{filter:grayscale(.7);opacity:.66}
 .shopBench{grid-template-columns:minmax(0,1.24fr) minmax(0,1fr)}
 .toolGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:13rem}
 .toolCard{display:grid;grid-template-columns:38% 62%;grid-template-rows:50% 50%;gap:0;padding:6rem 4rem 12rem}
@@ -50,20 +29,17 @@
 .toolPane>b{font-size:39rem;color:var(--gold)}
 .toolPane>span,.toolPane>small{font-size:28rem;line-height:1.2}
 .toolPane>small{color:#bce7ff}
-.evolution,.toolPower{display:flex;align-items:center;justify-content:space-evenly;width:100%;background:#0b2341;border:4rem solid #46729b;border-radius:9rem;min-height:158rem;padding:5rem 2rem}
+.evolution{display:flex;align-items:center;justify-content:space-evenly;width:100%;background:#0b2341;border:4rem solid #46729b;border-radius:9rem;min-height:158rem;padding:5rem 2rem}
 .evolution>div{display:flex;flex-direction:column;align-items:center;min-width:26%;font-size:26rem;color:#d7ebfa}
 .evolution small{font-size:25rem;line-height:1.13}
 .evolution b{font-size:25rem;white-space:nowrap}
 .evolution canvas{width:68rem;height:68rem}
 .evolution i{font-style:normal;font-size:43rem;color:#88abca}
 .evolution .owned{color:#ffdc4f}
-.toolPower canvas{width:118rem;height:118rem}
-.toolPower small{display:block;font-size:27rem;margin-top:12rem}
 .toolButtons{width:100%;display:flex;gap:12rem}
 #panel .toolPane .toolButtons .chip{height:83rem;--sz:4rem;font-size:32rem;margin:0;flex:1 1 auto;padding:0 4rem 6rem;white-space:nowrap}
 #panel .toolPane .toolButtons .leadTower{font-size:29rem;flex:0 0 32%;--outline:#0b203e}
 #panel .toolPane .toolButtons .leadTower:not(.chosen){--face:#127976;--edge:#095465;--light:#36b9bc}
-#panel .toolPane .toolButtons .leadTower+.purchase{font-size:30rem}
 .toolPane .purchase canvas{width:40rem;height:40rem;margin-right:10rem}
 .contractZone{grid-template-rows:62rem minmax(0,1fr);gap:14rem}
 .contractZone>b{font-size:34rem;color:#17375c;display:flex;align-items:center;justify-content:center;line-height:1}
@@ -90,7 +66,7 @@
 .archive .jobCard em{justify-self:center;padding:2rem 18rem}
 #panel.runShop button:focus-visible{outline-color:#f47531}
 @media(hover:hover){
- .runShop :is(.toolCard,.draftCard,.folioCard,.jobCard):enabled:hover{border-color:#d7751a}
+ .runShop :is(.toolCard,.jobCard):enabled:hover{border-color:#d7751a}
 }
 
 /* 不占用开火或视角手势区。 */
@@ -115,8 +91,6 @@
 .hasContract #talentHud{font-size:24rem;gap:5rem}
 .hasContract #kitHud{white-space:normal;text-align:right;line-height:1.25;font-size:24rem}
 
-.folioCard.unseen{color:#4d6277;background:#d9e6ef;box-shadow:inset 0 -7rem #b3ccdb;border-color:#7895ab}
-.folioCard.unseen canvas{filter:grayscale(.85);opacity:.65}
 .runReport{display:grid;gap:15rem;margin-bottom:18rem}
 .pairNote,.loadoutGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10rem}
 .slotNote,.loadCell{display:flex;gap:8rem;align-items:center;border-radius:7rem;border:3rem solid #8babc4;padding:7rem;background:#c1d8e5}
@@ -193,6 +167,7 @@
 #bossGauge{position:relative;width:100%;height:14rem;border:3rem solid #091837;background:#07182c}
 #bossGauge i{display:block;height:100%;transform-origin:left center}
 #bossGauge:after{content:'';position:absolute;left:50%;top:-3rem;height:14rem;width:4rem;background:#fff7cb;box-shadow:0 0 0 2rem #102039}
-#bossGauge[data-guard]:not([data-guard=""]):before{content:attr(data-guard);position:absolute;right:calc(100% + 16rem);bottom:-5rem;border:3rem solid #50dcff;background:#102344f5;color:#8cf5ff;font-size:24rem;line-height:1.05;padding:6rem 10rem 8rem;white-space:nowrap;border-radius:6rem}
+#bossWard{display:inline-block;margin-left:14rem;vertical-align:4rem;background:#224365;color:#b8f5fc;font:24rem/1.08 Fusion,sans-serif;letter-spacing:0;box-shadow:inset 0 0 0 2rem #56b3cb;padding:4rem 9rem 6rem;border-radius:5rem}
+#bossWard.active{background:#85f7ff;color:#0e3157;box-shadow:inset 0 0 0 2rem #d6ffff;text-shadow:none}
 #bossAlert{position:absolute;top:calc(var(--head) + 148rem);left:50%;transform:translateX(-50%);font-size:27rem;line-height:1.18;background:#0c2340ed;color:#fff6e7;white-space:nowrap;letter-spacing:.25rem;border-left:8rem solid var(--tone);border-right:8rem solid var(--tone);border-radius:5rem;padding:6rem 13rem 8rem}
 .mapping #bossAlert,.wave-cleared #bossAlert{display:none}

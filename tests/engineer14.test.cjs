@@ -448,7 +448,7 @@ test('商店和倒计时不推进工程，结束移除实体与特效，保留�
 });
 
 // 再走真实商店、倒数、战斗、清场路径。站位和敌人属性由测试固定，扣血与奖励用 Sim 自身逻辑。
-for (const name of ['growth', 'rogue', 'bounty', 'bosses', 'treasures', 'sim']) require('../game/' + name + '.js');
+for (const name of ['growth', 'rogue', 'bounty', 'bosses', 'treasures', 'evolution', 'gadgets', 'market', 'sim']) require('../game/' + name + '.js');
 const { Sim } = window;
 function match(...orders) {
   const s = Sim.create('survival', 'dock', 5, 'attack', 731, 'normal');
@@ -458,7 +458,7 @@ function match(...orders) {
   s.player.money = 20000;
   for (const id of orders) {
     const before = s.player.money, price = E.items(s).find(row => row.id === id).price;
-    Sim.buy(s, id);
+    require('./market-fixture.cjs')(s,id);
     assert.equal(s.player.money, before - price);
   }
   assert(Sim.closeShop(s));

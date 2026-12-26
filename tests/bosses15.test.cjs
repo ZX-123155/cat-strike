@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 global.window={};
-for(const f of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim'])require('../game/'+f+'.js');
+for(const f of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+f+'.js');
 const {Sim:S,Bosses:B,Rogue:R}=window;
 const tick=(s,dt=1/60,input={})=>S.step(s,input,dt);
 const ids=['rhino','bear','owl','wolf','frog','queen'];
@@ -322,17 +322,17 @@ if(process.argv.includes('--play'))test('六位首领在真实前五波里的四
   function autoShop(s){
     const p=s.player;
     for(const k of ['skill','round']){
-      const ids=s.rogue.offers[k];
+      const item=window.Market.items(s).find(o=>o.kind===k&&!o.disabled&&!o.price);
       const pref=k==='skill'?'triple':'fuse';
-      S.buy(s,'learn:'+(ids.includes(pref)?pref:ids[0]));
-      if(s.rogue.levels[pref])S.buy(s,'equip:'+pref);
+      if(item)S.buy(s,item.id);
+      if(s.rogue.levels[pref]&&s.rogue.equipped[k]!==pref)S.buy(s,'equip:'+pref);
     }
     if(s.wave===1)S.buy(s,'smg');
     if(s.wave>1&&p.reserve<100)S.buy(s,'ammo');
     if(p.armor<30)S.buy(s,'armor');
-    if(s.wave===2)S.buy(s,'gunKit');
-    if(s.wave===3)S.buy(s,'orbiter');
-    if(s.wave===4)S.buy(s,'medicKit');
+    const preferred=['gunKit','orbiter','medicKit'].slice(0,s.wave-1);
+    const item=window.Market.items(s).find(o=>preferred.includes(o.id)&&!s.eng.levels[o.id]&&!o.disabled);
+    if(item)S.buy(s,item.id);
     S.closeShop(s);tick(s,3,{reload:true});
   }
   function play(seed,map,level,stats){

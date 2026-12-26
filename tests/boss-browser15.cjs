@@ -47,6 +47,9 @@ async function guide(p,mobile){
     assert.equal(await p.locator('.bossRoster canvas').count(),6);
     assert.equal(await p.locator('.bossPair [data-boss='+id+'] canvas').count(),2);
     assert.equal(await p.locator('.bossPrize [data-relic='+id+'] canvas').count(),1);
+    const slots=await p.locator('.prizePath [data-art] canvas').evaluateAll(list=>list.map(el=>el.parentElement.dataset.art));
+    const recipes=await p.evaluate(id=>Object.values(Evolution.recipes).filter(row=>row.relic===id).map(r=>'evo:'+r.id),id);
+    assert.deepEqual(slots,recipes);
     seen.add(await p.locator('.bossPrize b').textContent());
     await fit(p,'图鉴 '+id);
     if(id==='owl')await snap(p,mobile?'book-touch':'book');
@@ -169,6 +172,26 @@ async function battle(p,id,mobile){
       proof.push([data.ground,data.mini]);
     }
     if(stage===4)assert(data.live.length>0,id);
+    const shield=await p.evaluate(()=>{
+      const a=s15.actors.find(o=>o.bossId),g=Bosses.guard(s15,a),el=document.querySelector('#bossWard');
+      if(!g)return !el;
+      if(!el||el.classList.contains('active')!==g.active)return false;
+      const message=g.spec.name+' '+(g.active?'减伤 '+g.spec.percent+'%':'蓄能');
+      if(el.textContent!==message)return false;
+      const box=el.getBoundingClientRect();
+      const others=['contractHud','radarWrap','bossAlert','buy','pause','talentHud','kitHud','notice'];
+      return others.every(id=>{
+        const b=document.getElementById(id).getBoundingClientRect();
+        return b.right<=box.left||b.left>=box.right||b.bottom<=box.top||b.top>=box.bottom||!b.width||!b.height;
+      });
+    });
+    assert(shield,id+' 第 '+stage+' 帧护盾状态或位置不正确');
+    if(stage===1&&id==='bear'){
+      await p.evaluate(()=>{const a=s15.actors.find(o=>o.bossId);while(a.charge>.45)raw15(s15,{},1/60);});
+      await p.locator('#bossWard.active').waitFor();
+      assert.equal(await p.locator('#bossWard').textContent(),'炉甲 减伤 25%');
+      await snap(p,'bear-shield');
+    }
     if(stage===2&&id==='owl'){
       const before=await state(p);
       await click(p,'#pause');await click(p,'[data-cmd=intel]');

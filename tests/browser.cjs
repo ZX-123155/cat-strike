@@ -170,7 +170,7 @@ async function shopping(browser) {
   assert.equal(await p.locator('#shopTimer').count(),0);
   assert(await p.locator('.frozen').isVisible());
   await assertFit(p);await snap(p,'store');
-  const offers=()=>p.locator('#goods button').evaluateAll(list=>list.map(b=>b.dataset.good));
+  const offers=()=>p.locator('#goods [data-good]').evaluateAll(list=>list.map(b=>b.dataset.good));
   const first=await offers();assert.equal(new Set(first).size,6);
   await p.keyboard.down('w');
   await p.waitForTimeout(10500);
