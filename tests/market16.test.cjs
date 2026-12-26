@@ -8,7 +8,7 @@ const create=(seed=21,mode='easy',map='dock')=>S.create('survival',map,5,'attack
 const step=(s,input={},dt=1/60)=>S.step(s,input,dt);
 const clear=s=>{s.actors.forEach(a=>{a.dead=true;a.hp=0});step(s)};const advance=s=>{assert(S.closeShop(s));step(s,{},3)};
 
-const ids=Object.keys(V.recipes);
+const ids=Object.keys(V.recipes).filter(id=>id!=='rocket');
 function line(s){return M.items(s).map(o=>o.id);}
 function buy(s,id){
   const item=M.items(s).find(o=>o.id===id),before=s.player.money;
@@ -102,21 +102,21 @@ test('所有有上限的商品满级，四把可叠加扳手和两件补给仍�
   }
   for(const id of kits)assert.equal(s.eng.levels[id],20);
 });
-test('52 种天赋、12 种弹头、102 件特殊道具和16种强化均可从同一商店获得',()=>{
+test('100 种天赋、100 种弹头、500 件特殊道具和17种强化均可从同一商店获得',()=>{
   const s=create(),catalog=[...D.ids,...Object.keys(s.eng.levels),...Object.keys(R.skill),
     ...Object.keys(R.round),...Object.keys(s.growth.levels)];
-  assert.equal(new Set(catalog).size,182);
-  assert.equal(new Set(E.items(s).concat(D.items(s)).map(o=>o.name)).size,102);
-  assert.equal(new Set(Object.values(R.skill).map(d=>d[0])).size,52);
+  assert.equal(new Set(catalog).size,717);
+  assert.equal(new Set(E.items(s).concat(D.items(s)).map(o=>o.name)).size,500);
+  assert.equal(new Set(Object.values(R.skill).map(d=>d[0])).size,100);
   clear(s);s.player.money=1e10;
   const seen=new Set();
-  for(let i=0;i<500&&seen.size<catalog.length;i++){
+  for(let i=0;i<2500&&seen.size<catalog.length;i++){
     const offers=M.items(s);
     assert.equal(new Set(line(s)).size,6);
     for(const item of offers)if(catalog.includes(item.id)&&!seen.has(item.id)){
       buy(s,item.id);seen.add(item.id);
     }
-    if(i<499)S.buy(s,'refresh');
+    if(i<2499)S.buy(s,'refresh');
   }
   assert.deepEqual(catalog.filter(id=>!seen.has(id)),[]);
 });
@@ -143,7 +143,7 @@ function route(id,last='relic'){
   advance(s);
   const boss=s.actors.find(a=>a.bossId),p=s.player;
   assert.equal(boss.bossId,r.relic);
-  assert.equal(boss.hp,2715);
+  assert.equal(boss.hp,8145);
   for(const a of s.actors)if(a!==boss)a.dead=true;
   Object.assign(boss,{hp:1,x:p.x+1.8,y:p.y,cd:30});
   Object.assign(p,{a:0,pitch:0});

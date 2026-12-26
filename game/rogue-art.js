@@ -332,9 +332,12 @@
   }
   function icon(id) {
     if(cache[id])return cache[id];
-    if(id.startsWith('paw')&&window.TalentArt)return window.TalentArt.icon(id);
+    if((id.startsWith('paw')||id.startsWith('cap')&&id!=='capacity')&&window.TalentArt)return window.TalentArt.icon(id);
     if(id.startsWith('gd')&&window.GadgetArt)return window.GadgetArt.icon(id);
-    if(id.startsWith('evo:')&&window.EvoArt)return window.EvoArt.icon(id.slice(4));
+    if(id.startsWith('evo:')&&window.EvoArt){
+      const [,base,route='0',stage='3']=id.split(':');
+      return window.EvoArt.icon(base,Number(route),Number(stage));
+    }
     if(id==='orbiter')return turret('orbiter');
     const tower=/^(gun|flame|medic|gas)Tower([123])$/.exec(id);
     if(tower)return turret(tower[1],Number(tower[2]));

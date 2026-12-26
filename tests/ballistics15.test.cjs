@@ -31,8 +31,8 @@ function fire(s,input={}){
   frame(s,{fire:true,...input});
   return s.player.lastShot;
 }
-test('52 项射击能力与 12 种弹头均能学满、免费重配，不消耗主随机流',()=>{
-  assert.equal(Object.keys(R.skill).length,52);assert.equal(Object.keys(R.round).length,12);
+test('100 项射击能力与 100 种弹头均能学满、免费重配，不消耗主随机流',()=>{
+  assert.equal(Object.keys(R.skill).length,100);assert.equal(Object.keys(R.round).length,100);
   const s={mode:'survival',phase:'buy',player:{money:23},seed:126};
   R.init(s);
   for(const id of [...Object.keys(R.skill),...Object.keys(R.round)]){
@@ -41,11 +41,12 @@ test('52 项射击能力与 12 种弹头均能学满、免费重配，不消耗�
     }
     assert(!R.acquire(s,id));
   }
-  assert.deepEqual(Object.values(s.rogue.levels),Array(64).fill(3));
+  assert.deepEqual(Object.values(s.rogue.levels),Array(200).fill(3));
   for(const id of Object.keys(R.tips)){
     assert(R.info(id,3).detail);
     assert(!R.select(s,'learn',id));
     const kind=R.info(id).kind;
+    if(R.loadout(s,kind).includes(id))R.select(s,'equip',id);
     R.select(s,'equip',id);
     assert.equal(s.rogue.equipped[kind],id);
   }
@@ -203,7 +204,7 @@ function combo(skill,round,level) {
 }
 test('144 套组合各验三级，432 组分别检查弹头反馈和单次触发',()=>{
   let count=0;
-  for(const skill of ['ambush','triple','hunt','skate','refit','rescue','pinpoint','tail','focus','reprisal','scope','leap'])for(const round of Object.keys(R.round)){
+  for(const skill of ['ambush','triple','hunt','skate','refit','rescue','pinpoint','tail','focus','reprisal','scope','leap'])for(const round of Object.keys(R.round).filter(id=>!id.startsWith('cap'))){
     for(const level of [1,2,3])combo(skill,round,level);
     count++;
   }

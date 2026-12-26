@@ -5,6 +5,8 @@ global.window={};
 for (const name of ['bosses','rogue','treasures','evolution'])
   require('../game/'+name+'.js');
 const {Evolution:E,Rogue:R,Bosses:B,Treasures:T}=window;
+// 临时火箭筒在 paths17.test.cjs 通过实际弹体爆炸独立验证。
+const regular=Object.keys(E.recipes).filter(id=>id!=='rocket');
 const api={
   dist:(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),
   angle:(a,b)=>Math.atan2(b.y-a.y,b.x-a.x),
@@ -55,14 +57,15 @@ function step(s,frames=1){
 }
 
 test('十份唯一配方完整覆盖常驻武器，每种遗物都有初始、副武器或冲锋枪方案',()=>{
-  const rows=Object.values(E.recipes);
+  const rows=regular.map(id=>E.recipes[id]);
   const early=['knife','pistol','sheriff','frenzy','shorty','smg'];
   const ids=early.concat('rifle','mg','hmg','sniper');
-  assert.deepEqual(Object.keys(E.recipes).sort(),ids.sort());
+  assert.deepEqual(regular.slice().sort(),ids.sort());
   assert.equal(new Set(rows.map(r=>r.name)).size,10);
   assert.equal(E.recipes.pistol.relic,'queen');
   assert.deepEqual(new Set(early.map(id=>E.recipes[id].relic)),new Set(B.ids));
-  for(const [id,r] of Object.entries(E.recipes)){
+  for(const id of regular){
+    const r=E.recipes[id];
     assert.equal(id,r.id);
     assert.equal(R.info(r.skill).kind,'skill');
     assert.equal(R.info(r.round).kind,'round');
@@ -70,8 +73,8 @@ test('十份唯一配方完整覆盖常驻武器，每种遗物都有初始、�
     assert.match(r.color,/^#[0-9a-f]{6}$/i);
   }
 });
-test('每份配方逐项缺失均锁定，补齐即生效，所有权与材料等级保持原样',()=>{
-  for (const id of Object.keys(E.recipes)) for (const slot of ['weapon','skill','round','relic']) {
+test('每份默认配方逐项缺失均未到终阶，前两阶可实战，所有权与材料等级保持原样',()=>{
+  for (const id of regular) for (const slot of ['weapon','skill','round','relic']) {
     const s=game(), a=unit(1,2);
     s.actors=[a];
     s.player.weapon=id;
@@ -79,7 +82,9 @@ test('每份配方逐项缺失均锁定，补齐即生效，所有权与材料�
     assert.deepEqual(E.sync(s,api),[],id+slot);
     for(let i=0;i<10;i++) shoot(s,a);
     step(s,90);
-    assert.deepEqual(s.hits,[]);
+    assert.equal(E.stage(s,id),{weapon:0,skill:1,round:1,relic:2}[slot]);
+    if(slot==='weapon')assert.deepEqual(s.hits,[]);
+    else assert(s.hits.length>0,id+' '+slot);
     assert.equal(E.has(s,id),false);
     grant(s,id);
     s.phase='buy';
@@ -91,12 +96,12 @@ test('每份配方逐项缺失均锁定，补齐即生效，所有权与材料�
     assert.deepEqual([s.player,s.rogue,s.treasures,s.seed],before);
   }
 });
-test('同一遗物支持多件，切枪跨波保留，重开清空，临时武器不参与',()=>{
+test('同一遗物支持多件，切枪跨波保留，重开清空，临时武器不走常规扳机入口',()=>{
   const s=game(),a=unit(1,3);
   s.actors=[a];
-  for (const id of Object.keys(E.recipes)) grant(s,id);
+  for (const id of regular) grant(s,id);
   s.player.owned.push('rocket');
-  assert.deepEqual(E.sync(s,api),Object.keys(E.recipes));
+  assert.deepEqual(E.sync(s,api),regular);
   for(const id of ['rocket','launcher','claw','blade','toString','__proto__']){
     assert.equal(E.has(s,id),false);
     s.player.weapon=id;
@@ -108,7 +113,7 @@ test('同一遗物支持多件，切枪跨波保留，重开清空，临时武�
   E.end(s); s.wave++; E.begin(s); step(s,45);
   assert.deepEqual(s.hits,[]);
   E.init(s);
-  assert(Object.keys(E.recipes).every(id=>E.has(s,id)));
+  assert(regular.every(id=>E.has(s,id)));
   assert.deepEqual(E.sync(s,api),[]);
   assert.deepEqual(game().evolution.owned,{});
 });
@@ -133,10 +138,10 @@ test('非生存、非战斗、倒计时与阵亡拦截，时停中玩家的延�
   }
   const a=unit(1,2),s=evolved('sniper',a);
   s.freeze=5; shoot(s,a); step(s,21);
-  assert.deepEqual(s.hits,[[1,480]]);
+  assert.deepEqual(s.hits,[[1,1200]]);
 });
 test('击杀首领的实弹、后续弹丸与扳机回调不会补发刚获得的技能',()=>{
-  for (const id of Object.keys(E.recipes)){
+  for (const id of regular){
     const a=unit(1,2),s=game();
     s.actors=[a];
     s.player.weapon=id;
@@ -159,19 +164,19 @@ test('蜂后双刺按近邻分击，独敌和首领集火，拒绝伪目标、�
   assert.deepEqual(s.hits,[]);
   s.map.blocked.pop();
   shoot(s,a); E.hit(s,b,70,api); E.fire(s,true,api);
-  assert.deepEqual(s.hits,[[1,18],[3,18]]);
+  assert.deepEqual(s.hits,[[1,45],[3,45]]);
   a.kind='boss'; shoot(s,a);
-  assert.deepEqual(s.hits.at(-1),[1,54]);
+  assert.deepEqual(s.hits.at(-1),[1,135]);
   a.dead=true; a.hp=0; shoot(s,a);
-  assert.deepEqual(s.hits.at(-1),[3,36]);
+  assert.deepEqual(s.hits.at(-1),[3,90]);
 });
 test('赤角裁决先拆盾，按损失追加伤害且对大血量首领限幅',()=>{
   const a={...unit(1,3),shield:95,hp:1500}, s=evolved('sheriff',a);
   shoot(s,a);
-  assert.deepEqual(s.hits,[[1,94]]);
+  assert.deepEqual(s.hits,[[1,235]]);
   assert.equal(a.shield,0);
   a.maxHp=100000; a.kind='boss'; shoot(s,a);
-  assert.deepEqual(s.hits.at(-1),[1,426]);
+  assert.deepEqual(s.hits.at(-1),[1,1065]);
 });
 test('熔炉双吼以任一弹丸命中为准，整枪一次，近区翻倍，遮挡与扇角有效',()=>{
   const a=unit(1,2),b=unit(2,4,1),d=unit(4,3);
@@ -183,7 +188,7 @@ test('熔炉双吼以任一弹丸命中为准，整枪一次，近区翻倍，�
   for(let i=0;i<15;i++) E.hit(s,i%2?a:b,30,api);
   assert.deepEqual(s.hits,[]);
   E.fire(s,true,api); E.fire(s,true,api);
-  assert.deepEqual(s.hits,[[1,264],[2,132]]);
+  assert.deepEqual(s.hits,[[1,660],[2,330]]);
   assert.equal(s.effects.filter(e=>e.type==='flame').length,3);
 });
 test('雷牙幻影要求限时同目标连中，未命中与换目标会打断，追击重新检查视线',()=>{
@@ -194,11 +199,11 @@ test('雷牙幻影要求限时同目标连中，未命中与换目标会打断�
   shoot(s,b); step(s,7);
   assert.deepEqual(s.hits,[]);
   step(s);
-  assert.deepEqual(s.hits,[[2,56]]);
+  assert.deepEqual(s.hits,[[2,140]]);
   s.map.blocked=[[s.player,b]]; step(s,7);
   assert.equal(s.hits.length,1);
   s.map.blocked=[]; shoot(s,a); shoot(s,a); step(s,15);
-  assert.deepEqual(s.hits.slice(1),[[1,56],[1,56]]);
+  assert.deepEqual(s.hits.slice(1),[[1,140],[1,140]]);
 });
 test('毒沼喷泉停在原地，五跳后消散，毒泉只保留最新两处',()=>{
   const a=unit(1,3),b=unit(2,4),c=unit(3,5),s=evolved('smg',a,b,c);
@@ -206,9 +211,9 @@ test('毒沼喷泉停在原地，五跳后消散，毒泉只保留最新两处',
   for(let i=0;i<3;i++) shoot(s,a);
   assert.deepEqual(s.hits,[]);
   shoot(s,a);
-  assert.deepEqual(s.hits,[[1,28],[2,28]]);
+  assert.deepEqual(s.hits,[[1,70],[2,70]]);
   a.x=10; step(s,17); assert.equal(s.hits.length,2);
-  step(s,55); assert.deepEqual(s.hits.slice(2),Array(4).fill([2,28]));
+  step(s,55); assert.deepEqual(s.hits.slice(2),Array(4).fill([2,70]));
   assert.equal(s.evolution.run.pools.length,0);
   for(let x=1;x<=3;x++) { a.x=x; for(let i=0;i<4;i++) shoot(s,a); }
   assert.deepEqual(s.evolution.run.pools.map(p=>p.x),[2,3]);
@@ -218,13 +223,13 @@ test('霜翎月刃挥空仍能发出，朝向固定，跟随波前逐个命中�
   const s=evolved('knife',a,b,c,d,unit(5,4.55),unit(6,-1));
   s.map.blocked=[[s.player,c]];
   shoot(s);
-  assert.deepEqual(s.hits,[[1,104]]);
+  assert.deepEqual(s.hits,[[1,260]]);
   assert.equal(a.chill.strength,.5);
   a.x=3; s.player.a=Math.PI;
   step(s,9);
   assert.equal(s.hits.length,1);
   step(s,4);
-  assert.deepEqual(s.hits,[[1,104],[2,156]]);
+  assert.deepEqual(s.hits,[[1,260],[2,390]]);
   assert.equal(b.chill.strength,.25);
   assert.equal(s.evolution.run.waves.length,0);
 });
@@ -233,27 +238,27 @@ test('破阵战矛沿真实命中方向贯穿后排，不影响两旁、前排�
   const s=evolved('rifle',a,b,c,d,unit(5,.57,5),unit(6,0,12.02),unit(7,0,2));
   s.map.blocked=[[a,d]];
   shoot(s,a);
-  assert.deepEqual(s.hits,[[1,32],[2,52],[3,52]]);
+  assert.deepEqual(s.hits,[[1,80],[2,130],[3,130]]);
 });
 test('蜂巢机群按实际射击计数，六次落空也放飞，三次追击独立选择高生命敌人',()=>{
-  const a=unit(1,3,0,105),b=unit(2,4,0,100),c=unit(3,6);
+  const a=unit(1,3,0,265),b=unit(2,4,0,250),c=unit(3,6);
   const s=evolved('mg',a,b,c,unit(4,10.2));
   s.map.blocked=[[s.player,c]];
   for(let i=0;i<5;i++){ shoot(s); E.fire(s,false,api); }
   assert.deepEqual(s.hits,[]);
   shoot(s);
-  assert.deepEqual(s.hits,[[1,72]]);
+  assert.deepEqual(s.hits,[[1,180]]);
   step(s,15);
-  assert.deepEqual(s.hits,[[1,72],[2,72],[1,72]]);
+  assert.deepEqual(s.hits,[[1,180],[2,180],[1,180]]);
 });
 test('熔心重炮八连中升至满温并爆炸，落空与超时重置',()=>{
   const a=unit(1,3),b=unit(2,5),c=unit(3,4),s=evolved('hmg',a,b,c,unit(4,6));
   s.map.blocked=[[a,c]];
   for(let i=0;i<8;i++){shoot(s,a);step(s,6);}
-  assert.deepEqual(s.hits,[[1,6],[1,12],[1,18],[1,24],[1,30],[1,36],[1,42],[1,48],[1,140],[2,140]]);
+  assert.deepEqual(s.hits,[[1,15],[1,30],[1,45],[1,60],[1,75],[1,90],[1,105],[1,120],[1,350],[2,350]]);
   assert.deepEqual(s.blasts,[[1,2.6]]);
   shoot(s,a); shoot(s); shoot(s,a); step(s,19); shoot(s,a);
-  assert.deepEqual(s.hits.slice(-3),[[1,48],[1,6],[1,6]]);
+  assert.deepEqual(s.hits.slice(-3),[[1,120],[1,15],[1,15]]);
 });
 test('极光天镜定点预警，0.35秒后十字爆发，敌人可以离开中心或绕到墙后',()=>{
   const a=unit(1,4),b=unit(2,4,1.5),c=unit(3,7),d=unit(4,5),e=unit(5,4,-3);
@@ -262,6 +267,6 @@ test('极光天镜定点预警，0.35秒后十字爆发，敌人可以离开中�
   shoot(s,a); a.y=5; step(s,20);
   assert.deepEqual(s.hits,[]);
   step(s);
-  assert.deepEqual(s.hits,[[2,240],[3,240],[4,480]]);
+  assert.deepEqual(s.hits,[[2,600],[3,600],[4,1200]]);
   assert.equal(s.lines.length,4);
 });

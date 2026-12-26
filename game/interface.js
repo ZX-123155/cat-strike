@@ -6,8 +6,8 @@
   const key=id=>Keymap.key(id);
   const moveKeys=()=>['forward','left','back','right'].map(key).join('');
   const intro = {
-    survival: '每波逛六格商店，学天赋、换弹头。每 5 波击败首领，集齐材料进化武器。',
-    bomb: '10 秒买装备，光幕消失后到 A 或 B 长按安拆。AI 补位，先赢 3 回合。',
+    survival: '爆头击杀多拿 50% 金币。天赋和弹头各装 3 个，每 5 波击败首领取遗物。',
+    bomb: '10 秒备战，光幕消失后到 A 或 B 长按安拆。困难档多用掩体，步枪爆头可破满甲。先赢 3 回合。',
     bio: '10 秒备战，12 人随机选母体。连射可减速，近战可感染。最后 3 名人类可觉醒，选榴弹枪或重剑。'
   };
   const label = (id,text)=>{
@@ -90,8 +90,8 @@
       ['移动与转向','摇杆移动，另一侧上下左右滑动瞄准。拖开火键也能瞄准。拿刀最快，机枪最慢。'],
       ['瞄准与开火','停步开镜更准，移动、跳跃和连射增大散布。冲锋枪和副武器有距离衰减。'],
       ['随身武器','主副武器各带一把。点图标拿枪或拔刀，进商店更换同类枪。'],
-      ['弹药与补给','环形箭头换弹。生存清波自动开店，其他模式准备期点金币购物。'],
-      ['战场标记','小地图浅黄箭头是你，青色是队友，红色是敌人，绿色是感染者。'],
+      ['弹药与补给','环形箭头换弹。生存清波自动开店，买弹补满弹匣并增加 4 匣备弹。'],
+      ['战场标记','右上角播报从左往右为击杀者、武器、目标。金框代表与你有关。'],
       ['生化觉醒','剩 3 人可觉醒。榴弹开镜看橙色菱形预估落点，重剑能发出穿敌剑气。'],
       ['键鼠操作',moveKeys()+' 移动，右键拖动瞄准，左键或 '+key('fire')+' 开火。'+key('lookUp')+' / '+key('lookDown')+' 调高低，'+key('level')+' 回正。']
     ];
@@ -396,6 +396,23 @@
     label('objective',goal);
   }
   // 局内状态只在配置改变时重建图标，避免在战斗帧反复创建画布。
+  let lastFeed=null, feedCount=0;
+  function killFeed(s){
+    const feed=s.feed || [], el=$('killFeed');
+    if (feed[0]===lastFeed && feed.length===feedCount) return;
+    lastFeed=feed[0]; feedCount=feed.length;
+    el.hidden=!feedCount;
+    const toast=$('rewardToast');
+    if(feedCount)toast.style.setProperty('--feedTop',(122+52*feedCount)+'rem');
+    else toast.style.removeProperty('--feedTop');
+    el.innerHTML=feed.map(f=>{
+      const flag=f.head?'爆头':f.infected?'感染':'击杀';
+      const text=f.from+'用'+Sim.weapons[f.weapon].name+flag+'了'+f.to;
+      return '<div class="'+(f.ally?'blue':'red')+(f.personal?' personal':'')+'" aria-label="'+text+'">'+
+        '<b>'+f.from+'</b>'+icon(f.weapon)+'<i>'+flag+'</i><b>'+f.to+'</b></div>';
+    }).join('');
+    if (feed.length) UIArt.populate(el);
+  }
   function runHud(s){
     const box=$('runHud'), r=s.rogue, e=s.eng;
     const active=!!r && s.phase==='fight' && !s.player.dead;
@@ -408,18 +425,29 @@
     if(!active){$('rewardToast').classList.remove('belowTalents');return;}
     const skill=r.equipped.skill, shot=r.equipped.round;
     const bar=$('talentHud'), kit=$('kitHud');
-    const key=skill+'/'+shot;
+    const talents=r.slots.skill, rounds=r.slots.round;
+    const key=talents.join(',')+'/'+rounds.join(',');
     if(bar.dataset.pair!==key){
       bar.dataset.pair=key;
       bar.hidden=!skill&&!shot;
-      bar.innerHTML=[skill,shot].filter(Boolean).map(id=>icon(id)+'<b>'+Rogue.info(id).name+'</b>').join('<i>×</i>')+
+      const multi=talents.length>1||rounds.length>1;
+      bar.classList.toggle('multi',multi);
+      bar.innerHTML=[talents,rounds].filter(ids=>ids.length).map(ids=>ids.map(id=>
+        '<span title="'+Rogue.info(id).name+'" data-art="'+id+'"></span>'+(multi?'':'<b>'+Rogue.info(id).name+'</b>')).join('')).join('<i>×</i>')+
         '<em id="talentStatus"></em>';
       UIArt.populate(bar);
     }
     bar.classList.toggle('firing',r.flash>0);
+    const lit=r.flash>0?r.lit:null;
+    if(bar.lit!==lit||bar.litKey!==key){
+      bar.lit=lit;bar.litKey=key;
+      for(const cell of bar.querySelectorAll('span[data-art]')){
+        cell.classList.toggle('proc',!!lit&&lit.indexOf(cell.dataset.art)>=0);
+      }
+    }
     if(skill){
       const since=s.time-r.lastHit;
-      const text=r.breakUntil>s.time?'已打断':r.flash>0?'强化!':
+      const text=r.breakUntil>s.time?'已打断':r.flash>0?(lit&&lit.length>1?'联动×'+lit.length:'强化!'):
         Rogue.hint(s) || (skill==='triple'?(r.streak%3)+'/3':skill==='refit'?'余 '+(r.loaded===s.player.weapon?r.charges:0):
         skill==='ambush'?(r.quiet>=.4?'就绪':'蓄力'):s.time<r.ready?'冷却':
         skill==='hunt'?(since<=1.2?'换目标':'索敌'):skill==='skate'?(s.player.moving>.22?'就绪':'移动'):'近距');
@@ -465,7 +493,8 @@
     $('hpbar').style.backgroundColor=p.hp<p.maxHp*.3?'#ff604f':'#5ce590';
     $('hurt').classList.toggle('visible',p.flash>0);
     const gun=Sim.weapons[p.weapon];
-    label('gun',Evolution.has(s,p.weapon)?Evolution.recipes[p.weapon].name:gun.name);
+    const stage=Evolution.stage(s,p.weapon);
+    label('gun',stage?Evolution.recipe(s,p.weapon).name+(stage<3?['','Ⅰ','Ⅱ'][stage]:''):gun.name);
     label('bullets',gun.mag?p.ammo:'');
     label('stock',p.weapon==='rocket'?' 限定':gun.mag?' / '+p.reserve:p.weapon==='blade'?'剑气':'近战');
     $('bullets').style.color=p.ammo<=3?'#ffac45':'#fffbe6';
@@ -512,16 +541,17 @@
       const selected=String(weapon===p.weapon);
       if(el.getAttribute('aria-pressed')!==selected) el.setAttribute('aria-pressed',selected);
       const badge=el.firstElementChild;
-      const evolved=Evolution.has(s,weapon);
-      if(el.dataset.weapon===weapon && badge.textContent===hotkey && el.classList.contains('evolved')===evolved) continue;
+      const stage=Evolution.stage(s,weapon),evolved=stage>0;
+      const skin=evolved?'evo:'+weapon+':'+Evolution.route(s,weapon)+':'+stage:weapon||placeholders[id];
+      if(el.dataset.weapon===weapon && badge.textContent===hotkey && el.lastElementChild.dataset.art===skin)continue;
       el.classList.toggle('evolved',evolved);
       badge.textContent=hotkey;
       badge.classList.toggle('long',hotkey.length>1);
       el.dataset.weapon=weapon;
       el.disabled=!weapon;
-      el.title=slotNames[id]+' · '+(weapon?(evolved?Evolution.recipes[weapon].name:Sim.weapons[weapon].name)+' ['+hotkey+']':'空位，在商店装备');
+      el.title=slotNames[id]+' · '+(weapon?(evolved?Evolution.recipe(s,weapon).name+' '+stage+'阶':Sim.weapons[weapon].name)+' ['+hotkey+']':'空位，在商店装备');
       el.setAttribute('aria-label',el.title);
-      const art=el.lastElementChild, icon=evolved?'evo:'+weapon:weapon || placeholders[id];
+      const art=el.lastElementChild, icon=skin;
       if(art.dataset.art!==icon) {
         art.dataset.art=icon;
         UIArt.populate(el);
@@ -529,7 +559,7 @@
     }
   }
   function update(s,aim,force) {
-    header(s);runHud(s);stats(s);hints(s,aim);
+    header(s);killFeed(s);runHud(s);stats(s);hints(s,aim);
     if(force||s.time<mapTick||s.time-mapTick>=.067){View.map(s);mapTick=s.time;}
   }
   window.Screens = {setup:setup, close:close, help:help, pause:pause, end:end, shop:shop,

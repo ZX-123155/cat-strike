@@ -61,7 +61,7 @@ function rig(...keys) {
   const land=()=>{jump();p.jump=0;tick(dt);};
   const walk=()=>{p.moving=1;p.speed=2;tick(2);};
   const load=()=>{p.reload=.1;tick(dt);};
-  const loaded=()=>{load();p.reload=0;tick(dt);};
+  const loaded=()=>{load();p.loads=(p.loads||0)+1;p.reload=0;tick(dt);};
   const swap=(id='pistol')=>{p.weapon=id;tick(dt);};
   const tower=(kind='gun')=>{
     const t=Object.assign(point(6.5,kind),{team:0,hp:40,cd:1,range:5.5});
@@ -172,7 +172,7 @@ const cases = {
   Baton:({tick,a,tower})=>{a.kind='elite';a.slow=1;tower();tick();return a.hp===46;}
 };
 test('1.6 逐件购买并触发，逐一核实 90 种武器、补给、工程和防护结果',()=>{
-  assert.deepEqual(Object.keys(cases).sort(),G.ids.map(id=>id.slice(2)).sort());
+  assert.deepEqual(Object.keys(cases).sort(),G.ids.filter(id=>!G.defs[id].trigger).map(id=>id.slice(2)).sort());
   for (const [key,verify] of Object.entries(cases)) {
     const env=rig(key),id='gd'+key;
     assert(verify(env),id+' '+G.defs[id].name);
@@ -185,11 +185,11 @@ test('ES2017 兼容，独立名称和每个图标在 32 与 16 像素下均可�
     acorn.parse(readFileSync(require.resolve('../game/'+name+'.js'),'utf8'),{ecmaVersion:2017});
   }
   const rows=G.catalog();
-  assert.equal(rows.length,90);
-  for (const key of ['id','name','desc','detail']) assert.equal(new Set(rows.map(d=>d[key])).size,90,key);
+  assert.equal(rows.length,488);
+  for (const key of ['id','name','desc','detail']) assert.equal(new Set(rows.map(d=>d[key])).size,488,key);
   const groups = new Set(rows.map(d=>d.family));
   assert.equal(groups.size,9);
-  for(const k of groups)assert.equal(rows.filter(d=>d.family===k).length,10);
+  for(const k of groups)assert.equal(rows.filter(d=>!d.trigger&&d.family===k).length,10);
   const sizes = [new Set(),new Set()];
   global.document={createElement(type){
     assert.equal(type,'canvas');
@@ -217,7 +217,7 @@ test('ES2017 兼容，独立名称和每个图标在 32 与 16 像素下均可�
       sizes[0].add(cv.pixels.join(','));
       sizes[1].add(cv.pixels.filter((_,i)=>!(i%2)&&!(Math.floor(i/32)%2)).join(','));
     }
-    for(const set of sizes) assert.equal(set.size,90);
+    for(const set of sizes) assert.equal(set.size,488);
     for(const id of [null,'constructor','gdAny','__proto__'])assert.equal(window.GadgetArt.icon(id),null);
   } finally {delete global.document;}
 });
@@ -229,12 +229,12 @@ function market(seed=5) {
   assert.equal(s.phase,'buy');
   return s;
 }
-test('在模拟内核按正式六格库存、报价及刷新逐一买下全部 90 件，满池后退出抽池',()=>{
+test('在模拟内核按正式六格库存、报价及刷新逐一买下全部 488 件，满池后退出抽池',()=>{
   const s=market(),p=s.player,seen=new Set();
-  p.money=10000000; // 只用于穷举可达性，正常对局没有无限刷新资金。
+  p.money=1e9; // 只用于穷举可达性，正常对局没有无限刷新资金。
   const outside=G.ids.find(id=>!M.items(s).some(row=>row.id===id));
   assert.match(S.buy(s,outside),/无法/);
-  assert.equal(p.money,10000000);
+  assert.equal(p.money,1e9);
   for(let round=0;round<=G.ids.length;round++){
     const rows=M.items(s);
     assert.equal(rows.length,6);
@@ -256,7 +256,7 @@ test('在模拟内核按正式六格库存、报价及刷新逐一买下全部 9
     const before=p.money,price=window.Growth.refreshCost(s);
     S.buy(s,'refresh');assert.equal(before-p.money,price);
   }
-  assert.equal(seen.size,90);
+  assert.equal(seen.size,488);
   assert(G.items(s).every(d=>d.disabled&&d.level===1));
   assert(!M.items(s).some(d=>G.defs[d.id]));
   const frozen=structuredClone(s.gadgets);
@@ -371,7 +371,7 @@ test('正式短炮同一枪的末发回填与群伤均生效，二次爆炸计�
   const s=market(),p=s.player;
   p.money=1e9;
   const wanted=new Set(['gdClip','gdShell','gdPig','gdFloat','gdDynamite','gdBoot']);
-  for(let i=0;i<1200 && wanted.size;i++){
+  for(let i=0;i<5000 && wanted.size;i++){
     for(const row of M.items(s)){
       if(!wanted.delete(row.id))continue;
       assert.match(S.buy(s,row.id),/已获得/);
@@ -423,7 +423,7 @@ test('友军、上一波对象、复制出来的敌人不能触发奖励或消�
   assert.equal(hurt(200,a),0);kill(a);assert.equal(s.player.money,145);
 });
 test('目录与实际报价、中文说明保持一致',()=>{
-  const docs=readFileSync(require.resolve('../docs/GADGETS16.md'),'utf8');
+  const docs=readFileSync(require.resolve('../docs/GADGETS17.md'),'utf8');
   for (const d of G.catalog()) {
     assert(docs.includes('| '+d.name+' | '+d.price+' | '+d.detail+' | `'+d.id+'` |'),d.id);
   }

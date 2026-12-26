@@ -90,7 +90,7 @@ test('六图四档前十五波均只有首领波生成一名，查看下位不�
         if(group.length){
           const [a]=group;
           assert.equal(a.bossId,forecast);
-          const n=wave-1,expected=Math.round(650*(1+.08*n+.0045*n*n))*3;
+          const n=wave-1,expected=Math.round(650*(1+.08*n+.0045*n*n))*9;
           assert.equal(a.hp,expected);assert.equal(a.maxHp,expected);
           assert.equal(a.stage,1);assert.equal(s.bounty.active.boss,a.id);
           assert.equal(s.bosses.last,forecast);

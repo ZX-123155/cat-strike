@@ -38,7 +38,7 @@ async function check() {
 }
 
 function inspect(){
-  const ids=Object.keys(Evolution.recipes),errors=[],images={};
+  const ids=Object.keys(Evolution.recipes).filter(id=>id!=='rocket'),errors=[],images={};
   const report={icons:0,models:0,frames:0,clear:0,flashes:0,knife:0,combat:0};
   function ok(value,message){if(!value)errors.push(message);}
   function pixels(cv){
@@ -166,8 +166,8 @@ function inspect(){
     }
     ok(diff(frame(id,0,0,0,cap,cap).a,idle)===0,id+' 动作结束仍有残影');
   }
-  ok(EvoArt.icon('rocket')===Art.icon('rocket'),'临时武器图标错误');
-  ok(!diff(pixels(EvoArt.weapon('rocket',0,0,0,4)),pixels(Art.weapon('rocket',0,0,0,4))),'临时武器枪模错误');
+  ok(EvoArt.icon('rocket',0,0)===Art.icon('rocket'),'临时武器图标错误');
+  ok(!diff(pixels(EvoArt.weapon('rocket',0,0,0,4,0,0,0)),pixels(Art.weapon('rocket',0,0,0,4))),'临时武器枪模错误');
   report.icons=icons.size;report.models=models.size;
   ok(ids.length===10&&icons.size===10&&models.size===10&&sights.size===9,'图标、枪模或瞄具重复');
   images.gallery=gallery.canvas.toDataURL();images.actions=actions.canvas.toDataURL();

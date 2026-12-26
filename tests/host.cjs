@@ -10,7 +10,7 @@ const sdk = path.join(root, 'node_modules', '@skillbuilder', 'miniapp-simulator'
 const files = {
   '/jszip.js': path.join(root, 'node_modules', 'jszip', 'dist', 'jszip.min.js'),
   '/sw.js': path.join(sdk, 'dist', 'sw', 'miniapp-simulator-service-worker.js'),
-  '/release.zip': path.join(root, 'dist', 'xhs-cat-strike.zip')
+  '/release.zip': path.join(root, 'artifacts', 'xhs-cat-strike-'+require('../package.json').version+'.zip')
 };
 for(const f of fs.readdirSync(path.join(sdk,'lib'))) {
   if (/^index\.js$|^(index|options)-[\w-]+\.mjs$/.test(f)) files['/'+f]=path.join(sdk,'lib',f);
@@ -78,7 +78,7 @@ async function main() {
     await frame.locator('[data-mode="survival"]').tap();
     assert.equal(await frame.locator('.mapSet .map').count(),6);
     await frame.locator('[data-cmd="intel"]').tap();
-    assert.equal(await frame.locator('button[data-enemy]').count(),10);
+    assert.equal(await frame.locator('button[data-enemy]').count(),12);
     await frame.locator('[data-enemy="frost"]').tap();
     assert.match(await frame.locator('#intelTip').innerText(),/25%/);
     await page.screenshot({path:path.join(out,'host-intel.png')});

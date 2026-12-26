@@ -24,8 +24,8 @@
     const next=Bosses.peek(s),held=s.player.owned,book=Evolution.recipes;
     let best='',score=-Infinity;
     for(const id of Object.keys(book)){
-      if(Evolution.has(s,id))continue;
-      const r=book[id],ready=s.treasures.levels[r.relic],have=held.includes(id),lv=s.rogue.levels;
+      if(id==='rocket'||Evolution.has(s,id))continue;
+      const r=Evolution.recipe(s,id),ready=s.treasures.levels[r.relic],have=held.includes(id),lv=s.rogue.levels;
       if(!ready&&r.relic!==next)continue;
       const value=(ready?8:0)+(have?4:0)+Number(!!lv[r.skill])+Number(!!lv[r.round])-
         (have?0:window.Sim.weapons[id].price/4000);
@@ -41,7 +41,7 @@
     m.tracked=m.manual?(id==='off'?'':id):plan(s);
     m.priority=!!m.tracked;
     if(!m.tracked)return m.manual?'已暂停追踪 · 下批随机抽取':'已恢复自动推荐';
-    const r=Evolution.recipes[m.tracked];
+    const r=Evolution.recipe(s,m.tracked);
     return '追踪 '+r.name+' · '+(!s.rogue.levels[r.skill]||!s.rogue.levels[r.round]?'下批优先出现缺少的材料':'天赋和弹头已齐');
   }
   function talent(s,kind,previous,focus){
@@ -50,7 +50,8 @@
     if(!ids.length)return null;
     const pool=ids.filter(id=>!previous.has(id));
     const preferred=focus&&focus[kind];
-    const current=s.rogue.equipped[kind];
+    const active=Rogue.loadout(s,kind).filter(id=>pool.includes(id));
+    const current=active.length>1?choose(m,active):active[0];
     // 没有待学材料时给当前搭配留升级机会，避免大池淹没常用天赋。
     const id=preferred&&!lv[preferred]?preferred:
       pool.includes(current)&&random(m)<.19?current:choose(m,pool.length?pool:ids);
@@ -62,7 +63,7 @@
     const m=s.market,refreshes=s.growth.refreshes;
     const previous=new Set(m.offers.map(o=>o.id));
     if(!m.manual||Evolution.has(s,m.tracked)){m.manual=false;m.tracked=plan(s);}
-    const focus=(m.priority||refreshes%3===0)&&Evolution.recipes[m.tracked];
+    const focus=(m.priority||refreshes%3===0)&&Evolution.recipe(s,m.tracked);
     m.priority=false;
     const offers=Growth.items(s).map(i=>Object.assign(i,{kind:'growth',cap:10}));
     for(const k of ['skill','round']){
@@ -129,10 +130,12 @@
     if(!item||item.disabled)return fail;
     let result;
     if(item.kind==='skill'||item.kind==='round'){
+      const old=Rogue.loadout(s,item.kind);
       if((item.price===0&&!m.free[item.kind])||!Rogue.acquire(s,id))return fail;
       if(item.price===0)m.free[item.kind]--;
       p.money-=item.price;
-      result='已装备 '+item.name+' Lv.'+(1+item.level);
+      const replaced=old.length===Rogue.limit&&!old.includes(id)?Rogue.info(old[0]).name:'';
+      result='已装备 '+item.name+' Lv.'+(1+item.level)+(replaced?' · 换下 '+replaced:'');
     }else{
       const before=p.money;
       const source=item.kind==='growth'?Growth:owns(s.eng.levels,id)?Engineer:Gadgets;

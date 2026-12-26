@@ -11,10 +11,55 @@
     night = ['#152240','#324971','#6d90bd'];
   const colors = {跑酷:cyan,枪械:gold,侦察:plum,护卫:blue,救护:leaf,工事:gold,捕猎:red,补给:milk,共鸣:rose};
 
+  // 条件徽记每格 2×2 像素，缩到 16px 后仍各占完整的一像素。白色主体，亮色标出动作方向。
+  const signs = {
+    Vault:   '..ww../.wwww./wwwwww/..ww../..ww../.++++.',
+    Air:     '+....+/.+..+./..ww../.wwww./ww..ww/...+..',
+    Sprint:  '....w./++..ww/..ww../++..ww/....w./++++..',
+    Blade:   '....ww/...www/..www./+ww.../.++.../w.+...',
+    Brake:   'ww..ww/ww..ww/ww..ww/ww..ww/....../++++++',
+    Draw:    '...++./w..++./ww...+/wwww../www.../ww....',
+    Focus:   '.wwww./ww..ww/w.++.w/w.++.w/ww..ww/.wwww.',
+    Spare:   '..++../w.++.w/w....w/www..w/wwwwww/.wwww.',
+    Refill:  '+....+/.++++./..++../w....w/w....w/wwwwww',
+    Burst:   'ww..ww/ww..ww/..++../..++../ww..ww/ww..ww',
+    Flank:   '..w..w/.ww.ww/ww.ww./.ww.ww/..w..w/...+..',
+    Siege:   '..++../w....w/w.ww.w/w.ww.w/w....w/..++..',
+    Sight:   '..ww../.w..w./w.++.w/wwwwww/....../++++++',
+    Alert:   '..ww../.wwww./.wwww./..ww../....../..++..',
+    Close:   'ww..ww/ww..ww/ww++ww/ww++ww/ww..ww/ww..ww',
+    Rear:    '...w../..ww../.wwwww/wwwwww/.ww.../..w..+',
+    Heavy:   'wwwwww/ww++ww/.w++w./..ww../.w..w./+....+',
+    Dodge:   '..ww../...www/.+ww../.wwww./ww..w./....ww',
+    Crisis:  '.wwww./wwwwww/ww++ww/ww++ww/.wwww./..ww..',
+    Recovery:'..+.../..+.../w.+.w./ww+ww./.w+w.w/.w+w.w',
+    Fever:   '...+../..++../w.+.w./ww.ww./wwwww./.www..',
+    Bare:    'ww..ww/w..+.w/w.+..w/.w+.w./.+ww../+.....',
+    Nest:    'w.ww.w/wwwwww/.wwww./.w++w./.w++w./wwwwww',
+    Escort:  '...++./..+++./.ww.../wwww../.ww.../w..w..',
+    Build:   '.w..w./.w++w./.wwww./..ww../.ww.../ww....',
+    Drone:   'ww..ww/..ww../.wwww./ww++ww/.wwww./w....w',
+    Far:     'w...w./.w...w/wwwwww/.w...w/w...w./..++..',
+    Hunt:    'w....w/.w..w./.w++w./.w++w./.w..w./w....w',
+    Giant:   'w.++.w/ww++ww/wwwwww/wwwwww/....../.wwww.',
+    Head:    '.wwww./w.++.w/w.++.w/.wwww./..ww../.wwww.',
+    Twin:    'w..w../ww.ww./ww.ww./ww.ww./ww.ww./.+..+.',
+    Start:   'w....w/.w..w./..ww../..ww../.+..+./+....+',
+    Dry:     '...w../..www./..www./..www./..www./..+++.',
+    Loot:    '.wwww./w....w/wwwwww/..++../.w..w./w....w',
+    First:   'w++++w/wwwwww/.wwww./..ww../..ww../.wwww.',
+    Crit:    '..++../w.++.w/.wwww./.wwww./w.++.w/..++..',
+    Talent:  '.w..w./.w..w./w.++.w/..++../.wwww./.wwww.',
+    Frost:   'w.ww.w/.wwww./ww++ww/ww++ww/.wwww./w.ww.w',
+    Ember:   'w...+./ww.++./.w.+.+/ww.+++/ww.+++/ww.++.',
+    Relay:   '...w../wwwww./...w../..+.../.+++++/..+...'
+  };
+
   function icon(id) {
     if (typeof id !== 'string' || !window.Gadgets || !window.Gadgets.defs[id]) return null;
     if (cache[id]) return cache[id];
-    const pal = colors[window.Gadgets.defs[id].family], [d,c,h] = pal;
+    const item = window.Gadgets.defs[id];
+    const pal = colors[item.family], [d,c,h] = pal;
     const px = Array(1024);
     function r(x,y,w,k,color) {
       for (let j = Math.max(1,y); j < Math.min(30,y+k); j++) {
@@ -90,7 +135,179 @@
       b(7,12,18,16,p[0]);b(7,12,18,13,p[1]);r(9,13,3,6,p[2]);
     }
 
-    switch (id.slice(2)) {
+    // 左下物件按战斗效果绘制。右上留给触发徽记，图案主体落在左侧和底部。
+    function gadget(part) {
+      switch (part) {
+        case 'Chain':
+          for (const [x,y] of [[18,23],[10,16],[6,9]]) {
+            orb(x,y,6,cyan);o(x,y,3,3,night[0]);
+          }
+          bolt(12,17);r(24,23,5,2,gold[1]);break;
+        case 'Darts':
+          for (const [x,y] of [[2,6],[12,16]]) {
+            rod(x+2,y+10,x+10,y+2,5,tin);
+            r(x+5,y,8,3,red[1]);r(x+10,y,3,8,red[1]);
+            r(x,y+7,3,6,gold[1]);r(x,y+10,6,3,gold[1]);
+          }
+          star(6,24);break;
+        case 'Saw':
+          for (const [x,y] of [[5,11],[11,7],[21,17],[17,24],[6,23],[3,17]]) {
+            line(x,y,x+4,y-2,5,tin[2]);
+          }
+          orb(12,18,10,tin);orb(12,18,7,red);orb(12,18,3,night);
+          r(21,24,8,2,red[1]);break;
+        case 'Wheel':
+          for (const [x,y] of [[5,11],[18,25]]) {
+            orb(x,y,4,gold);orb(x,y,2,red);
+          }
+          orb(12,18,10,plum);orb(12,18,7,night);
+          for (const [x,y] of [[8,11],[18,21],[6,22]])line(12,18,x,y,3,cyan[1]);
+          orb(12,18,4,cyan);break;
+        case 'Maul':
+          rod(8,13,22,26,7,milk);plate(2,5,13,17,tin);plate(2,4,13,6,plum);
+          plate(2,18,13,6,plum);r(6,11,5,5,gold[1]);star(24,21);break;
+        case 'Falcon':
+          for (let i=0;i<5;i++)line(3,6+i*3,13,14+i*2,3, i%2 ? milk[2] : milk[1]);
+          o(13,20,9,7,milk[0]);o(14,19,8,6,white);r(19,20,8,4,gold[1]);r(19,23,4,3,gold[0]);
+          r(13,16,4,5,ink);line(9,14,16,17,2,red[1]);break;
+        case 'File':
+          rod(4,25,13,14,8,milk);rod(10,16,15,7,10,tin);
+          for (let j=0;j<3;j++)line(8+j*2,13-j*3,14+j*2,16-j*3,2,night[1]);
+          plate(13,20,14,8,blue);r(18,19,3,6,ink);r(16,24,4,3,ink);star(25,18);break;
+        case 'Lance':
+          rod(5,25,18,12,7,plum);rod(4,18,12,26,5,gold);
+          for(let j=0;j<10;j++)r(8+Math.floor(j/2),16-j,Math.floor(8-j/2),2,j%3?cyan[1]:white);
+          star(6,8);r(18,21,10,2,cyan[2]);r(15,25,8,2,plum[1]);break;
+        case 'Snow':
+          for (const [x,y] of [[12,6],[12,28],[3,12],[3,24],[22,24],[22,12]]) {
+            rod(12,18,x,y,5,cyan);orb(x,y,3,blue);
+          }
+          orb(12,18,6,cyan);star(12,18,white);break;
+        case 'Chime':
+          orb(11,7,5,red);orb(12,25,4,gold);o(12,16,8,9,gold[0]);
+          o(11,16,7,8,gold[1]);r(5,13,12,8,gold[1]);r(7,11,3,6,gold[2]);
+          plate(2,20,21,6,gold);r(25,18,3,5,white);r(24,25,5,2,red[1]);break;
+        case 'Swarm':
+          orb(6,11,5,cyan);orb(14,12,5,cyan);line(5,21,2,23,3,white);
+          o(12,20,10,7,ink);o(12,19,9,6,gold[1]);
+          for (const x of [7,12])r(x,14,2,11,ink);
+          r(17,17,3,4,ink);r(17,17,1,1,white);r(21,21,6,2,white);break;
+        case 'Spikes':
+          plate(2,21,25,7,milk);
+          for (const [x,y] of [[6,12],[13,6],[21,16]]) {
+            for(let k=y;k<23;k++) {
+              const w = Math.floor((k-y)*4/(23-y));r(x-w,k,2*w+1,1,tin[0]);r(x,k,w+1,1,tin[2]);
+            }
+            r(x-2,23,5,2,red[1]);
+          }
+          break;
+        case 'Orbit':
+          o(13,22,12,6,red[0]);o(13,21,12,5,red[1]);o(13,21,9,3,night[0]);
+          for(const [x,y] of [[6,16],[12,12],[19,23]]) {
+            line(x,y,x+1,y-6,3,red[1]);orb(x,y,5,red);o(x,y+1,2,3,gold[2]);
+          }
+          break;
+        case 'Storm':
+          for (const [x,y] of [[7,15],[10,10],[16,16]])orb(x,y,6,blue);
+          b(4,13,16,6,blue[1]);r(6,9,6,3,cyan[2]);bolt(12,22);
+          line(5,21,3,26,2,cyan[1]);line(22,21,20,26,2,cyan[1]);break;
+        case 'Return':
+          rod(6,7,4,24,8,red);rod(4,24,22,19,8,red);
+          r(2,10,7,3,gold[1]);line(16,18,18,24,3,gold[1]);star(5,23);
+          r(11,9,2,7,white);r(21,25,7,2,red[2]);break;
+        case 'Ward':
+          for(let y=0;y<22;y++) {
+            const w = y<13 ? 10 : 22-y;
+            r(12-w,7+y,2*w+1,1,blue[0]);r(14-w,8+y,2*w-3,1,blue[1]);
+          }
+          o(10,16,6,7,milk[2]);o(13,14,5,6,blue[1]);star(19,19);break;
+        case 'Drum':
+          plate(2,14,21,14,red);o(12,15,10,5,gold[1]);o(12,14,9,4,milk[2]);
+          for (const x of [6,12,18])line(x,20,x+2,24,2,gold[1]);
+          rod(4,6,13,14,4,milk);orb(4,6,4,gold);r(25,19,3,4,white);break;
+        case 'Wing':
+          for(let i=0;i<5;i++)rod(4+i,5+5*i,17+i*2,20+i,6,i%2 ? cyan : tin);
+          orb(19,22,6,blue);star(19,22);break;
+        case 'Tonic':
+          plate(5,3,10,6,milk);plate(6,8,8,8,tin);orb(11,20,10,leaf);
+          plus(11,19);orb(23,23,4,cyan);break;
+        case 'Vial':
+          rod(4,26,10,20,4,tin);rod(8,22,17,13,11,leaf);
+          rod(12,11,20,19,5,tin);line(6,17,13,24,2,white);
+          o(23,24,3,4,cyan[1]);r(22,19,2,4,cyan[2]);break;
+        case 'Plate':
+          plate(2,6,12,19,tin);plate(7,11,14,17,blue);
+          for(const y of [17,22])line(10,y,18,y-2,3,cyan[2]);
+          orb(23,22,5,leaf);r(20,21,7,2,white);r(23,19,2,7,white);break;
+        case 'Magnet':
+          plate(2,10,21,18,red);r(8,8,9,13,ink);r(9,8,7,12,night[0]);
+          for (const x of [2,16])plate(x,8,7,8,tin);
+          bolt(11,11);r(5,20,2,4,white);break;
+        case 'Clip':
+          plate(3,8,13,20,night);plate(5,4,9,7,gold);
+          for (const y of [12,16,20]) r(6,y,7,2,tin[1]);
+          plate(15,18,11,11,blue);r(18,20,5,3,white);r(18,24,5,2,white);break;
+        case 'Pack':
+          for(const [x,y] of [[3,8],[10,5],[17,13]]) {
+            plate(x,y,7,13,gold);r(x+2,y,3,5,red[2]);
+          }
+          plate(2,16,24,13,milk);plate(8,18,11,8,red);r(12,19,3,5,gold[2]);break;
+        case 'Coin':
+          b(5,5,10,7,milk[1]);r(4,10,13,3,red[1]);o(11,20,10,8,milk[0]);o(10,19,9,7,milk[1]);
+          coin(12,20);coin(22,23);break;
+        case 'Fish':
+          plate(3,12,20,16,milk);r(6,18,14,2,milk[0]);r(6,22,14,2,milk[0]);
+          o(9,11,7,5,cyan[1]);o(6,10,2,2,ink);r(11,8,2,6,cyan[0]);
+          rod(18,19,25,26,4,blue);rod(18,26,25,19,4,blue);break;
+        case 'Tool':
+          rod(6,6,13,18,7,tin);rod(13,6,8,18,6,tin);orb(10,17,4,gold);
+          rod(8,19,4,26,6,red);rod(13,19,20,26,6,red);star(23,20);break;
+        case 'Cell':
+          plate(5,3,8,7,tin);plate(2,7,15,21,night);
+          for (const y of [12,16,20,24]) r(5,y,9,2,leaf[1]);
+          bolt(18,20);r(24,20,4,2,white);break;
+        case 'Scout':
+          for(let i=0;i<20;i++){
+            const w = i<8 ? i : Math.floor((20-i)*.7);
+            r(10-w,4+i,w*2+1,1,red[1]);r(10,4+i,w+1,1,gold[1]);
+          }
+          r(9,5,2,19,milk[2]);r(4,11,13,2,milk[2]);
+          line(10,23,15,26,2,white);line(15,26,22,21,2,white);orb(23,20,4,red);break;
+        case 'Burst':
+          for (const [x,y] of [[3,14],[10,9],[17,17]]) {
+            plate(x,y,8,12,red);r(x+2,y+3,4,6,gold[1]);r(x+3,y+4,2,4,gold[2]);
+          }
+          star(6,7);star(24,19,white);break;
+        case 'Fang':
+          for(let y=0;y<21;y++) {
+            const w = 13-Math.floor(y*.6);
+            r(3+Math.floor(y*.6),7+y,w,1,milk[0]);
+            r(5+Math.floor(y*.6),7+y,w-2,1,milk[2]);
+          }
+          plate(2,5,14,8,red);r(5,7,8,2,gold[1]);
+          o(21,24,4,4,red[1]);r(20,18,3,5,red[1]);r(20,22,2,2,white);break;
+        case 'Needle':
+          for(const [x,y] of [[3,17],[5,24],[11,28]]) {
+            rod(x,y,x+10,y-11,4,tin);line(x,y,x+3,y-3,3,rose[1]);
+          }
+          star(24,23,cyan[2]);break;
+      }
+    }
+    function sign(key) {
+      b(15,1,16,16,ink);
+      b(16,2,14,14,d);
+      r(17,2,12,1,c);
+      r(16,4,1,9,c);
+      const rows = signs[key].split('/');
+      for (let j=0;j<6;j++) for (let i=0;i<6;i++) {
+        const pixel = rows[j][i];
+        if (pixel!=='.') r(17+i*2,3+j*2,2,2,pixel==='w' ? white : c);
+      }
+    }
+    if (item.effect) {
+      gadget(item.effect);
+      sign(item.trigger);
+    } else switch (id.slice(2)) {
       // 跑酷。鞋跟、羽翼和动态线条给出运动方向。
       case 'Boot':
         r(2,14,9,3,gold[1]);r(5,10,7,2,white);r(3,20,9,2,red[1]);

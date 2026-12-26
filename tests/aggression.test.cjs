@@ -65,7 +65,7 @@ test('不允许射击时，生存普通兵主动压近后的停步位置仍有�
   [4.3, 3.3, 2.3].forEach((value, i) => near(stops[i], value, .025));
 });
 
-test('简单敌人重新看见中距离目标后再观察，近身直接反击，各档均不会隔墙射击', () => {
+test('中距离破视野后重新瞄准，近身直接反击，各档均不会隔墙射击', () => {
   for (const mode of ['survival', 'bomb', 'bio']) for (const level of levels) {
     const { s, a, p } = duel(mode, level, 6);
     a.cd = .5;
@@ -77,8 +77,8 @@ test('简单敌人重新看见中距离目标后再观察，近身直接反击�
     s.map.grid[1][4] = 0;
     a.think = 0;
     step(s);
-    assert.equal(a.cd === 0, level === 'easy');
-    step(s, .22);
+    assert.equal(a.cd === 0, mode!=='survival'||level==='easy');
+    step(s, .24);
     assert.ok(a.cd > 0);
     if (level !== 'easy') continue;
     s.map.grid[1][4] = 1;

@@ -6,7 +6,7 @@ const {createHash} = require('node:crypto');
 const assert = require('node:assert/strict');
 const {zipSync,unzipSync} = require('fflate');
 const {parse} = require('acorn');
-const root=path.resolve(__dirname,'..'), src=path.join(root,'game'), dist=path.join(root,'dist');
+const root=path.resolve(__dirname,'..'), src=path.join(root,'game'), dist=path.join(root,'artifacts');
 const files=fs.readdirSync(src).sort(), data=Object.create(null);
 const allowed=/^[a-z0-9_-]+\.(js|css|html|woff2|webp|json)$/;
 assert.deepEqual(files.filter(f=>f.endsWith('.html')),['index.html']);
@@ -44,7 +44,7 @@ assert(archive.length<=10*1024*1024 && total<=30*1024*1024 && files.length<=2000
 assert.deepEqual(Object.keys(payload).sort(),files);
 for(const name of files) assert(data[name][0].equals(payload[name]));
 fs.mkdirSync(dist,{recursive:true});
-const dest=path.join(dist,'xhs-cat-strike.zip');
+const dest=path.join(dist,'xhs-cat-strike-'+require('../package.json').version+'.zip');
 fs.writeFileSync(dest,archive);
 console.log(path.relative(root,dest),files.length+' files',archive.length+' bytes',total+' uncompressed');
 console.log('SHA256',createHash('sha256').update(archive).digest('hex'));

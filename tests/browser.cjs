@@ -166,7 +166,8 @@ async function shopping(browser) {
   await p.waitForTimeout(280);
   const arrival=await state(p);
   assert.equal(arrival.phase,'buy');assert.equal(arrival.player.kills,5);
-  assert.equal(arrival.player.money,1300);assert.equal(arrival.timer,0);
+  assert.equal(arrival.headGold%100,0);assert(arrival.headGold<=500);
+  assert.equal(arrival.player.money,1300+arrival.headGold);assert.equal(arrival.timer,0);
   assert.equal(await p.locator('#shopTimer').count(),0);
   assert(await p.locator('.frozen').isVisible());
   await assertFit(p);await snap(p,'store');
@@ -179,7 +180,7 @@ async function shopping(browser) {
   assert.equal(still.screen,'shop');assert.equal(still.steps,arrival.steps);
   assert.equal(still.time,arrival.time);assert.deepEqual(still.player,arrival.player);
   await tap('[data-good=refresh]');
-  assert.equal((await state(p)).player.money,1200);
+  assert.equal((await state(p)).player.money,arrival.player.money-100);
   const changed=await offers();assert.notDeepEqual(first.slice().sort(),changed.slice().sort());
   await tap('[data-good='+changed[0]+']');
   const paid=await state(p);

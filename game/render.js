@@ -782,7 +782,7 @@
     const a=arcEnd(e.x,e.y,e.z,e.fromPlayer),b=arcEnd(e.tx,e.ty,e.tz,e.toPlayer);
     if(!a || !b || Math.max(a.x,b.x)<-16 || Math.min(a.x,b.x)>W+16) return;
     const repel=e.kind==='thorns',bounce=e.kind==='bounce',t=clamp(1-e.life/(e.max||.22),0,1);
-    const form=e.form,recipe=form&&Evolution.recipes[form];
+    const form=e.form,recipe=form&&Evolution.paths[form]&&Evolution.paths[form][e.route||0];
     const beamColor=raysColor[e.kind];
     const color=recipe?recipe.color:beamColor||(bounce?'#ffcf46':repel?'#ff417e':'#32d5ff');
     const glow=recipe||beamColor?color+'55':bounce?'#dc7c0759':repel?'#ed247057':'#1962ff77';
@@ -1151,20 +1151,21 @@
     const recoil = Math.min(1, p.shot / (p.weapon==='blade' ? .36 : .105));
     if (!sniper) {
       const stride = moving && !aim ? Math.sin(s.time * 10) * 2.5 : Math.sin(s.time*2)*.75;
-      const model=Evolution.has(s,p.weapon)?EvoArt:Art;
-      const gun = model.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0, p.ammo, p.reserve);
+      const stage=Evolution.stage(s,p.weapon), model=stage?EvoArt:Art;
+      const gun = model.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0, p.ammo, p.reserve,
+        Evolution.route(s,p.weapon),stage);
       const h = Math.ceil(Math.min(H * 1.07, W * .725)), w = Math.round(h * 16 / 9);
       const x=Math.round(mid - w / 2 + stride), y=H-h+Math.round(Math.abs(stride)+1);
       c.drawImage(gun,x,y,w,h);
       if (window.Charms && Sim.weapons[p.weapon].mag) Charms.hang(c,s,x,y,w,h,zoomed,recoil);
     } else {
-      const radius = Math.floor(H * .46),ice=Evolution.has(s,'sniper');
+      const radius = Math.floor(H * .46),ice=Evolution.stage(s,'sniper');
       c.fillStyle = 'rgba(6,14,29,.95)'; c.beginPath(); c.rect(0,0,W,H); c.arc(mid,sight,radius,0,tau,true); c.fill('evenodd');
       c.strokeStyle = '#091933'; c.lineWidth = 3; c.beginPath(); c.arc(mid,sight,radius,0,tau); c.stroke();
       if(ice){
-        c.strokeStyle='#51e1ff'; c.lineWidth=1; c.beginPath(); c.arc(mid,sight,radius-3,0,tau); c.stroke();
+        c.strokeStyle=Evolution.recipe(s,'sniper').color; c.lineWidth=1; c.beginPath(); c.arc(mid,sight,radius-3,0,tau); c.stroke();
         for(const a of [-1,1])for(const b of [-1,1]){
-          for(let n=0;n<5;n++)rect(mid+a*(16+n),sight+b*(16+n),2,2,'#9bf9ff');
+          for(let n=0;n<5;n++)rect(mid+a*(16+n),sight+b*(16+n),2,2,Evolution.recipe(s,'sniper').color);
         }
       }
       rect(mid-radius,sight,2*radius,1,'#091933');

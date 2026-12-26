@@ -45,7 +45,7 @@ const advance = (s, dt = frame) => E.tick(s, dt, api);
 test('工程学随强化货架抽取，十级退出抽池。没有工程学属性的旧场景按零处理', () => {
   const s = shop(), p = s.player;
   assert.equal(E.items(s).length, 12);
-  assert.equal(G.details(s).length, 16);
+  assert.equal(G.details(s).length, 17);
   assert(!E.items(s).some(row => row.id === 'engineering'));
   assert.equal(E.preview(s, 'engineering', api), null);
   assert.match(E.buy(s, 'engineering'), /无法/);

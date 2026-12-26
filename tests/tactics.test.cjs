@@ -72,6 +72,7 @@ test('生存、爆破、生化在第一发后失去视线，后续弹不能隔�
   for (const mode of ['survival', 'bomb', 'bio']) {
     const { s, p, a } = firingLine(mode, 'normal');
     step(s);
+    if(mode!=='survival')step(s,.17);
     assert.equal(a.roundsFired, 1);
     assert.ok(a.burst > 0);
     const hp = p.hp;
@@ -84,6 +85,7 @@ test('生存、爆破、生化在第一发后失去视线，后续弹不能隔�
     s.fields.clear();
     a.think = 0;
     step(s);
+    for(let i=0;i<20&&a.roundsFired===1;i++)step(s);
     assert.equal(a.roundsFired, 2);
   }
 });
@@ -290,6 +292,7 @@ test('20v20 有两名远点侦察员，左右路口不重复预留，买枪和�
     a.x = 13.5;
     a.y = 10.5;
     p.y = 13.5;
+    p.hp=p.maxHp=10000; // 不让交互结束后的击杀提前结束观测。
     a.cd = 100;
     if (side === 'attack') { s.bomb = s.map.sites[s.route]; s.timer = 30; }
     step(s, 2);

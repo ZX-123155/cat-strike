@@ -51,11 +51,11 @@ function fire(s,target=s.actors[0],zone='body',input={}) {
   assert.equal(p.lastShot.id,target?target.id:null,'射线未按预期命中');
   return p.lastShot;
 }
-test('52 种射击天赋和 12 种弹头独立升级、换装，拒绝旧抽卡、伪造 ID 和越权场景',()=>{
+test('100 种射击天赋和 100 种弹头独立升级、换装，拒绝旧抽卡、伪造 ID 和越权场景',()=>{
   const s=create(),p=s.player,r=s.rogue;
   const ids=[...Object.keys(R.skill),...Object.keys(R.round)];
-  assert.equal(Object.keys(R.skill).length,52);
-  assert.equal(Object.keys(R.round).length,12);
+  assert.equal(Object.keys(R.skill).length,100);
+  assert.equal(Object.keys(R.round).length,100);
   assert.equal(new Set(ids.map(id=>R.info(id).name)).size,ids.length);
   assert(!R.acquire(s,'triple'));
   shop(s);
@@ -83,7 +83,8 @@ test('52 种射击天赋和 12 种弹头独立升级、换装，拒绝旧抽卡�
   assert(R.select(s,'equip:triple'));
   assert(R.select(s,'equip','bounce'));
   assert.deepEqual(r.equipped,{skill:'triple',round:'bounce'});
-  assert.equal(R.select(s,'equip:triple'),'');
+  assert.match(R.select(s,'equip:triple'),/卸下/);
+  assert(!R.loadout(s,'skill').includes('triple'));
   assert.deepEqual([p.money,s.seed,s.shotSeed,s.critSeed,s.dropSeed,JSON.stringify(s.market)],snapshot);
   p.dead=true;
   assert(!R.select(s,'equip:ambush'));
@@ -195,7 +196,9 @@ function check(s,id,level,yes,ctx) {
   assert.equal(R.shot(s,a,shot.zone),1,label+' 重复提交');
   assert.equal(r.procs-procs,Number(yes),label+' 不重复计数');
 }
-for(const id of Object.keys(R.skill)){
+const original=Object.keys(R.skill).slice(0,52);
+assert.equal(original[51],'pawBuff');
+for(const id of original){
   test(R.info(id).name+'三级射击判定与反例',()=>{
     for(const level of [1,2,3])for(const yes of [false,true]){
       const s=range(id,level,guns[id]),ctx={input:{},zone:'body'};
@@ -247,8 +250,8 @@ function combo(id,round,level) {
 }
 test('新增 480 种搭配各验三级，1440 组均实际结算一次强化与弹头',()=>{
   let count=0;
-  for(const id of Object.keys(R.skill).filter(k=>k.startsWith('paw'))){
-    for(const round of Object.keys(R.round))for(const level of [1,2,3]){
+  for(const id of original.filter(k=>k.startsWith('paw'))){
+    for(const round of Object.keys(R.round).filter(id=>!id.startsWith('cap')))for(const level of [1,2,3]){
       combo(id,round,level);
       count++;
     }

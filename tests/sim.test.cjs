@@ -64,7 +64,7 @@ test('生存三档下，追击、首次反应、射击间隔随难度变化', ()
     const a = s.actors[0], cd = a.cd;
     assert.equal(s.difficulty, level);
     assert.equal(s.player.hp, 100);
-    assert.equal(a.hp, 50);
+    assert.equal(a.hp, 150);
     step(s, .25);
     a.cd = 0;
     step(s, 1 / 60);
@@ -117,9 +117,11 @@ test('两种生存地图均可在起点击中首敌、获得金币、换弹、�
     assert.equal(s.alive[1], 7);
     assert.equal(Sim.target(s).id, 1);
     assert.equal(new Set(s.units.map(a => a.x + ',' + a.y)).size, 8);
-    step(s, .24, { fire: true });
+    p.pitch=Sim.aimAt(s,s.actors[0],'head');
+    step(s, .24, { fire: true,aim:true });
+    assert.equal(p.lastShot.headGold,85);
     assert.equal(p.kills, 1);
-    assert.equal(p.money, 170);
+    assert.equal(p.money, 255);
     assert.equal(p.ammo, 10);
     assert.ok(p.hit > 0);
     Sim.buy(s, 'rifle');
@@ -128,16 +130,16 @@ test('两种生存地图均可在起点击中首敌、获得金币、换弹、�
     assert.ok(p.reload > 0 && p.reload < 1);
     step(s, .85);
     assert.equal(p.ammo, 12);
-    assert.equal(p.reserve, 46);
+    assert.equal(p.reserve, 58);
     Sim.buy(s, 'ammo');
-    assert.equal(p.money, 170);
-    assert.equal(p.reserve, 46);
+    assert.equal(p.money, 255);
+    assert.equal(p.reserve, 58);
     for (const a of s.actors) a.dead = true;
     step(s, 1 / 60);
     assert.equal(s.phase, 'buy');
     Sim.buy(s, 'ammo');
-    assert.equal(p.money, 275);
-    assert.equal(p.reserve, 94);
+    assert.equal(p.money, 360);
+    assert.equal(p.reserve, 106);
     p.money = 9000;
     for (const id of ['rifle', 'mg', 'sniper']) {
       const old = p.money;
@@ -167,7 +169,7 @@ test('格墙阻挡命中及移动，贴墙滑移时跳跃可自动落地', () =>
     assert.equal(Sim.target(s), null);
     step(s, .26, { fire: true, jump: true, forward: 1 });
     assert.ok(p.jump > 0);
-    assert.equal(a.hp, 50);
+    assert.equal(a.hp, 150);
     step(s, .48, { forward: 1, right: .1 });
     assert.ok(p.x < 5 && p.y > 10.5);
     assert.equal(p.jump, 0);
@@ -216,7 +218,11 @@ test('盾牌吸收正面伤害，背身承受完整伤害，狙击枪可直接�
   const old = a.hp;
   step(s, .04, { fire: true });
   assert.equal(a.hp, old - 26);
+  const shield=a.shield, left=a.hp;
   step(s, .3, { switchTo: 'sniper', fire: true });
+  assert.equal(a.shield,shield);
+  assert.equal(a.hp,left-Sim.weapons.sniper.damage);
+  step(s, 1, { fire:true, aim:true });
   assert.ok(a.dead);
 });
 
@@ -282,6 +288,7 @@ test('安放需持续操作，离开或松开重置，进攻全灭但装置未�
   const s = bomb();
   waitShop(s);
   Object.assign(s.player, s.map.sites[0]);
+  for(const a of s.actors)a.cd=15; // 单独观察交互计时，排除点位交火。
   step(s, 1, { use: true });
   assert.equal(s.action, '安放');
   approx(s.progress, .4);

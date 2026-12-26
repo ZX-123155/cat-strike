@@ -108,13 +108,18 @@ test('单格窄道没有侧移空间时稳住射线，丢失视线立即停火',
   }
 });
 
-test('爆破和生化只支援正在开火的近处队友，多人已压制时分散目标', () => {
+test('爆破和生化支援准备开火的近处队友，多人已压制时分散目标', () => {
   for (const mode of ['bomb', 'bio']) {
     const { s, p, squad, other, step } = focus(Sim, mode);
     step();
     assert.deepEqual(squad.map(b => s.units[b.target] === p), [true, true, true, false], mode);
     assert.equal(s.units[squad[3].target], other);
-    assert.ok(squad.every(b => b.roundsFired === 1));
+    assert.ok(squad.every(b=>b.roundsFired===0));
+    step(.17);
+    assert.equal(squad[0].roundsFired,1);
+    // 反应时间内对手可能已横移，允许首轮重新选择更近的目标。
+    step(.23);
+    assert.ok(squad.every(b=>b.roundsFired>=1));
     const idle = focus(Sim, mode, 2);
     idle.a.cd = 5;
     idle.step();
@@ -130,6 +135,7 @@ test('集火时自己看不见队友的目标就射击另一人，近身威胁�
     step();
     if (hidden) assert.equal(s.units[squad[0].target], p);
     assert.equal(s.units[squad[1].target], other);
+    for(let i=0;i<16&&!squad[1].roundsFired;i++)step();
     assert.equal(squad[1].roundsFired, 1);
   }
 });
@@ -139,7 +145,7 @@ test('守方打断可见的安放者，遮挡后转火最近的其他攻击者',
   a.y = 11.3;
   Object.assign(s.map.sites[s.route], { x: p.x, y: p.y });
   s.operator = p.id;
-  step(frame, { use: true });
+  step(.2, { use: true });
   assert.equal(s.units[a.target], p);
   assert.equal(a.roundsFired, 1);
   block(10, 10);
@@ -230,7 +236,9 @@ test('不可能档三模式及大型爆破更早接战，四档友军起步和�
       p.x = a.x + d;
       if (mode === 'bio') { a.x = 5.5; p.x = a.x + d; }
       step();
-      return { shots: a.roundsFired, think: a.think };
+      const think=a.think;
+      if(mode!=='survival')step(.083);
+      return { shots: a.roundsFired, think };
     });
     assert.deepEqual(rows.map(r => r.shots), [0, 1], mode + size);
     if (mode !== 'survival') assert.ok(rows[0].think > rows[1].think);

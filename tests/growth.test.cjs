@@ -15,7 +15,7 @@ require('../game/gadgets.js');
 require('../game/market.js');
 require('../game/sim.js');
 const { Growth: G, Sim } = window;
-const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','chain','thorns','magnet','reload','engineering'];
+const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','chain','thorns','magnet','capacity','reload','engineering'];
 const inventory = s => G.items(s).map(o => o.id);
 function store(seed = 109) {
   const s = Sim.create('survival', 'dock', 5, 'attack', seed);
@@ -177,14 +177,14 @@ test('首级、续购、下一波价格来自同一结算规则，差一个金�
   }
 });
 
-test('实际购买全部160级，核对累计倍率、即时生命、满级移出抽池及补位消耗品', () => {
+test('实际购买全部170级，核对累计倍率、即时生命、满级移出抽池及补位消耗品', () => {
   const s = store(700), p = s.player;
   p.money = 10000000;
   p.hp = 40;
   assert.deepEqual(G.stats(s), { speed: 1, crit: 0, regen: 0, health: 100, damage: 1, blast: 0,
     burn: 0, slow: 0, poison: 0, haste: 1, chain: 0, thorns: 0, magnet: 0, leech: 0, reload: 1, engineering: 0 });
   let total = 0;
-  for (let round = 0; round < 100 && total < 160; round++) {
+  for (let round = 0; round < 100 && total < 170; round++) {
     const cards = G.items(s);
     assert.equal(new Set(inventory(s)).size, 2);
     for (const card of cards.filter(o => ids.includes(o.id))) {
@@ -197,7 +197,8 @@ test('实际购买全部160级，核对累计倍率、即时生命、满级移�
     }
     Sim.buy(s, 'refresh');
   }
-  assert.equal(total, 160);
+  assert.equal(total, 170);
+  assert.equal(Sim.capacity(p),27);
   assert.equal(p.hp, 190);
   assert.deepEqual(G.stats(s), { speed: 1.4, crit: .4, regen: 6, health: 250, damage: 2, blast: .6,
     burn: 50, slow: .5, poison: 30, haste: 1.5, chain: .8, thorns: 2.5, magnet: 4, leech: .05, reload: 1.8, engineering: 10 });
@@ -210,7 +211,7 @@ test('实际购买全部160级，核对累计倍率、即时生命、满级移�
   for (const id of ['patch','kit','plate','vest','rounds','supply']) require('./market-fixture.cjs')(s,id);
   assert.equal(p.hp, p.maxHp);
   assert.equal(p.armor, 50);
-  assert.equal(p.reserve, 60);
+  assert.equal(p.reserve, Sim.capacity(p)*5);
   assert.ok(G.items(s).find(o=>o.id==='supply').sold);
   assert.ok(G.items(s).find(o=>o.id==='supply').disabled);
   assert.ok(Object.values(G.levels(store())).every(n => n === 0));
@@ -221,7 +222,7 @@ test('十二类敌人首波基数、第五波首领和百波增长曲线符合�
     runner: [42,14], bomber: [62,52], medic: [58,5], flamer: [54,5], elite: [125,12], toxic: [50,5], frost: [52,6] };
   for (const [kind, [hp,damage]] of Object.entries(base)) {
     let prev = G.enemy(1, kind);
-    assert.deepEqual(prev, { hp, damage });
+    assert.deepEqual(prev, { hp:hp*3, damage });
     for (let i = 2; i <= 100; i++) {
       const next = G.enemy(i, kind);
       assert.ok(next.hp > prev.hp && next.damage >= prev.damage);
@@ -230,7 +231,7 @@ test('十二类敌人首波基数、第五波首领和百波增长曲线符合�
     }
     assert.ok(G.enemy(5, kind).damage > damage);
   }
-  assert.deepEqual(G.enemy(5, 'boss'), { hp: 2715, damage: 19 });
+  assert.deepEqual(G.enemy(5, 'boss'), { hp: 8145, damage: 19 });
 });
 
 test('特殊兵首次出场按实际波数成长，精英与首领分开结算', () => {
@@ -240,7 +241,7 @@ test('特殊兵首次出场按实际波数成长，精英与首领分开结算',
   ]) {
     assert.equal(Sim.enemies[kind].wave, wave);
     assert.equal(Sim.enemies[kind].reward, reward);
-    assert.deepEqual(G.enemy(wave, kind), { hp, damage });
+    assert.deepEqual(G.enemy(wave, kind), { hp:hp*3, damage });
   }
   assert.equal(Sim.enemies.boss.wave, 5);
   assert.equal(Sim.enemies.boss.reward, 1100);

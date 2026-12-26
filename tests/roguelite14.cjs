@@ -78,7 +78,7 @@ async function sizes(p,name,all=views){
   }
   await p.setViewportSize({width:844,height:390});
 }
-// 在状态副本上遍历 166 个条目、每个进化和全部满级值，不向游戏注入测试入口。
+// 在状态副本上遍历 700 个条目、每个进化和全部满级值，不向游戏注入测试入口。
 async function catalog(p){
   const saved=await read(p);
   for(const [width,height] of [[568,320],[320,568],[768,1024],[1300,1333]]){
@@ -96,20 +96,32 @@ async function catalog(p){
       function check(page){
         Screens.shop(copy,'',page);
         const panel=document.querySelector('#panel');
-        for(const el of [panel,...panel.querySelectorAll('.shopBench,.toolGrid,.toolCard,.toolPane,.toolButtons button,.material,.trackLine span,.entry small,.entry b,.guideTop,.guideTop button,.stockName')]){
-          if(el.offsetWidth&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+3)){
-            results.push([page,el.className,el.innerText.slice(0,14),el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight]);
+        const measure=tag=>{
+          for(const el of [panel,...panel.querySelectorAll('.shopBench,.toolGrid,.toolCard,.toolPane,.toolButtons button,.material,.trackLine span,.entry small,.entry b,.entry p,.guideTop,.guideTop button,.stockName,.readItem,.readLevels')]){
+            if(el.offsetWidth&&(el.scrollWidth>el.clientWidth+2||el.scrollHeight>el.clientHeight+3)){
+              results.push([page,tag,el.className,el.innerText.slice(0,14),el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight]);
+            }
           }
+        };
+        measure('常规');
+        const zoom=panel.querySelector('[data-read]');
+        if(zoom){
+          zoom.click();
+          if(zoom.getAttribute('aria-expanded')!=='true')throw Error('无法放大 '+page);
+          measure('放大');
         }
       }
       for(const k of ['skill','round','special']){
         const ids=k==='special'?owned:Object.keys(Rogue[k]);
         ids.forEach((id,i)=>check('album-'+k+'-all-'+(1+Math.floor(i/9))+'-'+id));
       }
-      for(const id of Object.keys(Evolution.recipes))check('evo-'+id);
+      for(const id of Object.keys(Evolution.paths))for(const i of [0,1,2])check('evo-'+id+'-'+i);
+      check('album-special-all-1--groups');
       check('build');check('treasures');
       const expected=owned.length+Object.keys(Evolution.recipes).length+Bosses.ids.length;
-      for(const id of Object.keys(Evolution.recipes))copy.evolution={...copy.evolution,owned:{...copy.evolution.owned,[id]:true}};
+      copy.player={...copy.player,owned:Object.keys(Evolution.paths)};
+      copy.evolution=structuredClone(copy.evolution);
+      Evolution.sync(copy);
       let shown=0;
       for(let i=0;i<Math.ceil(expected/16);i++){
         Screens.build(copy,true,i);
@@ -136,7 +148,7 @@ async function choices(p){
   await snap(p,'market');await sizes(p,'market');
   const focus=initial.market.tracked;
   await select(p,'evo');await snap(p,'evolution');await sizes(p,'evolution');
-  assert.equal(await p.locator('.arsenalBook .toolCard').count(),10);
+  assert.equal(await p.locator('.arsenalBook .toolCard').count(),11);
   await select(p,'evo-rifle');await buy(p,'track:rifle');
   assert.equal((await read(p)).market.tracked,'rifle');
   assert.deepEqual((await read(p)).market.offers,initial.market.offers);
@@ -165,6 +177,11 @@ async function choices(p){
   }
   await select(p,'album');await sizes(p,'album');await snap(p,'talents');
   const before=await read(p);
+  await click(p,'.readItem');assert.equal(await p.locator('.reading .readLevels>span').count(),3);
+  assert.equal(await p.locator('.reading .readItem').getAttribute('aria-expanded'),'true');
+  await snap(p,'large');await sizes(p,'large');
+  await click(p,'.readItem');assert.equal(await p.locator('.reading').count(),0);
+  assert.deepEqual((await read(p)).market,before.market);
   const titles=()=>p.locator('.guideShelf .toolCard b').allTextContents();
   const first=await titles();
   await select(p,'album-skill-all-2');await sizes(p,'album-next');
@@ -179,7 +196,7 @@ async function choices(p){
 // 此靶场资助刷新成本，仍走正式随机库存和购买按钮。自然经济路径见 natural14.cjs。
 async function showStock(p,id){
   await p.evaluate(id=>{
-    for(let i=0;i<512;i++){
+    for(let i=0;i<6000;i++){
       if(Market.items(s14).some(o=>o.id===id&&!o.disabled)){
         Screens.shop(s14,'','growth');return;
       }
@@ -195,7 +212,7 @@ async function forge(p){
   await buy(p,'engineering');
   assert.equal((await read(p)).levels.engineering,1);
   assert.equal((await read(p)).player.money,wallet-460);
-  await select(p,'build');await sizes(p,'16 perks');await snap(p,'growth');
+  await select(p,'build');await sizes(p,'17 perks');await snap(p,'growth');
   await select(p,'album');await select(p,'album-special-all');
   assert.equal(await p.locator('.toolCard').count(),9);
   assert.equal(await p.locator('.guidePage [data-good]').count(),0);
@@ -268,6 +285,9 @@ async function nextOffers(p){
   const wallet=(await read(p)).player.money;
   assert.notEqual(old,swap);await buy(p,swap);
   await select(p,'album');await select(p,'album-skill-all-1-'+old);
+  assert((await read(p)).rogue.slots.skill.includes(old));
+  await buy(p,'equip:'+old);
+  assert(!(await read(p)).rogue.slots.skill.includes(old));
   await buy(p,'equip:'+old);
   assert.equal((await read(p)).rogue.equipped.skill,old);
   assert.equal((await read(p)).player.money,wallet);
@@ -411,6 +431,6 @@ async function main() {
     if(layouts.length||errors.length)console.error({layouts:layouts.length,first:JSON.stringify(layouts[0]),errors:errors.slice(0,4)});
   }
   assert(!layouts.length&&!errors.length,'检查测试日志与 artifacts/run14-failures.json');
-  console.log('1.6 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
+  console.log('1.7 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

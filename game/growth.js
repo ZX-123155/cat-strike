@@ -19,6 +19,7 @@
     chain:  { name: '闪电链', price: 590, add: 8, text: '跳电伤害 #%' },
     thorns: { name: '反伤', price: 410, add: 25, text: '反弹 #%' },
     magnet: { name: '磁吸', price: 220, add: .4, text: '拾取 +# 格' },
+    capacity: { name: '扩容', price: 390, add: 12, text: '弹匣 +#%' },
     reload: { name: '快装', price: 330, add: 8, text: '装填速度 +#%' },
     engineering: { name: '工程学', price: 460, add: 1, text: '塔效+#% 耐+@%' }
   };
@@ -40,8 +41,8 @@
   function enemy(wave, kind) {
     const n = Math.max(0, wave - 1), base = monsters[kind];
     return {
-      // 先结算旧版整数生命，再翻三倍，避免高波次出现取整偏差。
-      hp: Math.round(base[0] * (1 + .08 * n + .0045 * n * n)) * (kind === 'boss' ? 3 : 1),
+      // 先结算 1.6 的整数生命（首领已有三倍），所有兵种再统一乘三。
+      hp: Math.round(base[0] * (1 + .08 * n + .0045 * n * n)) * (kind === 'boss' ? 9 : 3),
       damage: Math.round(base[1] * (1 + .045 * n + .001 * n * n))
     };
   }
@@ -169,6 +170,15 @@
       return '已使用' + offer.name;
     }
     g.levels[id]++;
+    if (id === 'capacity') {
+      // 扩容只补新增的格子，已消耗的部分仍需装弹。
+      const before=p.magBoost||0;
+      p.magBoost=cards.capacity.add*g.levels.capacity;
+      for(const key of p.owned) {
+        const size=window.Sim.capacity(p,key);
+        p.stock[key].ammo+=size-window.Sim.capacity(p,key,before);
+      }
+    }
     if (id === 'health') {
       p.maxHp += cards.health.add;
       p.hp += cards.health.add;

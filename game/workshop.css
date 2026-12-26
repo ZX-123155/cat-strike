@@ -108,7 +108,7 @@
 
 /* 同一时间清场和解锁挂饰时，弹层使用标题内的提示。 */
 #overlay.rewardInHeader:not([hidden])~#rewardToast{visibility:hidden}
-#rewardToast.belowTalents{top:calc(var(--head) + 222rem)}
+#rewardToast.belowTalents{top:calc(var(--head) + 238rem)}
 #shopPrize{display:flex;align-items:center;gap:6rem;font-size:26rem;color:#a4fde1;white-space:nowrap;min-width:0;margin-left:15rem}
 #shopPrize b{overflow:hidden;text-overflow:ellipsis}
 #shopPrize canvas{display:block;width:46rem;height:46rem}

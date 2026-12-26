@@ -66,6 +66,9 @@
 .ledger>span{margin-right:auto}
 #panel.build .ledger .chip{flex:0 0 auto;padding:0 18rem 4rem;margin:0;font-size:29rem;height:64rem}
 .runReport .loadCell{min-width:0}
+#panel.shop .perks,#panel.build .perks{gap:9rem}
+#panel.shop .perk,#panel.build .perk{height:79rem;min-height:0;padding:4rem 6rem}
+#panel .perk span{line-height:1.04}
 .runReport .loadCell b{font-size:25rem}
 .runReport .loadCell span:not([data-art],[data-relic]){white-space:nowrap}
 
@@ -96,7 +99,11 @@
 #panel .trackLine .chip{flex:0 0 auto;font-size:28rem;--sz:3rem;height:64rem;padding:0 15rem 5rem;margin:0}
 .trackLine .complete{color:#74ffd2;font-size:28rem;white-space:nowrap}
 .bossPrize>div{flex:1;min-width:0}
-.bossPrize b{display:flex;align-items:center;justify-content:space-between}
+.bossPrize b{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4rem;white-space:nowrap}
+.bossPrize .prizePath{flex-wrap:wrap;max-width:100%}
+.bossPrize .prizePath>span{flex-shrink:0}
+.bossBook{gap:13rem}
+.bossFile .bossPair canvas{max-width:196rem}
 .bossPrize .prizePath,.prizePath>span{display:inline-flex;align-items:center;gap:14rem;color:#725024;font-size:26rem}
 .prizePath>span{gap:7rem;color:#183354}
 .bossPrize .prizePath canvas{width:44rem;height:44rem}
@@ -105,3 +112,78 @@
 #lootToast[data-tone=evolved]{color:#fff599;background:#224678}
 .armRow .arm.ascended .product b{color:#673614;font-size:31rem}
 .armRow .arm.ascended small{font-size:24rem}
+
+/* 装备栏与分类入口固定在左侧，右侧保留完整触发条件和当前数值。 */
+.guideLeft{display:grid;grid-template-rows:59rem 1fr;gap:13rem;min-width:0;min-height:0}
+.gearStrip,.gearStrip .chip,.pathTabs,.pathTabs .chip,.packSlots>div,.stageLine{display:flex;align-items:center;justify-content:center}
+.gearStrip{gap:9rem;min-width:0}
+.gearStrip>b{font-size:26rem;white-space:nowrap}
+.gearStrip .space{background:#c5d7df;color:#425573;font-size:25rem;border:3rem dashed #88a3b5;border-radius:6rem;padding:11rem 0}
+#panel .gearStrip .chip,.gearStrip .space{min-width:0;flex:1}
+#panel .gearStrip .chip,#panel .pathTabs .chip,#panel .familyGrid .chip{height:57rem;margin:0;font-size:27rem;padding:0 5rem 4rem;--sz:3rem;white-space:nowrap}
+#panel .gearStrip .chip.chosen,#panel .pathTabs .chip.chosen{--face:#ffdb55;--edge:#de9427;--light:#fff1a1;color:#182541}
+.gearStrip .chip canvas{width:39rem;height:39rem;margin-right:4rem}
+#panel .gearStrip.families .chip{max-width:105rem;font-size:38rem}
+#panel .gearStrip.families .chosen{max-width:none;font-size:29rem}
+.familyGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16rem}
+#panel .familyGrid .chip{height:auto;font-size:36rem}
+.familyGrid small{font-size:27rem;color:#98edfa}
+.guideLeft .toolCard{grid-template-columns:32% 68%;padding:4rem 3rem 9rem}
+.guideLeft .toolCard canvas{width:60rem;height:60rem}
+.guideLeft .toolCard b{font-size:27rem}
+.guideLeft .toolCard small{font-size:24rem}
+.guideLeft .emptyStock,.guideShelf .noKit{height:100%;font-size:28rem;justify-content:center}
+#panel .guideShelf .entry{gap:4rem;padding:6rem 12rem 10rem}
+#panel .guideShelf .entry>b{font-size:34rem}
+#panel .guideShelf .entry>b canvas{width:59rem;height:59rem}
+#panel .guideShelf .entry p{font-size:26rem;line-height:1.16;text-align:left}
+#panel .guideShelf .entry>small{font-size:25rem;line-height:1.12}
+#panel .guideShelf .toolButtons .chip{height:57rem;font-size:28rem}
+#panel .entry .toolButtons .remove{--face:#34577f;--light:#608aba;--edge:#1f3e63}
+#panel .arsenalBook .toolGrid{grid-template-rows:repeat(6,minmax(0,1fr));gap:9rem}
+#panel .arsenalBook .toolCard{padding:1rem 3rem 7rem}
+#panel .arsenalBook .toolCard:last-child:nth-child(odd){grid-column:span 2;display:flex;flex-direction:row;gap:22rem}
+#panel .arsenalBook .toolCard b{font-size:27rem}
+#panel .arsenalBook .toolCard small{font-size:22rem}
+#panel .arsenalBook .toolCard canvas{width:52rem;height:52rem}
+#panel .recipe{padding:8rem 12rem 12rem;gap:4rem}
+.pathTabs{gap:9rem;width:100%}
+#panel .pathTabs .chip{min-width:0;flex:1 0 0%;height:67rem;font-size:28rem}
+.pathTabs canvas{width:52rem;height:52rem;margin-right:6rem}
+.pathTabs i{background:#0d635f;color:#daffdc;font-size:21rem;line-height:27rem;border-radius:3rem;font-style:normal;margin-left:6rem;padding:0 4rem 2rem}
+#panel .recipe .assembly .material{font-size:25rem;padding:3rem 2rem 5rem}
+#panel .recipe .material canvas{width:49rem;height:49rem}
+.stageLine{width:100%;font-size:24rem;white-space:nowrap;justify-content:space-between;color:#cae3fa}
+.stageLine b,.stageLine i,#panel .recipe p b{color:var(--tone);font-style:normal}
+#panel .recipe p{font-size:26rem;line-height:1.12}
+#panel .recipe .trackLine{font-size:24rem}
+#panel .recipe .trackLine .chip{height:59rem;font-size:26rem}
+.bossPrize .prizePath,.bossPrize .prizePath>span{font-size:23rem;gap:6rem}
+.bossPrize .prizePath canvas{width:35rem;height:35rem}
+.packSlots{justify-content:space-evenly;gap:4rem}
+.packSlots>div{flex:1;flex-direction:column;min-width:0;gap:4rem}
+.packSlots>div canvas{width:52rem;height:52rem}
+.packSlots>div b{font-size:26rem;white-space:nowrap}
+.packSlots>div small{font-size:22rem;color:#a8f0ff;white-space:nowrap}
+#talentHud.multi{gap:3rem}
+#talentHud.multi em{font-size:23rem}
+#talentHud.multi.firing span:not(.proc){opacity:.52}
+#talentHud.multi.firing span.proc{background:#503d29;box-shadow:0 3rem #ffe167,inset 0 0 0 2rem #ffdf638c}
+
+/* 点开大字，复用同一条商品和原操作，保持冻结、库存与所选页。 */
+#panel .entry .readItem{margin:0;padding:7rem 12rem 9rem;border:3rem solid #79dbec;background:#245584;color:#d4f4ff;border-radius:5rem;font-size:25rem;line-height:1.1;white-space:nowrap}
+#panel .readItem i{font-style:normal;color:#fff3aa}
+.readLevels{display:none}
+#panel .shopBench.reading{grid-template-columns:minmax(0,1fr)}
+#panel .shopBench.reading>:first-child{display:none}
+#panel .reading .entry{justify-content:space-evenly;gap:6rem;padding:9rem 28rem 13rem}
+#panel .reading .entry>b{font-size:41rem}
+#panel .reading .readItem{font-size:31rem;background:#10615d;border-color:#78f6cd;padding:9rem 18rem}
+#panel .reading .entry p{font-size:38rem;text-align:center;line-height:1.2}
+#panel .reading .entry>small{font-size:31rem;line-height:1.16}
+#panel .reading .entry .toolButtons{max-width:660rem;width:100%}
+#panel .reading .readLevels{display:flex;gap:13rem;font-size:30rem;margin-left:28rem;color:#b2cfeb}
+#panel .reading .readLevels>span{padding:6rem 9rem 9rem;border-radius:4rem}
+#panel .reading .readLevels .selected{background:#ffd44b;color:#162747}
+#panel .reading .entry .evolution b{font-size:31rem}
+#panel .reading .entry .evolution small{font-size:28rem;line-height:1.2}

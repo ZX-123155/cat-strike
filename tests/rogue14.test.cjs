@@ -48,12 +48,12 @@ test('新商店中每局按波领取天赋和弹头学习机会，积攒、满�
     assert.equal(JSON.stringify(m.offers),drawn);
     next(s);shop(s);
     assert.deepEqual(m.free,{skill:2,round:2});
+    // 逐波买到第 37 波，再补齐其他已学项目，验证封顶后的库存。
     for(let w=2;w<=37;w++){
       if(w>2){next(s);shop(s);}
       const money=s.player.money;
       for(const k of ['skill','round']){
         const offer=m.offers.find(o=>o.kind===k);
-        if(k==='round'&&w===37){assert(!offer);continue;}
         assert(offer);assert.equal(offer.price,0);
         const id=offer.id;S.buy(s,id);assert.equal(r.equipped[k],id);
         assert(offer.sold);assert.equal(S.buy(s,id),'当前无法购买');
@@ -65,9 +65,17 @@ test('新商店中每局按波领取天赋和弹头学习机会，积攒、满�
       }
       assert.equal(s.player.money,money-(w===2?100:0));
     }
-    for(const id of Object.keys(R.round))assert.equal(r.levels[id],3);
+    for(const id of Object.keys(R.round)){
+      while((r.levels[id]||0)<3)assert(R.acquire(s,id));
+      assert.equal(r.levels[id],3);
+    }
+    next(s);shop(s);
+    assert(!s.market.offers.some(o=>o.kind==='round'));
     const learned=Object.keys(R.skill).find(id=>r.levels[id]);
-    S.buy(s,'equip:'+learned);S.buy(s,'equip:fish');
+    for(const id of [learned,'fish']){
+      if(R.loadout(s,R.info(id).kind).includes(id))S.buy(s,'equip:'+id);
+      S.buy(s,'equip:'+id);
+    }
     assert.deepEqual(r.equipped,{skill:learned,round:'fish'});
     next(s);S.buy(s,'equip:ice');assert.equal(r.equipped.round,'fish');
     assert.deepEqual(create(seed).rogue.levels,{});

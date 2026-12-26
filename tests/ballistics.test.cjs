@@ -217,7 +217,8 @@ test('连续查询 Sim.target 不改变任何对局状态，死亡后不会返�
     step(s, { tilt });
     const before = structuredClone(s);
     for (let i = 0; i < 50; i++) assert.equal(Sim.target(s), p.pitch ? null : a);
-    assert.deepEqual(s, before);
+    // 克隆会规范化无原型计时器表，对比两次完整快照。
+    assert.deepEqual(structuredClone(s), before);
   }
   p.dead = true;
   assert.equal(Sim.target(s), null);

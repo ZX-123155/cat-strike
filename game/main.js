@@ -185,13 +185,17 @@
     else if(el.dataset.intel) Screens.intel(s,config.difficulty,el.dataset.intel);
     else if(el.dataset.enemy) Screens.describe(el.dataset.enemy);
     else if(el.dataset.choice) Screens.choose(el,config);
+    else if(el.dataset.read && s && Sim.frozen(s)){
+      const enlarged=el.closest('.shopBench').classList.toggle('reading');
+      el.setAttribute('aria-expanded',String(enlarged));
+      el.querySelector('i').textContent=enlarged?'收起':'放大';
+    }
     else if(el.dataset.shelf && s && s.phase==='buy') Screens.shop(s,'',el.dataset.shelf);
     else if(el.dataset.detail && s && s.phase==='buy') {
       $('shopInfo').textContent=Workshop.detail(s,el.dataset.detail);
     } else if(el.dataset.good && s && s.phase==='buy') {
       const id=el.dataset.good, msg=Sim.buy(s,id);
-      const extra=msg && id.startsWith('equip:')?' · '+Workshop.info[id.split(':')[1]]:'';
-      Screens.shop(s,msg+extra);Screens.update(s,false,true);
+      Screens.shop(s,msg);Screens.update(s,false,true);
     } else if(el.dataset.log && s && s.mode==='survival' && Screens.current()==='build') {
       const dest=el.dataset.log;
       Screens.build(s,dest!=='base',dest.startsWith('items-')?Number(dest.slice(6)):0);
@@ -285,13 +289,18 @@
     if (s) Object.assign(data,{
       map:s.map.name,mode:s.mode,difficulty:s.difficulty,phase:s.phase,time:s.time,timer:s.timer,wave:s.wave,round:s.round,
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
+      killFeed:s.feed||[],headGold:s.headGold||0,
       action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
-      rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,
+      rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,slots:s.rogue.slots,
         procs:s.rogue.procs,streak:s.rogue.streak,charges:s.rogue.charges}:null,
       market:s.market?{offers:Market.items(s),free:s.market.free,tracked:s.market.tracked,
         refresh:Growth.refreshCost(s),unlocked:s.market.earnedWave===s.wave?s.market.unlocked:[]}:null,
       evolved:s.evolution?Object.keys(s.evolution.owned):null,
+      routes:s.evolution?Object.keys(Evolution.paths).reduce((rows,id)=>{
+        rows[id]={route:Evolution.route(s,id),stage:Evolution.stage(s,id),name:Evolution.recipe(s,id).name};return rows;
+      },{}):null,
+      magazine:Sim.capacity(s.player),
       gadgets:s.gadgets?Object.keys(s.gadgets.levels).filter(id=>s.gadgets.levels[id]):null,
       boss:s.bosses ? {next:Bosses.peek(s),active:s.bosses.owner===null?'':s.bosses.last,
         stage:(s.actors.find(a=>a.bossId&&!a.dead)||{}).stage||0,marks:s.bosses.marks,flash:s.bosses.flash} : null,

@@ -168,12 +168,13 @@ test('自爆兵引信有躲避窗口，可伤友军、不可穿墙，时停不�
 });
 test('弹药不穿墙，磁吸提高拾取距离，清波回收普通包，稀有道具跨商店继续',()=>{
   const s=range(),p=s.player;
-  near(s,'ammo',p.x+2.3);frame(s);assert.equal(p.reserve,48);
+  const stock=p.reserve;
+  near(s,'ammo',p.x+2.3);frame(s);assert.equal(p.reserve,stock);
   s.growth.levels.magnet=4;
-  s.map.grid[5][3]=1;frame(s);assert.equal(p.reserve,48);
-  s.map.grid[5][3]=0;frame(s);assert.equal(p.reserve,60);
+  s.map.grid[5][3]=1;frame(s);assert.equal(p.reserve,stock);
+  s.map.grid[5][3]=0;frame(s);assert.equal(p.reserve,stock+12);
   near(s,'freeze',p.x+8);near(s,'ammo',p.x+8);
-  forceStore(s);assert.equal(p.reserve,72);assert.equal(s.drops.length,1);
+  forceStore(s);assert.equal(p.reserve,stock+24);assert.equal(s.drops.length,1);
   const life=s.drops[0].life;
   frame(s,{},600);close(s);assert.equal(s.drops[0].life,life);
 });
@@ -314,16 +315,18 @@ test('速射按整匣的实际间隔生效，停火不攒射速，暴击不消�
 test('四种掉落均可由实际首杀产生，沿走廊步行就能拾取，无需修改库存或地图',()=>{
   for(const [kind,seed] of [['ammo',14],['crate',16],['freeze',155],['nuke',377]]) {
     const s=start('easy',seed),p=s.player;
-    frame(s,{fire:true},.2);
+    p.pitch=Sim.aimAt(s,s.actors[0],'head');
+    frame(s,{fire:true,aim:true},.2);
+    assert.equal(p.lastShot.headGold,100);
     assert.equal(p.kills,1);
     assert.equal(s.drops.length,1);
     assert.equal(s.drops[0].kind,kind);
-    assert.deepEqual([p.ammo,p.reserve,p.money],[10,48,200]);
+    assert.deepEqual([p.ammo,p.reserve,p.money],[10,48,300]);
     frame(s,{forward:1},1.8);
     assert.equal(s.drops.length,0);
     if(kind==='ammo') assert.deepEqual([p.ammo,p.reserve],[10,60]);
     if(kind==='freeze') assert.ok(s.freeze>4.7&&s.freeze<5);
-    if(kind==='nuke') assert.deepEqual([s.phase,s.nuked,p.kills,p.money],['buy',4,5,1300]);
+    if(kind==='nuke') assert.deepEqual([s.phase,s.nuked,p.kills,p.money],['buy',4,5,1400]);
     if(kind==='crate') {
       assert.deepEqual([p.weapon,p.ammo,p.reserve],['rocket',5,0]);
       frame(s,{tilt:.65,fire:true},3);

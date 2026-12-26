@@ -28,7 +28,7 @@ async function open(browser,mobile=false) {
 async function fit(p,name){
   const overflow=await p.evaluate(()=>{
     const el=document.getElementById('panel'),result=[];
-    for(const e of [el,...el.querySelectorAll('button,.bossPrize,.bossPair,.bossTech,.bossRule,.bossFile,.archive,.jobCard,#shopInfo')]){
+    for(const e of [el,...el.querySelectorAll('button,.bossPrize,.prizePath,.bossPair,.bossTech,.bossRule,.bossFile,.archive,.jobCard,#shopInfo')]){
       if(!e.clientWidth||e.classList.contains('square'))continue;
       if(e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+3)
         result.push([e.id||e.className,e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight]);
@@ -48,7 +48,7 @@ async function guide(p,mobile){
     assert.equal(await p.locator('.bossPair [data-boss='+id+'] canvas').count(),2);
     assert.equal(await p.locator('.bossPrize [data-relic='+id+'] canvas').count(),1);
     const slots=await p.locator('.prizePath [data-art] canvas').evaluateAll(list=>list.map(el=>el.parentElement.dataset.art));
-    const recipes=await p.evaluate(id=>Object.values(Evolution.recipes).filter(row=>row.relic===id).map(r=>'evo:'+r.id),id);
+    const recipes=await p.evaluate(id=>Object.values(Evolution.paths).flat().filter(row=>row.relic===id).map(r=>'evo:'+r.id+':'+r.route+':3'),id);
     assert.deepEqual(slots,recipes);
     seen.add(await p.locator('.bossPrize b').textContent());
     await fit(p,'图鉴 '+id);

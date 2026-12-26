@@ -20,26 +20,26 @@
   }
   function progress(s) {
     const m=s.market,key=m.tracked,f=m.free;
-    const item=key&&Evolution.recipes[key];
+    const item=key&&Evolution.recipe(s,key);
     const done=m.earnedWave===s.wave&&m.unlocked.length;
-    if(done)return '新进化 · '+m.unlocked.map(id=>Evolution.recipes[id].name).join('、')+'　去进化页查看';
+    if(done)return '新进化 · '+m.unlocked.map(id=>Evolution.recipe(s,id).name).join('、')+'　去进化页查看';
     const hint=item?(s.player.owned.includes(key)?'':'需购'+Sim.weapons[key].name+' · ')+
       '追踪 '+item.name:'点击商品查看详情';
     return hint+'　免费天赋 ×'+f.skill+' · 弹头 ×'+f.round;
   }
   function armory(s) {
     const list=Sim.items(s), p=s.player;
-    const name=id=>Evolution.has(s,id)?Evolution.recipes[id].name:Sim.weapons[id].name;
+    const name=id=>Evolution.stage(s,id)?Evolution.recipe(s,id).name:Sim.weapons[id].name;
     function card(item) {
-      const w=Sim.weapons[item.id],ascended=Evolution.has(s,item.id);
+      const w=Sim.weapons[item.id],ascended=Evolution.stage(s,item.id);
       const product=ascended?name(item.id):item.name;
       const state=item.equipped?' fitted':item.owned?' stocked':'';
       const price=item.equipped?'已装备':item.owned?'免费换装':coin+item.price;
       const damage=w && (w.pellets?w.damage+'×'+w.pellets:w.damage);
-      const sub=ascended?Evolution.recipes[item.id].desc:w?damage+' 伤 · '+w.mag+' 发':item.desc;
+      const sub=ascended?Evolution.recipe(s,item.id).desc:w?damage+' 伤 · '+Sim.capacity(p,item.id)+' 发':item.desc;
       const title=w?product+' · '+item.desc+' · 移速 '+w.speed+' 格/秒 · '+sub:item.desc;
       return '<button type="button" class="goods arm'+(ascended?' ascended':'')+state+'" data-good="'+item.id+'" title="'+title+
-        '"'+(item.disabled?' disabled':'')+'><span class="product">'+icon(ascended?'evo:'+item.id:item.id)+'<b>'+product+
+        '"'+(item.disabled?' disabled':'')+'><span class="product">'+icon(ascended?'evo:'+item.id+':'+Evolution.route(s,item.id)+':'+ascended:item.id)+'<b>'+product+
         '</b></span><small>'+sub+'</small><span class="price">'+price+'</span></button>';
     }
     function row(slot,name) {
@@ -75,7 +75,7 @@
     const trophy=survival&&s.treasures.last;
     const loot=trophy?trophy.name+(trophy.duplicate?' 补甲 +'+trophy.armor:' Lv.'+trophy.level)+'　':'';
     const unlocked=survival&&s.market.earnedWave===s.wave?s.market.unlocked:[];
-    const reward=loot+(unlocked.length?'已进化 '+unlocked.map(id=>Evolution.recipes[id].name).join('、'):
+    const reward=loot+(unlocked.length?'已进化 '+unlocked.map(id=>Evolution.recipe(s,id).name).join('、'):
       survival&&s.bounty.result?Bounty.view(s).summary:'');
     const clue=survival&&s.bounty.contracts.length?forecast(s)+' · 可在悬赏页接单':
       survival&&s.wave===1&&s.market.tracked&&!s.market.manual?'第 5 波 '+Bosses.defs[Bosses.peek(s)].name+
