@@ -12,15 +12,19 @@
       names: ['毒雾塔', '毒气塔', '瘴云塔'], power: [6, 20, 68], range: [6.5, 7, 7.5], interval: .9 }
   };
   const tools = {
-    engineering: { name: '工程学', price: 460, desc: '塔伤与治疗+15% · 耐久+10%' },
     orbiter: { name: '浮游炮', price: 680, desc: '绕身自动射击 · 升级加伤加速' },
     mine: { name: '感应地雷', price: 450, desc: '每6秒布雷 · 最多3枚' },
     pulse: { name: '脉冲环', price: 520, desc: '充能8秒 · 群伤打断' },
-    battery: { name: '护盾电池', price: 480, desc: '每8秒回复护甲 · 上限50' }
+    battery: { name: '护盾电池', price: 480, desc: '每8秒回复护甲 · 上限50' },
+    aegis: { name: '折光盾', price: 660, desc: '开波就绪 · 挡一次直击' },
+    serum: { name: '净化针', price: 470, desc: '清除燃烧、中毒、缓速并回血' },
+    repair: { name: '维修蜂', price: 420, desc: '自动修复一座受损炮塔' },
+    harpoon: { name: '穿云弩', price: 640, desc: '自动射击 · 直线贯穿敌群' }
   };
   const ids = Object.keys(kits).concat(Object.keys(tools));
   const towerHp = [36, 124, 430], towerRadius = [.31, .34, .37];
   const buildTime = 5, mineTime = 6, mineRadius = 2.3, pulseRadius = 4.5;
+  const serumTime = 8, repairTime = 2, repairRange = 8, boltTime = 3, boltRange = 11;
   const eps = 1e-8;
 
   function init(s) {
@@ -31,7 +35,8 @@
       if (kits[id]) blueprints[kits[id].kind] = [0, 0, 0];
     }
     s.eng = { levels, blueprints, order: [], lead: '', active: false, towers: [], queue: [], buildCd: 0,
-      mines: [], mineCd: 0, orbiter: null, pulseCd: 0, batteryCd: 0 };
+      mines: [], mineCd: 0, orbiter: null, pulseCd: 0, batteryCd: 0,
+      aegisCd: 0, serumCd: 0, repairCd: 0, harpoonCd: 0 };
   }
   function items(s) {
     if (s.mode !== 'survival' || !s.eng) return [];
@@ -154,7 +159,9 @@
     e.queue.push({ kind: tower.kind, tier: tower.tier });
   }
   function block(s, attacker, damage, api) {
-    if (!fighting(s) || !s.eng.active || !s.eng.towers.length || !(damage > 0) || !hostile(s, attacker)) return false;
+    if (!fighting(s) || !s.eng.active || !(damage > 0) || !hostile(s, attacker)) return false;
+    const shield = s.eng.levels.aegis && s.eng.aegisCd <= eps;
+    if (!s.eng.towers.length && !shield) return false;
     const p = s.player, length = api.dist(attacker, p);
     if (length < eps || !api.visible(s.map, attacker, p)) return false;
     const dx = (p.x - attacker.x) / length, dy = (p.y - attacker.y) / length;
@@ -170,8 +177,15 @@
       front = t;
       nearest = entry;
     }
-    if (!front) return false;
-    hurt(s, front, damage);
+    // 正面塔先挡。仅在本会直击玩家时才消耗护盾，超额伤害也不转给玩家。
+    if (front) {
+      hurt(s, front, damage);
+      return true;
+    }
+    if (!shield) return false;
+    s.eng.aegisCd = aegisTime(s.eng.levels.aegis);
+    effect(s, 'aegis', p, p, .7, .4);
+    if (api.toast) api.toast(s, '折光盾 · 已拦截', 'freeze');
     return true;
   }
   function blast(s, attacker, radius, api) {
@@ -187,14 +201,19 @@
 
   const gear = (s, api) => api.gear ? api.gear(s) : 1;
   // 预览与实际部署、开火共享公式。医疗的小数部分由 heal 在多次治疗间累计。
-  const hull=(s,i)=>Math.round(towerHp[i]*(1+.1*s.eng.levels.engineering));
-  const firepower=(s,api,kit,i)=>kit.power[i]*(1+.15*s.eng.levels.engineering)*gear(s,api);
+  const engineering=s=>s.growth && s.growth.levels && s.growth.levels.engineering || 0;
+  const hull=(s,i)=>Math.round(towerHp[i]*(1+.1*engineering(s)));
+  const firepower=(s,api,kit,i)=>kit.power[i]*(1+.15*engineering(s))*gear(s,api);
   const orbitalInterval=lv=>.66/(1+.1*(lv-1));
   const orbitalDamage=(s,api,lv)=>(8+2*(lv-1))*gear(s,api);
   const mineDamage=(s,api,lv)=>Math.round((80+20*(lv-1))*gear(s,api));
   const pulseDamage=(s,api,lv)=>Math.round((18+9*(lv-1))*gear(s,api));
   const pulseDuration=lv=>.55+.05*(lv-1);
   const armorGain=lv=>5+2*(lv-1);
+  const aegisTime=lv=>(120-7*(lv-1))/10;
+  const serumHeal=lv=>4+2*(lv-1);
+  const repairGain=lv=>12+6*(lv-1);
+  const boltDamage=(s,api,lv)=>Math.round((24+7*(lv-1))*gear(s,api));
   function preview(s,id,api) {
     if(!s.eng||!ids.includes(id))return null;
     const kit=kits[id];
@@ -204,7 +223,10 @@
         power:kit.kind==='medic'?Math.round(n*100)/100:Math.round(n)};
     });
     const level=Math.min(10,s.eng.levels[id]+1);
-    if(id==='engineering')return {level,power:15*level,armor:10*level};
+    if(id==='aegis')return {level,interval:aegisTime(level)};
+    if(id==='serum')return {level,power:serumHeal(level),interval:serumTime};
+    if(id==='repair')return {level,power:repairGain(level),interval:repairTime};
+    if(id==='harpoon')return {level,power:boltDamage(s,api,level),interval:boltTime};
     if(id==='orbiter')return {level,power:Math.round(orbitalDamage(s,api,level)),interval:+orbitalInterval(level).toFixed(2)};
     if(id==='mine')return {level,power:mineDamage(s,api,level),interval:mineTime};
     if(id==='pulse')return {level,power:pulseDamage(s,api,level),seconds:+pulseDuration(level).toFixed(2)};
@@ -291,6 +313,56 @@
       if (e.mines.length < 3) e.mineCd = mineTime;
     } else if ((e.mineCd -= dt) <= eps) plant(s, api);
   }
+  const cooldown = (remaining, dt) => remaining > dt + eps ? remaining - dt : 0;
+  function serum(s, api, dt) {
+    const e = s.eng, p = s.player, d = p.debuffs;
+    e.serumCd = cooldown(e.serumCd, dt);
+    if (e.serumCd || !d || !(d.burn > 0 || d.poison > 0 || d.slow > 0)) return;
+    d.burn = d.poison = d.slow = p.dotRemainder = 0;
+    api.heal(p, serumHeal(e.levels.serum));
+    e.serumCd = serumTime;
+    effect(s, 'serum', p, p, .6, .42);
+    if (api.toast) api.toast(s, '净化针 · 异常解除', 'ammo');
+  }
+  function repair(s, api) {
+    const e = s.eng, p = s.player;
+    let chosen = null;
+    for (const t of e.towers) {
+      if (t.hp <= 0 || t.hp >= t.maxHp || !within(s, api, p, t, repairRange)) continue;
+      if (!chosen || t.hp / t.maxHp < chosen.hp / chosen.maxHp) chosen = t;
+    }
+    if (!chosen) { e.repairCd = .1; return; }
+    chosen.hp = Math.min(chosen.maxHp, chosen.hp + repairGain(e.levels.repair));
+    e.repairCd += repairTime;
+    effect(s, 'repair', p, chosen, 0, .36);
+  }
+
+  function harpoon(s, api) {
+    const e = s.eng, p = s.player;
+    const aim = target(s, api, p, boltRange);
+    if (!aim) { e.harpoonCd = .1; return; }
+    const yaw = angle(p, aim), dx = Math.cos(yaw), dy = Math.sin(yaw);
+    const hits = [], damage = boltDamage(s, api, e.levels.harpoon);
+    for (const a of s.actors) {
+      if (!hostile(s, a)) continue;
+      const x = a.x - p.x, y = a.y - p.y, d = x * dx + y * dy;
+      if (d < 0 || d > boltRange || Math.abs(x * dy - y * dx) > (a.radius || .18) + .08) continue;
+      // 目标和弩箭中心线同时检查，避免擦过墙角后误伤远方敌人。
+      if (!within(s, api, p, a, boltRange) ||
+          !api.visible(s.map, p, { x: p.x + dx * d, y: p.y + dy * d })) continue;
+      hits.push({ a, d });
+    }
+    hits.sort((a, b) => a.d - b.d);
+    let last;
+    for (const hit of hits) {
+      if (hit.a.dead) continue;
+      last = hit.a;
+      api.hit(s, last, damage);
+    }
+    if (!last) { e.harpoonCd = .1; return; }
+    e.harpoonCd += boltTime;
+    effect(s, 'harpoon', p, last, 0, .24);
+  }
   function gadgets(s, api, dt) {
     const e = s.eng, p = s.player, lv = e.levels;
     if (e.orbiter) {
@@ -298,6 +370,10 @@
       operate(s, api, e.orbiter, dt);
     }
     if (lv.mine) minefield(s, api, dt);
+    if (lv.aegis) e.aegisCd = cooldown(e.aegisCd, dt);
+    if (lv.serum) serum(s, api, dt);
+    if (lv.repair && (e.repairCd -= dt) <= eps) repair(s, api);
+    if (lv.harpoon && (e.harpoonCd -= dt) <= eps) harpoon(s, api);
     if (lv.pulse && (e.pulseCd -= dt) <= eps) {
       e.pulseCd = 0;
       for (const a of s.actors) {
@@ -341,6 +417,8 @@
     }
     if (lv.pulse) e.pulseCd = 8;
     if (lv.battery) e.batteryCd = 8;
+    if (lv.repair) e.repairCd = repairTime;
+    if (lv.harpoon) e.harpoonCd = boltTime;
   }
   function tick(s, dt, api) {
     if (!fighting(s) || !s.eng.active || !(dt > 0) || !Number.isFinite(dt)) return;
@@ -360,9 +438,10 @@
     e.orbiter = null;
     e.towers.length = e.mines.length = e.queue.length = 0;
     e.buildCd = e.mineCd = e.batteryCd = e.pulseCd = 0;
+    e.aegisCd = e.serumCd = e.repairCd = e.harpoonCd = 0;
     for (let i = s.effects.length - 1; i >= 0; i--) {
       if (s.effects[i].kind === 'eng') s.effects.splice(i, 1);
     }
   }
-  window.Engineer = { init, items, buy, preview, lead, begin, end, tick, block, blast };
+  window.Engineer = { init, items, buy, preview, lead, begin, end, tick, block, blast, hurt };
 }());

@@ -19,7 +19,8 @@
     chain:  { name: '闪电链', price: 590, add: 8, text: '跳电伤害 #%' },
     thorns: { name: '反伤', price: 410, add: 25, text: '反弹 #%' },
     magnet: { name: '磁吸', price: 220, add: .4, text: '拾取 +# 格' },
-    reload: { name: '快装', price: 330, add: 8, text: '装填速度 +#%' }
+    reload: { name: '快装', price: 330, add: 8, text: '装填速度 +#%' },
+    engineering: { name: '工程学', price: 460, add: 1, text: '塔效+#% 耐+@%' }
   };
   const ids = Object.keys(cards);
   const supplies = {
@@ -59,6 +60,7 @@
     return Math.round(cards[id].add * level * 10) / 10;
   }
   function description(id, level) {
+    if (id === 'engineering') return cards[id].text.replace('#', 15 * level).replace('@', 10 * level);
     return cards[id].text.replace('#', amount(id, level));
   }
   function details(s) {
@@ -74,7 +76,7 @@
       burn: amount('burn', lv.burn), slow: amount('slow', lv.slow) / 100,
       poison: amount('poison', lv.poison), haste: 1 + amount('haste', lv.haste) / 100,
       chain: amount('chain', lv.chain) / 100, thorns: amount('thorns', lv.thorns) / 100,
-      magnet: amount('magnet', lv.magnet),
+      magnet: amount('magnet', lv.magnet), engineering: lv.engineering || 0,
       leech: amount('leech', lv.leech) / 100, reload: 1 + amount('reload', lv.reload) / 100
     };
   }

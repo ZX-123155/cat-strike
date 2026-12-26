@@ -19,7 +19,7 @@ const fields = ['dock', 'town', 'pine', 'market', 'reef', 'park'];
 const maps = opts['all-maps'] ? fields : opts.map ? [opts.map] : ['dock', 'town'];
 assert.ok(maps.every(m => fields.includes(m)) && !(opts.map && opts['all-maps']), '请选择生存地图');
 global.window = {};
-for (const name of ['maps', 'growth', 'rogue', 'engineer', 'bounty', 'sim']) {
+for (const name of ['maps', 'growth', 'rogue', 'engineer', 'bounty', 'bosses', 'treasures', 'sim']) {
   const file = join(__dirname, '..', 'game', name + '.js');
   if (['rogue', 'engineer', 'bounty'].includes(name) && !existsSync(file)) continue;
   require(file);
@@ -39,6 +39,9 @@ const priorities = {
   skill: ['triple', 'ambush', 'hunt', 'refit', 'rescue', 'skate'],
   round: ['fuse', 'bell', 'bounce', 'ice', 'recycle', 'fish']
 };
+if (!preview) for (const kind of ['skill', 'round']) {
+  for (const id of Object.keys(Rogue[kind])) if (!priorities[kind].includes(id)) priorities[kind].push(id);
+}
 const towers = ['gun', 'flame', 'gas', 'medic'];
 const builds = preview ? ['base'] : opts.priority ? ['engineer', 'lead-flame', 'lead-gas', 'lead-medic'] : opts.towers
   ? ['gunner', ...towers, 'engineer', 'passive'] : opts.matrix
@@ -76,7 +79,7 @@ function checkOffers(s) {
   for (const [kind, pool] of Object.entries(priorities)) {
     const levels = pool.map(id => r.levels[id] || 0), offers = r.offers[kind];
     assert.ok(levels.every(l => Number.isInteger(l) && l >= 0 && l <= 3));
-    assert.equal(sum(levels) + r.credits[kind], Math.min(18, s.wave), '每次清场各获一次，学满即止');
+    assert.equal(sum(levels) + r.credits[kind], Math.min(pool.length * 3, s.wave), '每次清场各获一次，学满即止');
     assert.equal(new Set(offers).size, offers.length, '选项重复');
     assert.equal(offers.length, r.credits[kind] ? Math.min(3, levels.filter(l => l < 3).length) : 0);
     assert.ok(offers.every(id => pool.includes(id) && !(r.levels[id] >= 3)));
@@ -104,7 +107,7 @@ function learn(s, build) {
 }
 
 const growthOrder = ['damage', 'haste', 'health', 'leech', 'regen', 'crit', 'chain', 'blast', 'reload', 'slow', 'burn', 'poison'];
-const engineerOrder = ['gunKit', 'orbiter', 'gunKit', 'gunKit', 'engineering', 'medicKit', 'battery', 'pulse', 'mine', 'flameKit', 'gasKit'];
+const engineerOrder = ['gunKit', 'orbiter', 'gunKit', 'gunKit', 'aegis', 'medicKit', 'battery', 'pulse', 'mine', 'flameKit', 'gasKit', 'harpoon', 'serum'];
 function shopping(s, row) {
   const p = s.player, bought = [];
   function buy(item) {
@@ -126,9 +129,9 @@ function shopping(s, row) {
   function purchaseTool() {
     const n = row.kits.length;
     if (single && n >= 3) return false;
-    const id = single ? row.build + 'Kit' : engineerOrder[n] || (n % 2 ? 'orbiter' : 'engineering');
+    const id = single ? row.build + 'Kit' : engineerOrder[n] || (n % 2 ? 'orbiter' : 'repair');
     const item = Engineer.items(s).find(e => e.id === id);
-    assert.ok(item, '工坊缺少 ' + id);
+    assert.ok(item, '特殊道具缺少 ' + id);
     if (!buy(item)) return false;
     row.engineeringSpent += item.price;
     row.kits.push(id);
@@ -140,7 +143,8 @@ function shopping(s, row) {
   if (workshop) while (picks < 2 && purchaseTool()) picks++;
   for (; picks < 3; picks++) {
     const items = Growth.items(s);
-    const id = growthOrder.find(key => items.some(e => e.id === key && !e.disabled));
+    const order = workshop ? ['engineering', ...growthOrder] : growthOrder;
+    const id = order.find(key => items.some(e => e.id === key && !e.disabled));
     if (!id || !buy(items.find(e => e.id === id))) break;
   }
   return bought;
@@ -308,7 +312,10 @@ function deployment(row, s) {
 
 // 只认已看见的弹头反馈。迅速拾取或清场时被移除的效果可能漏记。
 function observed(s, id, stock, prev, proc) {
-  if (id === 'bounce') return s.effects.some(fx => fx.kind === 'bounce');
+  if (['bounce','pierce','scatter'].includes(id)) return s.effects.some(fx => fx.kind === id);
+  if (id === 'acid') return s.actors.some(a => a.acid > 0);
+  if (id === 'mend') return s.effects.some(fx => fx.kind === 'mend' || fx.type === 'regen');
+  if (id === 'shatter' || id === 'cleanse') return s.effects.some(fx => fx.type === id);
   if (id === 'fish') return s.drops.some(d => d.kind === 'fish');
   if (id === 'ice') return s.actors.some(a => a.chill);
   if (id === 'bell') return s.actors.some(a => a.bell > 0);
@@ -394,7 +401,7 @@ function run(map, seed, build) {
   assert.equal(p.weapon, 'pistol');
   assert.equal(s.phase, 'fight');
   assert.equal(s.wave, 1);
-  if (!preview) assert.ok(s.rogue && s.eng && s.bounty, '模拟器尚未接入 1.4');
+  if (!preview) assert.ok(s.rogue && s.eng && s.bounty && s.bosses && s.treasures, '模拟器尚未接入 1.5');
   const row = { map, seed, build, level, weapon, aim: opts.head ? 'head' : 'body', horizon, contract,
     cleared: 0, procs: 0, pairWaves: 0, pairProcs: 0, effectWaves: 0, equippedAt: null, kits: [], peak: 0,
     cover: !!opts.cover, early: !!opts.early, devices: {}, rebuilds: 0, shots: 0, towerFrames: 0, fireFrames: 0,
@@ -472,7 +479,7 @@ if (!opts.jsonl && !opts.trace) {
   const summary = builds.map(b => compare(b, groups.get(b), groups.get(builds[0])));
   console.log({ maps, level, count, horizon, seed: opts.seed, weapon, contract, cover: !!opts.cover, early: !!opts.early, aim: opts.head ? 'head' : 'body', preview });
   console.table(summary);
-  if (opts.matrix) console.log('已实际搭配并触发', summary.filter(r => r.pairProcs).length, '/ 36，观察到弹头反馈', summary.filter(r => r.effects).length);
+  if (opts.matrix) console.log('已实际搭配并触发', summary.filter(r => r.pairProcs).length, '/ ' + builds.length + '，观察到弹头反馈', summary.filter(r => r.effects).length);
   if (opts.towers || opts.priority) console.table(builds.flatMap(build => {
     const rows = groups.get(build);
     return [...towers, 'orbiter'].flatMap(kind => {

@@ -250,13 +250,93 @@
     if(fly)r(21,y-9,6,4,cream);
     return cache[id]=cv;
   }
+  // 新的射击能力和道具使用相同的外轮廓，但内芯、边缘高光各自绘制。
+  function extraBadge(id,d){
+    const {r,b,plate,line,plus,ring,circle,star}=d;
+    const ray=(x,y,X,Y,color)=>{line(x,y,X,Y,7,ink);line(x,y,X,Y,3,color);};
+    const gem=(x,y,c)=>{
+      b(x-4,y-6,9,13,ink);b(x-6,y-4,13,9,ink);b(x-4,y-4,9,9,c);
+      r(x-1,y-4,3,9,white);r(x-4,y-1,9,3,cream);
+    };
+    switch(id){
+      case 'pinpoint':
+        b(2,9,28,14,ink,4);b(7,6,18,19,ink,3);b(6,11,20,10,white);
+        circle(16,15,8,ink);circle(16,15,6,gold);r(15,10,3,11,night);r(17,11,3,3,white);
+        line(3,5,12,9,4,ink);line(28,5,20,9,4,ink);star(24,23,5,orange);
+        break;
+      case 'tail':
+        plate(4,3,18,26,steel,light);
+        for(let i=0;i<3;i++)r(8,8+i*5,10,3,ink);
+        plate(8,19,21,9,gold,cream,rust);r(23,20,3,6,red);star(23,9,5,gold);
+        break;
+      case 'focus':
+        for(const x of [11,20]){
+          const y=x===11?19:12;
+          circle(x,y,10,ink);circle(x,y,8,red);circle(x,y,6,white);circle(x,y,4,red);circle(x,y,2,cream);
+        }
+        ray(18,13,27,4,aqua);break;
+      case 'reprisal':
+        b(2,4,11,14,ink);b(6,10,22,11,ink);b(19,3,11,14,ink);
+        for(let i=0;i<6;i++)r(5+i*2,17+i*2,22-i*4,3,ink);
+        b(4,7,9,10,red);b(19,6,9,11,red);r(8,14,17,4,red);r(11,17,10,5,red);r(14,20,5,5,red);
+        line(7,17,13,9,4,gold);line(13,9,16,14,4,gold);line(16,14,24,5,4,cream);
+        break;
+      case 'scope':
+        line(3,24,26,8,12,ink);line(3,24,26,8,7,steel);line(6,21,22,10,3,light);
+        circle(22,10,9,ink);circle(22,10,7,blue);circle(21,9,5,aqua);plus(21,9,4,white);
+        b(1,18,11,12,ink);r(3,20,7,4,gold);break;
+      case 'leap':
+        b(1,21,30,8,ink);r(3,23,26,3,aqua);r(7,27,18,2,blue);
+        ray(8,13,16,5,mint);ray(16,5,24,13,mint);ray(16,6,16,21,mint);
+        r(14,9,5,10,white);r(13,19,7,2,mint);break;
+      case 'pierce':
+        plate(4,4,8,24,blue,light);plate(19,3,8,24,blue,light);
+        ray(3,22,28,9,gold);r(23,5,8,8,ink);r(24,7,5,4,cream);
+        r(3,17,5,2,white);r(8,24,5,2,white);break;
+      case 'shatter':
+        plate(3,4,26,17,aqua,white,blue);b(7,17,18,8,ink);b(11,22,10,7,ink);
+        r(8,17,16,5,blue);r(13,21,6,5,blue);
+        line(20,1,12,13,6,ink);line(12,13,18,16,6,ink);line(18,16,10,29,6,ink);
+        line(20,1,12,13,2,orange);line(12,13,18,16,2,gold);line(18,16,10,29,2,orange);break;
+      case 'acid':
+        plate(10,1,13,9,steel,white);b(9,7,14,13,ink);b(4,12,24,18,ink,4);
+        r(12,8,8,7,mint);b(7,14,18,13,jade);b(7,17,18,10,lime);
+        r(10,13,3,8,white);circle(19,22,3,jade);circle(24,12,3,lime);circle(27,6,2,jade);break;
+      case 'cleanse':
+        circle(15,17,12,ink);circle(15,17,10,jade);circle(15,16,8,mint);
+        plus(15,16,6,white);star(24,7,5,cream);star(5,25,3,ice);break;
+      case 'mend':
+        ray(5,26,20,11,light);b(12,2,17,17,ink,4);b(14,4,13,13,steel);
+        r(19,2,9,7,ink);b(15,17,16,13,jade);plus(23,23,5,white);star(8,9,4,gold);break;
+      case 'scatter':
+        for(const [x,y] of [[8,22],[22,23],[17,9]]){line(15,16,x,y,5,grape);gem(x,y,purple);}
+        break;
+      case 'aegis':
+        for(let i=0;i<7;i++){r(2+2*i,5+3*i,28-4*i,7,ink);if(i<6)r(5+2*i,7+3*i,22-4*i,4,blue);}
+        b(5,6,22,12,aqua);r(8,8,16,3,ice);r(12,11,8,10,aqua);r(14,14,4,10,ice);
+        star(23,7,5,cream);break;
+      case 'serum':
+        line(3,29,16,15,3,steel);line(10,20,21,9,13,ink);line(10,20,21,9,9,ice);
+        line(11,19,16,14,7,mint);ray(17,4,27,14,blue);ray(24,2,30,8,red);plus(7,7,4,red);break;
+      case 'repair':
+        for(const x of [2,18]){plate(x,3,12,14,aqua,white);r(x+3,9,4,4,ice);}
+        b(4,12,24,17,ink,4);b(6,14,20,13,gold);r(8,15,3,10,orange);r(21,15,3,10,orange);
+        b(10,14,12,13,white);plus(16,20,4,red);r(14,27,4,4,ink);break;
+      case 'harpoon':
+        ray(4,10,9,22,gold);ray(9,22,22,27,gold);ray(3,27,25,5,light);
+        r(19,2,11,5,ink);r(25,2,5,11,ink);r(20,4,8,2,red);r(26,5,2,7,red);
+        line(9,22,20,11,2,cream);break;
+      default:return false;
+    }
+    return true;
+  }
   function icon(id) {
     if(cache[id])return cache[id];
     if(id==='orbiter')return turret('orbiter');
     const tower=/^(gun|flame|medic|gas)Tower([123])$/.exec(id);
     if(tower)return turret(tower[1],Number(tower[2]));
     const d=sheet(32);
-    return badge(id,d)||toolBadge(id,d) ? (cache[id]=d.cv) : null;
+    return badge(id,d)||toolBadge(id,d)||extraBadge(id,d) ? (cache[id]=d.cv) : null;
   }
   window.RogueArt={icon,turret};
 }());

@@ -43,7 +43,8 @@
           <div id="status-slow" hidden><span data-art="slow"></span>缓速 <b id="left-slow"></b></div>
           <div id="status-suppressed" hidden><span data-art="slow"></span><span id="pinTitle"></span><b id="pinPower"></b></div>
         </div>
-        <div id="mission"><div id="stats"></div><div id="objective"></div><div id="contractHud"></div></div>
+        <div id="mission"><div id="stats"></div><div id="objective"></div><div id="bossGauge" hidden><i></i></div></div>
+        <div id="contractHud"></div>
         <div id="topRight">
           <button class="wallet" id="buy" aria-label="补给商店"><span data-art="coin"></span><span id="cash"></span><span data-ui="cart"></span></button>
           <button class="square" id="pause" aria-label="暂停" data-ui="pause"></button>
@@ -53,6 +54,7 @@
           <div id="kitHud" hidden></div>
         </div>
         <div id="lootToast" role="status" hidden></div>
+        <div id="bossAlert" role="status" hidden></div>
         <div id="info"><div id="notice"></div><div id="actionBar" hidden><div id="progress"></div></div></div>
         <div id="waveLaunch" role="status" aria-live="polite" hidden><span id="waveTarget"></span><b id="waveSeconds"></b><span>秒后出击</span></div>
         <div id="vitals"><div id="hpRow"><span data-ui="heart"></span><b id="hp"></b><div id="hpbg"><i id="hpbar"></i></div></div>
@@ -104,10 +106,13 @@
   <script defer src="./maps.js"></script>
   <script defer src="./art.js"></script>
   <script defer src="./rogue-art.js"></script>
+  <script defer src="./boss-art.js"></script>
   <script defer src="./growth.js"></script>
   <script defer src="./rogue.js"></script>
   <script defer src="./engineer.js"></script>
   <script defer src="./bounty.js"></script>
+  <script defer src="./bosses.js"></script>
+  <script defer src="./treasures.js"></script>
   <script defer src="./sim.js"></script>
   <script defer src="./render.js"></script>
   <script defer src="./keymap.js"></script>

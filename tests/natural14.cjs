@@ -8,7 +8,8 @@ const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'artifacts');
 const entry=pathToFileURL(path.resolve(process.argv[2]||path.join(root,'dist','cat-strike.html'))).href;
-const seed=52;
+// 此种子第一波可选三连和焰芯，第三波出现工程学，第四波有速决悬赏。
+const seed=21;
 function pilot(seed) {
   const create=Sim.create,step=Sim.step;
   Sim.create=(...args)=>{args[4]=seed;return window.run=create(...args);};
@@ -86,6 +87,8 @@ async function main(){
         await tab('bounty');
         console.log(s.bounty.result);
         assert.equal(s.bounty.result.tier,'rush');
+        assert.equal(s.treasures.last.id,'queen');
+        assert.equal(s.treasures.last.level,1);
         assert.equal(s.bounty.result.gold,750);
         assert.equal(s.bounty.free,1);assert.equal(s.bounty.offers.length,3);
         await shot('prize');await buy('bounty:'+s.bounty.offers[0].id);
@@ -113,7 +116,9 @@ async function main(){
         await tab('workshop');
         if(n===2)for(let i=0;i<3;i++)await tool('gunKit');
         if(n===3){
-          await tool('orbiter');await tool('engineering');
+          await tool('orbiter');await tab('growth');await buy('engineering');
+          assert.equal((await state()).levels.engineering,1);
+          await tab('workshop');
           await tab('workshop-gunKit');await shot('workshop');
         }
         if(n===4){

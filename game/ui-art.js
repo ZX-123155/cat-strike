@@ -45,6 +45,12 @@
         Math.floor((15 - pattern.length) / 2), id === 'heart' ? '#ff6256' : id === 'trophy' ? yellow : ivory);
       replace(el, cv);
     });
+    if (window.BossArt) {
+      node.querySelectorAll('[data-boss]').forEach(el=>{
+        replace(el, BossArt.sprite(el.dataset.boss, Number(el.dataset.stage)||1, Number(el.dataset.pose)||0, 0));
+      });
+      node.querySelectorAll('[data-relic]').forEach(el=>replace(el, BossArt.relic(el.dataset.relic)));
+    }
     if (window.Art) node.querySelectorAll('[data-art]').forEach(function (el) {
       replace(el, Art.icon(el.dataset.art));
     });

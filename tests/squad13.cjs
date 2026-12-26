@@ -10,7 +10,7 @@ const frame = 1 / 60;
 
 function load(previous = false) {
   const game = {};
-  for (const file of previous ? ['maps','growth','sim'] : ['maps', 'growth','rogue','engineer','bounty', 'sim']) {
+  for (const file of previous ? ['maps','growth','sim'] : ['maps', 'growth','rogue','engineer','bounty', 'bosses', 'treasures', 'sim']) {
     const path = 'game/' + file + '.js';
     const code = previous ? execFileSync('git', ['-c', 'safe.directory=' + root.replaceAll('\\', '/'),
       'show', base + ':' + path], { encoding: 'utf8', cwd: root }) : readFileSync(resolve(root, path), 'utf8');

@@ -2,7 +2,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 global.window={};
-for(const file of ['maps','growth','rogue','engineer','bounty','sim']) require('../game/'+file+'.js');
+for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim']) require('../game/'+file+'.js');
 const {Sim:S,Bounty:B}=window;
 const tick=(s,input={},time=1/60)=>S.step(s,input,time);
 const add=(s,kind)=>s.drops.push({kind,x:s.player.x,y:s.player.y,life:36});

@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 global.window = {};
-for (const file of ['maps', 'growth','rogue','engineer','bounty', 'sim']) require('../game/' + file + '.js');
+for (const file of ['maps', 'growth','rogue','engineer','bounty', 'bosses', 'treasures', 'sim']) require('../game/' + file + '.js');
 const { Sim } = window;
 const frame = 1 / 60;
 const step = (s, input = {}, dt = frame) => Sim.step(s, input, dt);

@@ -8,9 +8,11 @@ require('../game/growth.js');
 require('../game/rogue.js');
 require('../game/engineer.js');
 require('../game/bounty.js');
+require('../game/bosses.js');
+require('../game/treasures.js');
 require('../game/sim.js');
 const { Growth: G, Sim } = window;
-const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','chain','thorns','magnet','reload'];
+const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','chain','thorns','magnet','reload','engineering'];
 const inventory = s => G.items(s).map(o => o.id);
 function store(seed = 109) {
   const s = Sim.create('survival', 'dock', 5, 'attack', seed);
@@ -129,7 +131,7 @@ test('同种子可复现，刷新不改变战斗随机序列或次波货架，�
   assert.equal(a.seed, b.seed);
 });
 
-test('连续 4096 个局种子中每项入选约 40%，无单组重复', () => {
+test('连续 4096 个局种子中每项入选约 37.5%，无单组重复', () => {
   const counts = Object.fromEntries(ids.map(id => [id, 0]));
   for (let seed = 0; seed < 4096; seed++) {
     const s = { seed, wave: 1, player: { money: 1300 } };
@@ -171,14 +173,14 @@ test('首级、续购、下一波价格来自同一结算规则，差一个金�
   }
 });
 
-test('实际购买全部150级，核对累计倍率、即时生命、满级移出抽池及补位消耗品', () => {
+test('实际购买全部160级，核对累计倍率、即时生命、满级移出抽池及补位消耗品', () => {
   const s = store(700), p = s.player;
   p.money = 10000000;
   p.hp = 40;
   assert.deepEqual(G.stats(s), { speed: 1, crit: 0, regen: 0, health: 100, damage: 1, blast: 0,
-    burn: 0, slow: 0, poison: 0, haste: 1, chain: 0, thorns: 0, magnet: 0, leech: 0, reload: 1 });
+    burn: 0, slow: 0, poison: 0, haste: 1, chain: 0, thorns: 0, magnet: 0, leech: 0, reload: 1, engineering: 0 });
   let total = 0;
-  for (let round = 0; round < 100 && total < 150; round++) {
+  for (let round = 0; round < 100 && total < 160; round++) {
     const cards = G.items(s);
     assert.equal(new Set(inventory(s)).size, 6);
     for (const card of cards.filter(o => ids.includes(o.id))) {
@@ -191,10 +193,10 @@ test('实际购买全部150级，核对累计倍率、即时生命、满级移�
     }
     Sim.buy(s, 'refresh');
   }
-  assert.equal(total, 150);
+  assert.equal(total, 160);
   assert.equal(p.hp, 190);
   assert.deepEqual(G.stats(s), { speed: 1.4, crit: .4, regen: 6, health: 250, damage: 2, blast: .6,
-    burn: 50, slow: .5, poison: 30, haste: 1.5, chain: .8, thorns: 2.5, magnet: 4, leech: .05, reload: 1.8 });
+    burn: 50, slow: .5, poison: 30, haste: 1.5, chain: .8, thorns: 2.5, magnet: 4, leech: .05, reload: 1.8, engineering: 10 });
   const details = G.details(s);
   assert.equal(details.length, ids.length);
   assert.ok(details.every(o => o.level === 10 && o.desc && o.name));

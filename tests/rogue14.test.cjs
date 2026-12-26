@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 global.window={};
-for(const file of ['maps','growth','rogue','engineer','bounty','sim'])require('../game/'+file+'.js');
+for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim'])require('../game/'+file+'.js');
 const {Sim:S,Rogue:R,Bounty:B}=window;
 const create=(seed=72,mode='survival')=>S.create(mode,mode==='bomb'?'mill':'dock',5,'attack',seed,'easy');
 function shop(s) {
@@ -49,7 +49,7 @@ test('首波开店各三选一，积攒、满级、换装、交易校验和重�
     next(s);shop(s);
     assert.deepEqual(r.credits,{skill:2,round:2});
     assert.equal(JSON.stringify(r.offers),drawn);
-    for(let w=2;w<=19;w++){
+    for(let w=2;w<=37;w++){
       if(w>2){next(s);shop(s);}
       const money=s.player.money;
       for(const k of ['skill','round'])while(r.credits[k]){
@@ -59,7 +59,7 @@ test('首波开店各三选一，积攒、满级、换装、交易校验和重�
       }
       assert.equal(s.player.money,money);
     }
-    assert.deepEqual(Object.values(r.levels),Array(12).fill(3));
+    assert.deepEqual(Object.values(r.levels),Array(24).fill(3));
     assert.deepEqual(r.offers,{skill:[],round:[]});
     S.buy(s,'equip:triple');S.buy(s,'equip:fish');
     assert.deepEqual(r.equipped,{skill:'triple',round:'fish'});
@@ -201,10 +201,13 @@ test('工坊各阶预览跟随工程学和遗物，部署耐久与实际开火�
   s.bounty.levels.gear=2;
   assert.equal(S.deviceStats(s,'unknown'),null);
   assert.equal(S.deviceStats(create(74,'bio'),'gunKit'),null);
-  const expected={engineering:{power:15,armor:10},orbiter:{power:10,interval:.66},
+  assert.equal(S.deviceStats(s,'engineering'),null);
+  const expected={orbiter:{power:10,interval:.66},
     mine:{power:99,interval:6},pulse:{power:22,seconds:.55},battery:{armor:5}};
   for(const id of Object.keys(expected))assert.deepEqual(S.deviceStats(s,id),{level:1,...expected[id]});
+  for(let i=0;i<32&&!window.Growth.items(s).some(x=>x.id==='engineering');i++)S.buy(s,'refresh');
   S.buy(s,'engineering');
+  assert.equal(window.Growth.stats(s).engineering,1);
   for(let i=0;i<3;i++)S.buy(s,'gunKit');
   const spec=S.deviceStats(s,'gunKit');
   assert.deepEqual(spec.map(a=>a.power),[9,29,97]);

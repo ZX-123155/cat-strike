@@ -3,9 +3,9 @@
   'use strict';
   const BUY_SECONDS = 10, FIGHT_SECONDS = 180, BIO_CREDITS = 5200;
   const pendingMother = new WeakMap();
-  const Rogue=window.Rogue, Engineer=window.Engineer, Bounty=window.Bounty;
+  const Rogue=window.Rogue, Engineer=window.Engineer, Bounty=window.Bounty, Bosses=window.Bosses, Treasures=window.Treasures;
   // 缺失依赖时留给 main.js 的加载重试界面处理，避免半初始化的战斗内核。
-  if(!Rogue||!Engineer||!Bounty)return;
+  if(!Rogue||!Engineer||!Bounty||!Bosses||!Treasures)return;
   // 图鉴、出场顺序和击败奖励共用此表。首领只在自身首波的整数倍出现。
   const enemies = {
     grunt:  { name: '普通兵', wave: 1, reward: 200 },
@@ -370,6 +370,8 @@
       Rogue.init(s);
       Engineer.init(s);
       Bounty.init(s);
+      Bosses.init(s);
+      Treasures.init(s);
       wave(s);
     }
     else if (mode === 'bomb') round(s);
@@ -438,6 +440,7 @@
       const stats = window.Growth.enemy(n, kind);
       const a = actor(s, pos, kind, 1, stats.hp);
       a.damage = Math.round(stats.damage * rules[s.difficulty].damage);
+      if(kind==='boss')Bosses.spawn(s,a);
       a.a = angle(a, p);
       a.cd += n === 1 ? 2 + Math.min(i, 6) * .5 : .6;
       a.cd *= skill(s, a).reaction;
@@ -448,9 +451,10 @@
     s.timer = 0;
     Rogue.begin(s);
     Bounty.begin(s);
+    Treasures.begin(s);
     Engineer.begin(s,supportApi);
     s.objective = boss ? '击败巨型首领' : '清除敌人';
-    if (n > 1) notice(s, boss ? '巨型首领来袭！' : '第 ' + n + ' 波');
+    if (n > 1) notice(s, boss ? Bosses.defs[s.actors[0].bossId].name+'来袭！' : '第 ' + n + ' 波');
   }
   function heal(p, amount) {
     if (p.dead || p.hp >= p.maxHp || amount <= 0) return;
@@ -464,7 +468,7 @@
     if (p.dead || !s.alive[1]) {
       p.debuffs.burn = p.debuffs.poison = p.debuffs.slow = p.dotRemainder = 0;
     }
-    if (p.dead) { Rogue.end(s); Engineer.end(s); finish(s, false, '坚守至第 ' + s.wave + ' 波'); return; }
+    if (p.dead) { Rogue.end(s); Engineer.end(s); Bosses.end(s); Treasures.end(s); finish(s, false, '坚守至第 ' + s.wave + ' 波'); return; }
     if (s.phase === 'fight' && !s.alive[1]) {
       s.phase = 'buy';
       s.timer = 0;
@@ -472,6 +476,8 @@
       p.money += s.clearGold;
       Rogue.end(s);
       Engineer.end(s);
+      Bosses.end(s);
+      Treasures.end(s);
       finishDrops(s);
       s.objective = '补给时间';
       milestone('survive',s.wave);
@@ -926,10 +932,17 @@
   }
   // 二次伤害共用击败/金币结算，不能再次触发玩家射击、暴击、连锁或吸血。
   const supportApi={
-    dist,angle,visible,heal,arc,sound,slow:Rogue.slow,interrupt:Rogue.interrupt,
+    dist,angle,visible,region,heal,arc,sound,slow:Rogue.slow,interrupt:Rogue.interrupt,
     boom:explosion,toast:pickupText,
     gear(s) { return 1+.12*Bounty.level(s,'gear'); },
     hit(s,a,n) { if(!a.dead && n>0)strike(s,s.player,a,Math.round(n),true); }
+  };
+  const bossApi={
+    visible,move,advance,report,strike,
+    hurtTower(s,t,n){
+      if(s.eng && s.eng.towers.includes(t) && t.hp>0 && n>0)Engineer.hurt(s,t,Math.round(n));
+    },
+    block(s,a,damage){return Engineer.block(s,a,damage,supportApi);}
   };
   function detonateBomber(s, a) {
     if (a.dead) return;
@@ -949,6 +962,7 @@
         // 同阵营的爆伤不走玩家击败、升级、掉落链。未爆先被击败的自爆兵直接熄火。
         b.flash = .14;
         b.hp = Math.max(0, b.hp - damage);
+        if(b.bossId)Bosses.phase(s,b);
         if (!b.hp) {
           b.dead = true; b.charge = b.shot = 0;
           if (b.kind==='boss') Bounty.down(s,b,false);
@@ -993,6 +1007,7 @@
     }
     sound('kill');
     if (s.mode === 'survival') {
+      if(a.bossId) Treasures.award(s,a,supportApi);
       const reward = gold(s.difficulty, enemies[a.kind].reward);
       if (!s.clearing) drop(s, a);
       p.money += reward;
@@ -1042,6 +1057,7 @@
     }
     if (a===p && s.bounty) Bounty.hurt(s,Math.min(a.hp,damage-absorbed));
     a.hp = Math.max(0, a.hp - (damage - absorbed));
+    if(a.bossId)Bosses.phase(s,a);
     if (a === p && s.growth && !secondary && !attacker.dead && s.growth.levels.thorns && damage > absorbed) {
       arc(s, 'thorns', p, attacker);
       const reflected = Math.max(1, Math.round((damage - absorbed) * window.Growth.stats(s).thorns));
@@ -1068,6 +1084,10 @@
     if (crit) p.critFlash = .25;
     strike(s, p, a, damage);
     heal(p, (before - a.hp) * stats.leech);
+    // 实弹命中才触发遗物，短炮按整枪首个命中目标结算一次。
+    if(weapons[p.weapon].mag && (!group || p.lastShot.hits===1)) {
+      Treasures.hit(s,a,p.lastShot.damage,supportApi);
+    }
     if (!a.dead) {
       if (stats.burn) a.burn = 2;
       if (stats.poison) a.poison = 4;
@@ -1268,7 +1288,8 @@
     const report = p.lastShot;
     let dealt = 0, absorbed = 0, killed = false, crit = false;
     report.hits = 0;
-    const boost=stats ? Rogue.shot(s,hits.keys().next().value) : 1;
+    const primary=hits.keys().next().value;
+    const boost=stats ? Rogue.shot(s,primary,primary&&hits.get(primary).zone) : 1;
     for (const [a, group] of hits) {
       if (a.dead) continue;
       if (!report.hits++) { report.zone = group.zone; report.id = a.id; }
@@ -1305,7 +1326,7 @@
     if (p.weapon === 'rocket') return launchRocket(s, x, y, stats);
     if (special) return startHeroAttack(s, x, y);
     if (w.pellets) return pellets(s, w, stats, cone, hit);
-    const boost=stats && w.mag ? Rogue.shot(s,hit && hit.actor) : 1;
+    const boost=stats && w.mag ? Rogue.shot(s,hit && hit.actor,hit && hit.zone) : 1;
     if (hit) resolveHit(s, stats, hit.actor, hit.zone, impactPower(w, hit.zone, dist(p, hit.actor)), boost);
   }
   function control(s, input, dt, stats) {
@@ -1647,7 +1668,7 @@
     if (!Engineer.block(s,a,a.damage,supportApi)) strike(s, a, p, a.damage);
   }
   function soldier(s, a, dt, stats) {
-    if (a.jammed>0) return;
+    if (a.jammed>0 && !a.bossId) return;
     if (a.kind === 'bomber' && a.charge > 0) { fuse(s, a, dt); return; }
     const p = s.player, d = dist(a, p), ai = skill(s, a);
     if (a.kind === 'medic' && a.cd <= 0 && treat(s, a)) { a.burst = 0; return; }
@@ -1662,6 +1683,7 @@
     const seen = visible(s.map, a, p), facing = a.a;
     const ready = engage(s, a, p, ai, d, seen && d <= (sniper ? 18 : 9) + 2 * ai.push);
     a.target = seen ? 0 : null;
+    if (a.bossId && Bosses.step(s,a,dt,bossApi,{ai,seen,ready,speed}))return;
     if (!seen) {
       a.charge = 0;
       if (!a.lostAt) a.lostAt = s.aiTime;
@@ -2060,6 +2082,7 @@
     if (s.phase === 'fight' && !s.countdown) {
       if (stats && s.projectiles.length) updateProjectiles(s, dt);
       if (stats) {
+        Treasures.tick(s,dt,supportApi);
         Engineer.tick(s,dt,supportApi);
         afflictions(s, dt);
       }

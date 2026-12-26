@@ -47,7 +47,7 @@ async function fit(p,name) {
   const issues=await p.evaluate(()=>{
     const panel=document.querySelector('#panel'),problems=[];
     const parent=panel.getBoundingClientRect();
-    for(const el of panel.querySelectorAll('button:not(.square),.tier0,.tier1,.tier2,.toolPane,.toolPower,.jobCard span,.slotNote,.loadCell,#shopInfo,.draftCard>span,.draftCard small')) {
+    for(const el of panel.querySelectorAll('button:not(.square),.tier0,.tier1,.tier2,.toolPane,.toolPower,.jobCard span,.slotNote,.loadCell,#shopInfo,.draftCard>span,.draftCard small,.perk,.perk small,.folioTabs')) {
       if(!el.offsetWidth)continue;
       const box=el.getBoundingClientRect(),dx=el.scrollWidth-el.clientWidth,dy=el.scrollHeight-el.clientHeight;
       if(dx>2||dy>3||box.left<parent.left-1||box.right>parent.right+1||box.top<parent.top-1||box.bottom>parent.bottom+1) {
@@ -68,6 +68,33 @@ async function sizes(p,name,all=views){
   }
   await p.setViewportSize({width:844,height:390});
 }
+// 在副本上逐页检查全部 24 个候选项和满级值，随后回到真实货架。
+async function catalog(p){
+  const saved=await read(p);
+  for(const [width,height] of [[568,320],[320,568],[768,1024],[1300,1333]]){
+    await p.setViewportSize({width,height});
+    await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    for(let page=0;page<6;page++){
+      await p.evaluate(page=>{
+        const copy={...s14,rogue:structuredClone(s14.rogue),growth:structuredClone(s14.growth),
+          treasures:structuredClone(s14.treasures)};
+        for(const key of ['skill','round']){
+          const ids=Object.keys(Rogue[key]);
+          copy.rogue.offers[key]=ids.slice(page*3,page*3+3);
+          for(const id of ids)copy.rogue.levels[id]=2;
+        }
+        for(const id of Bosses.ids)copy.treasures.levels[id]=3;
+        for(const id of Object.keys(copy.growth.levels))copy.growth.levels[id]=10;
+        Screens.shop(copy,'',page<4?'talents':page===4?'build':'treasures');
+      },page);
+      await fit(p,'极值页 '+page);
+    }
+  }
+  await p.setViewportSize({width:844,height:390});
+  await p.evaluate(()=>Screens.shop(s14,'','growth'));
+  const restored=await read(p);
+  for(const k of ['time','levels','rogue','treasures','player'])assert.deepEqual(restored[k],saved[k]);
+}
 async function choices(p){
   const initial=await read(p);
   assert.equal(initial.wave,1);
@@ -84,6 +111,11 @@ async function choices(p){
     await fit(p,'chosen '+kind);
   }
   await select(p,'album');await sizes(p,'album');
+  const titles=()=>p.locator('.folioCard b').allTextContents();
+  const first=await titles();
+  await select(p,'album-next');await sizes(p,'album-next');
+  assert.equal(new Set(first.concat(await titles())).size,24);
+  await select(p,'album');
   const before=await read(p);
   await click(p,'.folioCard.unseen');
   await click(p,'.folioCard.equipped');
@@ -91,8 +123,17 @@ async function choices(p){
   assert.deepEqual((await read(p)).rogue,before.rogue);
 }
 async function forge(p){
+  await select(p,'growth');
+  for(let i=0;i<10&&!await p.locator('[data-good=engineering]').count();i++)await buy(p,'refresh');
+  const wallet=(await read(p)).player.money;
+  await buy(p,'engineering');
+  assert.equal((await read(p)).levels.engineering,1);
+  assert.equal((await read(p)).player.money,wallet-460);
+  await select(p,'build');await sizes(p,'16 perks');await snap(p,'growth');
   await select(p,'workshop');
-  for(const id of ['gunKit','medicKit','flameKit','gasKit','engineering','orbiter','pulse','battery','mine']){
+  assert.equal(await p.locator('.toolCard').count(),12);
+  assert.equal(await p.locator('[data-shelf=workshop-engineering]').count(),0);
+  for(const id of ['gunKit','medicKit','flameKit','gasKit','orbiter','pulse','battery','mine','aegis','serum','repair','harpoon']){
     await select(p,'workshop-'+id);
     const n=id==='gunKit'?9:id==='flameKit'?3:id==='orbiter'?2:1;
     for(let i=0;i<n;i++)await buy(p,id);
@@ -102,13 +143,22 @@ async function forge(p){
   const plans=(await read(p)).eng;
   assert.deepEqual(plans.blueprints.gun,[0,0,1]);
   assert.deepEqual(plans.blueprints.flame,[0,1,0]);
-  assert.equal(plans.levels.orbiter,2);assert.equal(plans.levels.engineering,1);
+  assert.equal(plans.levels.orbiter,2);assert.equal(plans.levels.engineering,undefined);
   await select(p,'workshop-flameKit');
   await buy(p,'lead:flameKit');await sizes(p,'first');
   assert.equal((await read(p)).eng.lead,'flame');
   await snap(p,'workshop');
   await select(p,'bounty');await sizes(p,'intro');
   await select(p,'vault');await sizes(p,'vault');
+  await select(p,'treasures');await sizes(p,'treasures');await snap(p,'treasures');
+  assert.equal(await p.locator('.archive [data-relic] canvas').count(),6);
+  const snapshot=await read(p);
+  for(const a of snapshot.treasures.items){
+    await click(p,'[data-detail="relic:'+a.id+'"]');
+    assert((await p.locator('#shopInfo').innerText()).includes(a.detail));
+    await fit(p,'遗物详情 '+a.id);
+  }
+  assert.deepEqual((await read(p)).treasures,snapshot.treasures);
 }
 async function startWave(p,n){
   await back(p);
@@ -186,7 +236,7 @@ function artCheck() {
   const ensure=(ok,desc)=>{if(!ok)throw Error(desc);};
   const unique=new Set();
   const ids=Object.keys(Rogue.skill).concat(Object.keys(Rogue.round),Object.keys(e.levels),
-    Bounty.view(s).relics.map(r=>r.id),['base','rush','guard','duel','last']);
+    Bounty.view(s).relics.map(r=>r.id),['base','rush','guard','duel','last','engineering']);
   for(const id of ids){
     const art=RogueArt.icon(id);
     ensure(art&&art===Art.icon(id)&&art===RogueArt.icon(id),id+' 缓存错误');
@@ -234,10 +284,12 @@ function artCheck() {
   e.orbiter={...front(.74,-.2),a:0,phase:-.26,kind:'orbiter',shot:.1};different('浮游炮',80);
   e.orbiter=null;
   s.drops=[{...front(2,-.5),kind:'fish',life:7}];different('小鱼干',80);s.drops=[];
-  for(const type of ['gun','orbiter','medic','flame','gas','pulse','battery','place','block','break','bounce']){
+  const rays=['bounce','pierce','scatter','mend'];
+  for(const type of ['gun','orbiter','medic','flame','gas','pulse','battery','place','block','break',
+    'repair','harpoon','aegis','serum','regen','cleanse','shatter',...rays]){
     const a=type==='pulse'||type==='battery'?p:front(1.8,-.6);
     const b=type==='medic'?p:front(3.8,.3);
-    s.effects=[{kind:type==='bounce'?'bounce':'eng',type,x:a.x,y:a.y,z:.34,tx:b.x,ty:b.y,tz:.4,
+    s.effects=[{kind:rays.includes(type)?type:'eng',type,x:a.x,y:a.y,z:.34,tx:b.x,ty:b.y,tz:.4,
       radius:type==='pulse'?4.5:.65,a:0,duration:.5,max:.5,life:.26}];
     different(type,2);
   }
@@ -259,7 +311,7 @@ async function main() {
   try {
     const p=await open(b);
     try {
-      await choices(p);await forge(p);await nextOffers(p);await contract(p);
+      await catalog(p);await choices(p);await forge(p);await nextOffers(p);await contract(p);
       console.log('像素检查',await p.evaluate(artCheck));
       await p.close();
     }catch(err){if(!p.isClosed())await snap(p,'failure');throw err;}
@@ -269,6 +321,6 @@ async function main() {
     if(layouts.length||errors.length)console.error({layouts:layouts.length,first:JSON.stringify(layouts[0]),errors:errors.slice(0,4)});
   }
   assert(!layouts.length&&!errors.length,'检查测试日志与 artifacts/run14-failures.json');
-  console.log('1.4 单文件断网验证通过，7 种视口，天赋选择与换装、工坊合成与首发、波间重建、悬赏与遗物。');
+  console.log('1.5 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

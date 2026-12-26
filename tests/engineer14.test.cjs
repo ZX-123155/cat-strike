@@ -8,7 +8,7 @@ global.window = {};
 require('../game/maps.js');
 require('../game/engineer.js');
 const { Engineer: E, Maps } = window;
-const ids = ['medicKit', 'flameKit', 'gunKit', 'gasKit', 'engineering', 'orbiter', 'mine', 'pulse', 'battery'];
+const ids = ['medicKit', 'flameKit', 'gunKit', 'gasKit', 'orbiter', 'mine', 'pulse', 'battery', 'aegis', 'serum', 'repair', 'harpoon'];
 const frame = 1 / 60;
 
 function field() {
@@ -48,7 +48,7 @@ test('存活且在生存商店才能购买，商品快照不可改写蓝图，�
   const s = shop(), before = structuredClone(s);
   const offers = E.items(s);
   assert.deepEqual(offers.map(row => row.id), ids);
-  assert.deepEqual(offers.map(row => row.price), [480, 520, 560, 500, 460, 680, 450, 520, 480]);
+  assert.deepEqual(offers.map(row => row.price), [480, 520, 560, 500, 680, 450, 520, 480, 660, 470, 420, 640]);
   assert(offers.every(row => row.icon === row.id && row.name && row.desc && !row.disabled));
   offers[0].counts[0] = 8;
   for (const id of ['__proto__', 'constructor', 'kit', {}, null, NaN]) E.buy(s, id);
@@ -88,7 +88,7 @@ test('三把同类扳手连锁进位，三阶可并存，异类互不影响，�
   E.init(s);
   assert.deepEqual(s.eng, shop().eng);
 });
-test('每级加价120，工程学与四种道具满10级后禁止继续扣款', () => {
+test('每级加价120，八种特殊道具满10级后禁止继续扣款', () => {
   for (const id of ids.slice(4)) {
     const s = shop(), offer = () => E.items(s).find(row => row.id === id);
     const base = offer().price;
@@ -258,7 +258,7 @@ test('四类塔全部11档工程学与4档齿轮下，三合一单次效能、�
     for (const n of [1, 3, 9]) {
       const s = shop();
       buy(s, id, n);
-      buy(s, 'engineering', lv);
+      s.growth = { levels: { engineering:lv } };
       const a = enemy(s, 9.5, 8.5);
       s.player.maxHp = 1000;
       const t = start(s).towers[0];
@@ -448,7 +448,7 @@ test('商店和倒计时不推进工程，结束移除实体与特效，保留�
 });
 
 // 再走真实商店、倒数、战斗、清场路径。站位和敌人属性由测试固定，扣血与奖励用 Sim 自身逻辑。
-for (const name of ['growth', 'rogue', 'bounty', 'sim']) require('../game/' + name + '.js');
+for (const name of ['growth', 'rogue', 'bounty', 'bosses', 'treasures', 'sim']) require('../game/' + name + '.js');
 const { Sim } = window;
 function match(...orders) {
   const s = Sim.create('survival', 'dock', 5, 'attack', 731, 'normal');

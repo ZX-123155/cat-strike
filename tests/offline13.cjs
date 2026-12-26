@@ -91,7 +91,7 @@ async function screens(b){
     assert.equal((await state(p)).player.money,21150);
     await fit(p,'growth');
     await step(p,'[data-shelf=build]');await fit(p,'perks');
-    assert.equal(await p.locator('.perk').count(),15);
+    assert.equal(await p.locator('.perk').count(),16);
     if(width===844) await shot(p,'perks');
     await step(p,'[data-shelf=weapons]');await fit(p,'armory');
     assert.equal(await p.locator('.armRow.primary .goods').count(),5);

@@ -5,6 +5,7 @@
   const root=$('root'), battle=$('battle'), home=$('home');
   if (!document.createElement('canvas').getContext('2d') || !window.Art || !window.Maps || !window.Textures || !window.Sim || !window.UIArt ||
       !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Workshop || !window.RogueArt || !window.Growth || !window.Engineer || !window.Bounty || !window.Rogue ||
+      !window.Bosses || !window.BossArt || !window.Treasures ||
       !window.Keymap || !window.Editor || !window.PadLayout || !window.Interlude ||
       !window.Achievements || !window.Charms) {
     $('loading').disabled=false;
@@ -286,6 +287,9 @@
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
       rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,credits:s.rogue.credits,
         offers:s.rogue.offers,procs:s.rogue.procs,streak:s.rogue.streak,charges:s.rogue.charges}:null,
+      boss:s.bosses ? {next:Bosses.peek(s),active:s.bosses.owner===null?'':s.bosses.last,
+        stage:(s.actors.find(a=>a.bossId&&!a.dead)||{}).stage||0,marks:s.bosses.marks,flash:s.bosses.flash} : null,
+      treasures:s.treasures ? {items:Treasures.view(s),last:s.treasures.last} : null,
       eng:s.eng||null,bounty:s.bounty?Object.assign(Bounty.view(s),{hud:Bounty.hud(s)}):null,
       freeze:s.freeze,drops:s.drops,clearGold:s.clearGold,pickup:s.pickup,
       projectiles:s.projectiles.map(q=>({kind:q.kind,x:q.x,y:q.y,z:q.z})),

@@ -8,6 +8,8 @@ require('../game/growth.js');
 require('../game/rogue.js');
 require('../game/engineer.js');
 require('../game/bounty.js');
+require('../game/bosses.js');
+require('../game/treasures.js');
 require('../game/sim.js');
 const { Sim } = window;
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' ≠ ' + b);

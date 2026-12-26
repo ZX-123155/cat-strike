@@ -3,7 +3,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 global.window={};
-for(const name of ['maps','growth','rogue','engineer','bounty','sim'])require('../game/'+name+'.js');
+for(const name of ['maps','growth','rogue','engineer','bounty','bosses','treasures','sim'])require('../game/'+name+'.js');
 const {Sim}=window;
 const maps=['dock','town','pine','market','reef','park'];
 function sample(level,wave,map,index){

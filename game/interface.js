@@ -6,7 +6,7 @@
   const key=id=>Keymap.key(id);
   const moveKeys=()=>['forward','left','back','right'].map(key).join('');
   const intro = {
-    survival: '每波结束免费选天赋和弹头，工坊可造塔。每 5 波挑战首领悬赏，关店 3 秒后开战。',
+    survival: '每波结束免费选天赋和弹头，特殊道具可造塔。每 5 波挑战首领，赢专属遗物。',
     bomb: '10 秒买装备，光幕消失后到 A 或 B 长按安拆。AI 补位，先赢 3 回合。',
     bio: '10 秒备战，12 人随机选母体。连射可减速，近战可感染。最后 3 名人类可觉醒，选榴弹枪或重剑。'
   };
@@ -134,7 +134,7 @@
     medic:'能给附近的受伤队友回血。看到绿色十字，优先消灭医疗兵。',
     flamer:'命中后燃烧 2 秒，每秒扣 4 点生命。趁红光蓄力时躲到墙后。',
     elite:'金色标记，体型、生命和火力都更强。保持距离，集中火力。',
-    boss:'每 5 波出现一次。先清医疗兵，再用重火力持续压制。',
+    boss:'每 5 波出现一位，半血变招。点首领头像查看招式、应对方法和专属遗物。',
     toxic:'命中后中毒 4 秒，每秒扣 2 点生命。看到紫光，立即脱离视线。',
     frost:'命中后移速降低 25%，持续 2.5 秒。蓝光蓄力时优先躲避。'
   };
@@ -147,9 +147,12 @@
   };
   function intel(s,difficulty,tab) {
     intelLevel=s?s.difficulty:difficulty || 'normal';
-    const loot=tab==='drops';
-    const toggle='<button class="chip intelToggle" data-intel="'+(loot?'units':'drops')+'">'+
-      icon(loot?'survival':'crate')+(loot?'敌军图鉴':'战场掉落')+'</button>';
+    const loot=tab==='drops',boss=tab&&tab.startsWith('bosses');
+    const sections={units:'敌军图鉴',bosses:'首领图鉴',drops:'战场掉落'};
+    const active=boss?'bosses':loot?'drops':'units';
+    const toggle=Object.keys(sections).filter(key=>key!==active).map(key=>
+      '<button class="chip intelToggle" data-intel="'+key+'">'+sections[key]+'</button>').join('');
+    if(boss)return show('intel',sections.bosses+toggle,Workshop.codex(s,tab.slice(7)),'intel bestiary','survival');
     if(loot) {
       const cards=Sim.lootTable.slice().reverse().map(item=>'<div class="lootCard">'+icon(item.kind)+
         '<div><b>'+item.name+'</b><em>'+Sim.lootOdds(s,item)/100+'%</em><p>'+lootNotes[item.kind]+'</p></div></div>');
@@ -157,8 +160,13 @@
         '<div class="lootNote">靠近拾取　·　弹药保留 18 秒，其余 36 秒　·　商店内暂停计时</div>','intel loot','survival');
     }
     const units=Object.keys(Sim.enemies);
-    const gallery=units.map(id=>'<button class="unit" data-enemy="'+id+'"><span data-unit="'+id+'"></span>'+
-      Sim.enemies[id].name+'</button>').join('');
+    const activeBoss=s && s.actors.find(a=>a.bossId&&!a.dead);
+    const featured=activeBoss?activeBoss.bossId:s&&s.bosses?Bosses.peek(s):Bosses.ids[0];
+    const gallery=units.map(id=>{
+      const character=id==='boss'?' data-intel="bosses-'+featured+'"><span data-boss="'+featured+
+        '" data-stage="'+(activeBoss?activeBoss.stage:1)+'"></span>':'><span data-unit="'+id+'"></span>';
+      return '<button class="unit" data-enemy="'+id+'"'+character+Sim.enemies[id].name+'</button>';
+    }).join('');
     const detail='<div class="intelDetail" aria-live="polite"><div id="intelSummary"></div><div id="intelTip"></div></div>';
     show('intel','敌军图鉴'+toggle,'<div class="gallery">'+gallery+'</div>'+detail,'intel','survival');
     const threat=s && s.actors.find(a=>!a.dead && a.kind!=='grunt');
@@ -357,10 +365,25 @@
     let goal=s.objective;
     if(next) goal=ShopView.forecast(s) || '可走位、换弹';
     if (s.mode==='bomb' && s.phase!=='between') goal='第 '+s.round+' 回合 · '+goal;
-    if(s.mode==='survival' && s.phase==='fight' && s.wave%5===0){
-      const boss=s.actors.find(a=>a.kind==='boss'&&!a.dead);
-      goal=boss?'巨型首领　'+boss.hp+' / '+boss.maxHp:'清除敌人';
-    }
+    const gauge=$('bossGauge'),alert=$('bossAlert');
+    const bossWave=s.mode==='survival' && s.phase==='fight' && s.wave%5===0;
+    const boss=bossWave && s.actors.find(a=>a.bossId&&!a.dead);
+    gauge.hidden=!boss;alert.hidden=true;
+    if(boss) {
+      const def=Bosses.defs[boss.bossId],second=boss.stage===2;
+      const tone=second?'#ff675f':def.color;
+      goal=def.name+' · '+(second?'二阶段':'一阶段')+'　'+boss.hp+' / '+boss.maxHp;
+      gauge.firstChild.style.transform='scaleX('+Math.min(1,boss.hp/boss.maxHp)+')';
+      gauge.firstChild.style.background=tone;
+      const flash=s.bosses.flash>0, warning=boss.charge>0;
+      if(!s.player.dead&&(flash||warning||s.bosses.marks.length)) {
+        alert.hidden=false;
+        alert.style.setProperty('--tone',tone);
+        const tip=flash&&!warning?'二阶段 · '+def.second:
+          def.skill+(warning?' '+(Math.ceil(boss.charge*10)/10).toFixed(1)+'s':'')+' · '+def.tip;
+        label('bossAlert',tip);
+      }
+    }else if(bossWave)goal='清除敌人';
     if (s.phase==='buy') {
       goal=s.mode==='survival'?'补给中 · 战场暂停':s.mode==='bomb'?(s.attack?'防守方':'进攻方')+' · 等待光幕解除':'自由跑位 · 等待母体揭晓';
     } else if (s.mode==='bio' && !s.player.team && s.phase==='fight') goal=(s.player.kind==='hero'?'英雄 · ':'')+'火力 ×'+s.buff.toFixed(2);
@@ -375,7 +398,9 @@
     const active=!!r && s.phase==='fight' && !s.player.dead;
     const order=active && s.wave%5===0 ? Bounty.hud(s) : '';
     $('hud').classList.toggle('hasContract',!!order);
-    label('contractHud',order);
+    const badge=order&&s.bounty.active&&s.bounty.active.id==='base'&&s.bosses.owner!==null?
+      '首领通缉 · '+Treasures.name(s.bosses.last):order;
+    label('contractHud',badge.replace(' · ','\n'));
     box.hidden=!active;
     if(!active){$('rewardToast').classList.remove('belowTalents');return;}
     const skill=r.equipped.skill, shot=r.equipped.round;
@@ -392,19 +417,21 @@
     if(skill){
       const since=s.time-r.lastHit;
       const text=r.breakUntil>s.time?'已打断':r.flash>0?'强化!':
-        skill==='triple'?(r.streak%3)+'/3':skill==='refit'?'余 '+(r.loaded===s.player.weapon?r.charges:0):
+        Rogue.hint(s) || (skill==='triple'?(r.streak%3)+'/3':skill==='refit'?'余 '+(r.loaded===s.player.weapon?r.charges:0):
         skill==='ambush'?(r.quiet>=.4?'就绪':'蓄力'):s.time<r.ready?'冷却':
-        skill==='hunt'?(since<=1.2?'换目标':'索敌'):skill==='skate'?(s.player.moving>.22?'就绪':'移动'):'近距';
+        skill==='hunt'?(since<=1.2?'换目标':'索敌'):skill==='skate'?(s.player.moving>.22?'就绪':'移动'):'近距');
       const eligible=Sim.weapons[s.player.weapon].mag && s.player.weapon!=='rocket';
       label('talentStatus',eligible?text:'暂停');
     }else if(shot)label('talentStatus','需能力');
     const live=e.towers.length, count=e.queue.length;
-    kit.hidden=!live&&!count&&!e.orbiter&&!e.mines.length;
+    const guard=e.levels.aegis;
+    kit.hidden=!live&&!count&&!e.orbiter&&!e.mines.length&&!guard;
     $('rewardToast').classList.toggle('belowTalents',!kit.hidden||!bar.hidden);
     const units=[];
     if(live||count)units.push('塔 '+live+'/'+(live+count)+(count?' · '+Math.ceil(e.buildCd)+'s':''));
     if(e.orbiter)units.push('浮游炮 '+e.orbiter.level);
     if(e.mines.length)units.push('雷 '+e.mines.length);
+    if(guard)units.push(e.aegisCd>0?'盾 '+Math.ceil(e.aegisCd)+'s':'盾就绪');
     label('kitHud',units.join('　'));
   }
   function stats(s) {
@@ -448,6 +475,7 @@
   function hints(s,aim) {
     const p=s.player, hero=s.canHero;
     let hint=s.notice;
+    if(s.bosses&&s.bosses.owner!==null && hint===Bosses.defs[s.bosses.last].name+'来袭！')hint='';
     const primary = hero?'变身英雄':(s.phase==='buy' && !Sim.frozen(s)?'打开商店':s.action?'按住'+s.action:'');
     $('special').hidden=!primary || p.dead;
     label('special',primary+(Controls.isTouch()?'':' ['+key(hero?'hero':s.action?'use':'shop')+']'));

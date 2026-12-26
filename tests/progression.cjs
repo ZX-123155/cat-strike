@@ -31,6 +31,8 @@ if (defense !== 200 || lightElite) {
 require('../game/rogue.js');
 require('../game/engineer.js');
 require('../game/bounty.js');
+require('../game/bosses.js');
+require('../game/treasures.js');
 require('../game/sim.js');
 const { Sim, Growth } = window;
 const policies = {

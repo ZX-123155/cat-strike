@@ -6,6 +6,7 @@
   const battlefield={bomb:'战术采购',bio:'生化补给'};
   function forecast(s) {
     const wave=s.wave+1;
+    if(wave%5===0 && s.bosses)return Bosses.defs[Bosses.peek(s)].name+'来袭';
     const fresh=Object.keys(Sim.enemies).map(k=>Sim.enemies[k]).filter(a=>a.wave===wave);
     if(fresh.length) return fresh.map(a=>a.name).join('、')+'登场';
     return wave%5===0?'巨型首领来袭':'';
@@ -67,9 +68,11 @@
       battlefield[s.mode]+' <span id="shopTimer"></span>';
     const tab=survival?shelves(s,shelf):'';
     const timer=survival?'':'<div class="shopClock"><i id="shopBar"></i></div>';
-    const reward=survival&&s.bounty.result?Bounty.view(s).summary:'';
-    const clue=survival&&s.bounty.contracts.length?'下波首领 · 可在悬赏页接单':
-      survival&&s.wave===1?'点天赋免费选能力和弹头 · 工坊造塔':'';
+    const trophy=survival&&s.treasures.last;
+    const loot=trophy?trophy.name+(trophy.duplicate?' 补甲 +'+trophy.armor:' Lv.'+trophy.level)+'　':'';
+    const reward=loot+(survival&&s.bounty.result?Bounty.view(s).summary:'');
+    const clue=survival&&s.bounty.contracts.length?forecast(s)+' · 可在悬赏页接单':
+      survival&&s.wave===1?'天赋免费选能力和弹头 · 特殊道具买扳手':'';
     const summary=s.nuked?'炸弹清除 '+s.nuked+' 名 · 击败奖励已结算':s.recovered?'已回收 '+s.recovered+' 个弹药包':'';
     const info='<div class="shopFoot"><span id="shopInfo" role="status">'+(message||(upgrade&&(reward||clue||summary))||note)+'</span>'+
       '<button class="chip gold" data-cmd="back">'+(survival?'关店 · 下一波':'返回战场')+'</button></div>';

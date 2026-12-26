@@ -19,7 +19,7 @@ async function check() {
       await page.waitForFunction(()=>document.getElementById('loading').hidden);
     } else {
       await page.setContent('<canvas id="world"></canvas><canvas id="radar" width="160" height="160"></canvas>');
-      for(const name of ['maps','art','growth','rogue','engineer','bounty','sim','charms','render']) {
+      for(const name of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','sim','charms','render']) {
         await page.addScriptTag({path:path.join(root,'game',name+'.js')});
       }
     }
