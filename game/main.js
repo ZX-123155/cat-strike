@@ -153,6 +153,16 @@
       else if(!shown && Sim.canBuy(s)) Screens.shop(s);
     }
   }
+  function chooseHero(id) {
+    if(s && Screens.current()==='awakening' && Sim.awaken(s,id)) back();
+  }
+  function heroKey(e) {
+    if(Screens.current()!=='awakening' || e.defaultPrevented || e.isComposing ||
+        e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if(!/^(Digit|Numpad)[12]$/.test(e.code)) return;
+    e.preventDefault();
+    chooseHero(e.code.endsWith('1')?'launcher':'blade');
+  }
   function click(e) {
     if(Interlude.active()) return;
     const el=e.target.closest('button');
@@ -164,6 +174,7 @@
       config.mode=el.dataset.mode;config.map=config.mode==='bomb'?'mill':'dock';
       Screens.setup(config);
     } else if(el.dataset.rank) Screens.rankAction(el.dataset.rank);
+    else if(el.dataset.awaken) chooseHero(el.dataset.awaken);
     else if(el.dataset.charm) Screens.rewards(Number(el.dataset.charm));
     else if(el.dataset.wear) Achievements.equip(Number(el.dataset.wear));
     else if(el.dataset.enemy) Screens.describe(el.dataset.enemy);
@@ -179,6 +190,10 @@
     while(accumulator>=step && active()) {
       const phase=s.phase;
       lastInput=playing()?Controls.read(step):{};
+      if(lastInput.hero && s.canHero) {
+        lastInput={};stop();paint(true);Screens.awakening();
+        return;
+      }
       Sim.step(s,lastInput,step);
       accumulator-=step;tick++;
       if (s.phase==='end') {
@@ -239,7 +254,9 @@
   Sim.onSound=Sfx.play;
   Sim.onMilestone=Achievements.record;
   UIArt.populate(document);
+  Charms.mount($('rewardIcon'),3);
   document.addEventListener('click',click);
+  document.addEventListener('keydown',heroKey);
   resize();
   Ranks.init().then(Screens.rankUpdate);
   Achievements.init(Screens.earned);
@@ -255,6 +272,7 @@
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
       action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
+      projectiles:s.projectiles.map(q=>({kind:q.kind,x:q.x,y:q.y,z:q.z})),
       target:s.phase==='fight' && !!Sim.target(s),
       others:s.actors.filter(a=>!a.dead).map(a=>[a.kind,a.team,a.x,a.y,a.hp])
     });

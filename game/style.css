@@ -119,9 +119,10 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 .big{min-height:84rem;font-size:40rem;letter-spacing:2rem;padding:12rem 22rem 18rem;flex:1}
 .big.gold{font-weight:400;-webkit-text-stroke:1rem var(--ink)}
 .setup .row:last-child .big{min-height:104rem}
-.setup .mapSet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:16rem}
-.setup .mapSet .map{margin:0;white-space:nowrap;letter-spacing:0}
-.setup .mapSet .map canvas{height:124rem;object-fit:cover}
+#panel.setup:not(.tactical){width:1080rem}
+.setup .mapSet{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:15rem}
+.setup .mapSet .map{margin:0;white-space:nowrap;letter-spacing:0;font-size:32rem;padding:8rem 9rem 13rem}
+.setup .mapSet .map canvas{height:100rem;object-fit:cover;margin-bottom:6rem}
 .setup .mapSet .map.chosen:before{font-size:24rem;padding:5rem 9rem}
 #panel.narrow{width:670rem}
 #panel.shop,#panel.build{width:1150rem}
@@ -247,7 +248,7 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
   .tactical .content .row:nth-child(2){grid-column:1;grid-row:2/5;align-items:stretch}
   .tactical .map{padding:8rem 6rem 16rem;font-size:36rem}
   .tactical .map canvas{height:196rem}
-  #panel.tactical .mapSet{grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:12rem}
+  #panel.tactical .mapSet{grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:12rem}
   #panel.tactical .mapSet .map{font-size:30rem;padding:4rem 6rem 8rem}
   #panel.tactical .mapSet .map canvas{height:82rem;margin-bottom:6rem}
   .tactical .choices{grid-column:2;margin:0;font-size:34rem;justify-content:space-between}
@@ -257,14 +258,11 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
   #panel.tactical header{padding:11rem 26rem}
   #panel.tactical .square{width:74rem;height:74rem}
   #panel.tactical .square canvas{height:54rem;width:54rem}
-  #panel.setup:not(.tactical){width:68%}
-  #panel.setup:not(.tactical) .map canvas{height:155rem;object-fit:cover}
   #panel.setup:not(.tactical) .chip{height:90rem}
   #panel.setup:not(.tactical) p{font-size:32rem;line-height:1.35}
 }
 @media (max-height:360px) and (orientation:landscape) {
   #panel.tactical{width:94%}
-  #panel.setup:not(.tactical){width:84%}
   #panel.setup:not(.tactical) .content p{font-size:35rem}
   .tactical .choices,.tactical .chip{font-size:39rem}
 }
@@ -383,7 +381,7 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 #ailments b{min-width:61rem;color:#fff;text-align:right;margin-left:10rem}
 #status-burn{color:#ffa45b}
 #status-poison{color:#e4a1ff}
-#status-slow{color:#83ecff}
+#status-slow,#status-suppressed{color:#83ecff}
 @media (max-height:540px) and (orientation:landscape) {
   #panel.intel{width:79%;max-width:1450rem}
   .unit,#intelSummary{font-size:38rem}
@@ -406,7 +404,10 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
   #root:not(.rotated) .setup .mapSet{grid-template-columns:repeat(2,minmax(0,1fr))}
   #root:not(.rotated) #panel.setup .mapSet .map canvas{height:119rem}
 }
-@media (orientation:portrait) and (min-aspect-ratio:2/3) {
+@media (orientation:portrait) and (min-aspect-ratio:1/2) {
+  #root:not(.rotated) #panel.setup .mapSet{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #root:not(.rotated) #panel.setup .mapSet .map canvas{height:94rem}
+  #root:not(.rotated) #panel.setup .mapSet .map{font-size:31rem}
   #root:not(.rotated) #panel.tactical .chip{height:65rem}
   #root:not(.rotated) #panel.tactical .choices{margin-top:15rem}
   #root:not(.rotated) #panel.tactical .mapSet .map canvas{height:80rem}
@@ -506,3 +507,57 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 @keyframes wc-reward{0%,13%{opacity:0;transform:translateY(22rem)}26%,100%{opacity:1;transform:none}}
 @keyframes wc-shop{from{opacity:.55;transform:translateY(18rem) scale(.985)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#panel.wc-enter{animation:none}}
+@media (orientation:landscape) and (min-height:541px){
+  #panel.tactical{width:1370rem}
+  .tactical .content{display:grid;grid-template-columns:1.15fr 1fr;grid-gap:22rem 30rem;padding:26rem 32rem 38rem}
+  .tactical .content p,.tactical .row:last-child{grid-column:1/-1;margin:0}
+  .tactical .mapSet{grid-row:2/5}
+  .tactical .mapSet .map canvas{height:120rem}
+  .tactical .choices{grid-column:2;margin:0}
+  .tactical .chip{height:87rem;margin-left:10rem}
+}
+@media (orientation:landscape) {
+  #panel.setup:not(.tactical){width:1450rem}
+  .setup:not(.tactical) .content{display:grid;grid-template-columns:minmax(0,1.24fr) minmax(0,1fr);grid-gap:22rem 30rem;padding:24rem 30rem 36rem}
+  .setup:not(.tactical) .mapSet{grid-row:1/4;grid-column:1;align-items:stretch}
+  .setup:not(.tactical) .mapSet .map canvas{height:133rem}
+  .setup:not(.tactical) .mapSet .map{font-size:34rem}
+  .setup:not(.tactical) .content p,.setup:not(.tactical) .choices,.setup:not(.tactical) .row:last-child{grid-column:2;margin:0}
+  .setup:not(.tactical) .content p{align-self:center;line-height:1.36}
+  .setup:not(.tactical) .choices .chip{margin-left:9rem}
+  .setup:not(.tactical) .row:last-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:20rem 13rem}
+  .setup:not(.tactical) .row:last-child .big{font-size:38rem;margin:0;min-height:96rem;letter-spacing:1rem;white-space:nowrap}
+  .setup:not(.tactical) .row .gold{grid-column:1/-1}
+  #panel.guide{width:1340rem}
+}
+#root.rotated #panel.guide{width:1300rem}
+.guide .controls{margin-bottom:14rem}
+.guide .controls div{padding:9rem 0;line-height:1.26}
+.guide .controls b{min-width:22%}
+.guide .content{padding:18rem 34rem 26rem}
+.guide .content .desktopHelp{line-height:1.27;margin-bottom:14rem}
+@media (pointer:coarse) {
+  .guide .controls div:last-child,.guide .content .desktopHelp{display:none}
+}
+#panel.awakening{width:1080rem}
+.awakening .content{text-align:center;padding:22rem 35rem 26rem}
+.awakening .content p{font-size:35rem;margin:0 0 18rem}
+.heroPair{display:grid;grid-template-columns:repeat(2,1fr);grid-gap:26rem}
+.heroPick{--glow:#ffe59e;--tint:#f18d3b;--pale:#fff7da;background:var(--pale);padding:0 0 22rem;
+  border:6rem solid var(--ink);border-radius:9rem;box-shadow:0 7rem 0 var(--ink),0 13rem #09244f44,inset 0 -9rem var(--glow)}
+.heroPick.ice{--glow:#a4ecff;--tint:#338dcc;--pale:#effdff}
+.heroArt{display:flex;align-items:center;justify-content:center;height:174rem;border-bottom:5rem solid var(--ink);
+  background:repeating-linear-gradient(135deg,#fff3 0 18rem,transparent 18rem 42rem),var(--glow);box-shadow:inset 0 -9rem var(--tint)}
+.heroArt canvas{width:160rem;height:160rem;filter:drop-shadow(0 7rem 0 #10214b30)}
+.heroPick b{display:block;font-size:48rem;letter-spacing:3rem;margin:13rem 0 6rem;-webkit-text-stroke:1.2rem}
+.heroDetail{display:block;font-size:32rem;line-height:1.39}
+.heroPick strong{display:block;margin:15rem auto 0;font-size:37rem;color:#fff7df;background:#19355e;
+  border:4rem solid var(--ink);box-shadow:inset 0 4rem #41688b,inset 0 -6rem var(--ink);width:81%;padding:10rem 0 15rem}
+.heroPick:focus-visible strong,.heroPick:active strong{color:#ffdf5c}
+@media(hover:hover){.heroPick:hover strong{color:#ffdf5c}}
+.awakening small{display:block;margin-top:28rem;color:#355579;font-size:30rem}
+@media (prefers-reduced-motion:no-preference) {
+  .heroPick{animation:heroDraw .2s ease-out backwards}
+  .heroPick.ice{animation-delay:.045s}
+  @keyframes heroDraw{from{opacity:0;transform:translateY(18rem)}to{opacity:1;transform:none}}
+}

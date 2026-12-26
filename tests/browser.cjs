@@ -328,6 +328,12 @@ async function geometry(browser) {
     await snap(p,'size-'+dims[0]);
     await assertFit(p);
     await p.locator('header [data-cmd=back]').tap();
+    await p.locator('[data-mode=bio]').tap();
+    await assertFit(p);
+    assert.equal(await p.locator('.mapSet .map').count(),6);
+    await p.locator('header [data-cmd=back]').tap();
+    await p.locator('#help').tap();await assertFit(p);
+    await p.locator('header [data-cmd=back]').tap();
     await p.locator('[data-mode=survival]').tap();
     await assertFit(p);
     const heights=await p.locator('.setup .row:last-child .big').evaluateAll(buttons=>buttons.map(b=>b.offsetHeight));

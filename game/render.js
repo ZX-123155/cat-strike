@@ -295,7 +295,43 @@
     const bearing = Math.atan2(viewer.y - a.y,viewer.x - a.x);
     return (Math.round((bearing - a.a) * 4 / Math.PI) + 8) & 7;
   }
-  function drawActor(a, v, time, viewer) {
+  function pressure(a,v,top,side) {
+    const u=clamp(Math.floor(side/42),1,2);
+    const x=Math.round(v.x-side*.33);
+    const y=Math.max(4,Math.round(top+side*.15+(1-a.suppression/.36)*4));
+    for(let j=0;j<(a.stacks||1);j++) {
+      const r=y+j*4*u;
+      for(let i=-3;i<=3;i++) {
+        const py=r-Math.abs(i)*u;
+        rect(x+i*u-1,py-1,u+2,2*u+2,'#12213b');
+      }
+      for(let i=-3;i<=3;i++) rect(x+i*u,r-Math.abs(i)*u,u,2*u,j===2?'#ff7c37':'#ffe558');
+    }
+  }
+  const muzzleOffset=[-.29,.38,.44,.38,0,-.38,-.44,-.38];
+  let tracerBudget;
+  function tracer(s,a,v,viewer,x,y) {
+    const target=a.target==null?null:s.units[a.target];
+    const mx=Math.round(x);
+    if (!tracerBudget || !target || target.dead || a.heard || target.team===a.team ||
+        v.d<1.8 || y<0 || y>=H || !(depth[mx]>v.d)) return;
+    // 只画从可见枪口飞出的短段，不向玩家透露掩体后方的目标。
+    const hit=target===viewer?{x:mid,y:sight+H*.17,d:0}:project(target.x,target.y,.33);
+    if (!hit || !(depth[hit.x]>hit.d)) return;
+    const span=Math.hypot(hit.x-x,hit.y-y);
+    if(span<12) return;
+    const reach=Math.min(34,span*.76), n=Math.ceil(reach*.48);
+    const start=clamp(1-a.shot/.11,0,1)*(reach-n);
+    const team=a.team===viewer.team, warm=team?'#3cd7ff':'#ff9227';
+    tracerBudget--;
+    for(let j=0;j<n;j++) {
+      const t=(j+start)/span, u=Math.round(x+(hit.x-x)*t), w=Math.round(y+(hit.y-y)*t);
+      if(depth[u]<v.d+(hit.d-v.d)*t) break;
+      rect(u,w,1,j<n*.6?1:2,j<n*.6?warm:team?'#ceffff':'#fff6a6');
+    }
+  }
+  function drawActor(a, v, s, viewer) {
+    const time=s.time;
     const side = Math.max(3, Math.round(v.scale * Sim.heightOf(a)));
     const left = v.x - Math.floor(side / 2), right = left + side;
     if (right < 0 || left >= W) return;
@@ -330,10 +366,10 @@
       if (side>=12 && (a.burn>0 || a.slow>0 || a.poison>0)) statusFX(a,left,top,side,time);
       const y = top + (drone ? Math.round(side * .14) : 0) - 5;
       if (a.healFx>0) healFX(a,v,top,side);
+      if (a.suppression>0 && side>=15) pressure(a,v,top,side);
       if (warning[a.kind] && (a.charge>0 || a.shot>0)) elementFX(a,v,y,top,side,time);
       else if (a.shot > 0 && a.team !== 2 && dir!==4) {
-        const muzzle=[-.29,.38,.44,.38,0,-.38,-.44,-.38][dir];
-        star(v.x+side*muzzle,top+side*(dir===3 || dir===5 ? .6 : .7),side*.11);
+        star(v.x+side*muzzleOffset[dir],top+side*(dir===3 || dir===5 ? .6 : .7),side*.11);
       }
       if (a.kind==='elite') {
         const r=clamp(Math.round(side*.12),5,9);
@@ -351,6 +387,9 @@
       }
       c.restore();
     }
+    if (a.shot>0 && a.team!==2 && dir!==4 && !warning[a.kind] && s.phase==='fight') {
+      tracer(s,a,v,viewer,v.x+side*muzzleOffset[dir],top+side*(dir===3 || dir===5 ? .6 : .7));
+    }
     if (a.kind==='sniper' && a.charge > 0 && depth[v.x] > v.d) {
       const ex = v.x - side * .26, ey = top + side * .65;
       c.strokeStyle = 'rgba(252,36,56,' + (.95 - .5 * a.charge) + ')';
@@ -360,14 +399,13 @@
   }
 
   const rays = Array.from({length:20},(_,i)=>[Math.cos(i*tau/20),Math.sin(i*tau/20)]);
-  function blastFX(effect,v) {
-    const t=clamp(1-effect.life/.32,0,1);
-    const radius=clamp(v.scale*.86,9,H*.53);
-    const size=clamp(Math.ceil(v.scale*.055*(1-t)),1,7);
-    const span=Math.ceil(radius*1.17+size*3);
+  function clipFX(v,radius) {
+    const span=Math.ceil(radius);
     let x=Math.max(0,v.x-span), end=Math.min(W,v.x+span);
-    // 逐列合并可见区，爆炸中心被遮挡时仍保留墙边露出的部分。
-    c.save();c.beginPath();
+    // 合并相邻可见列，让光环、碎片、飞行弹和本体共用墙面深度。
+    while(x<end && depth[x]<=v.d) x++;
+    if(x>=end) return false;
+    c.save(); c.beginPath();
     while(x<end) {
       if(depth[x]<=v.d) {x++;continue;}
       const first=x++;
@@ -375,6 +413,13 @@
       c.rect(first,0,x-first,H);
     }
     c.clip();
+    return true;
+  }
+  function blastFX(effect,v) {
+    const t=clamp(1-effect.life/.32,0,1);
+    const radius=clamp(v.scale*.86,9,H*.53);
+    const size=clamp(Math.ceil(v.scale*.055*(1-t)),1,7);
+    if(!clipFX(v,radius*1.17+size*3)) return;
     c.globalAlpha=clamp((1-t)*2.5,0,1);
     if(t<.34) star(v.x,v.y,radius*(.15+t*.42));
     const r=radius*(.18+.82*(2*t-t*t));
@@ -387,6 +432,107 @@
     }
     c.restore();
   }
+  function grenadeFX(q,v) {
+    const u=clamp(Math.round(v.scale*.017),1,4);
+    if(!clipFX(v,14*u)) return;
+    const x=v.x,y=v.y, pulse=Math.floor(q.age*18)%2;
+    const box=(i,j,w,h,color)=>rect(x+i*u,y+j*u,w*u,h*u,color);
+    box(-7,-4,14,8,'#ffb13158');box(-4,-7,8,14,'#fffca169');
+    box(-6,-3,12,6,'#fff896');box(-3,-6,6,12,'#fff896');box(-4,-4,8,8,'#ffd143');
+    box(-5,-3,10,6,'#221e40');box(-3,-5,6,10,'#221e40');
+    box(-4,-2,8,4,'#ae2640');box(-2,-4,4,8,'#ae2640');
+    box(-3,-3,6,5,'#ff4d34');box(-4,-1,8,2,'#ffd14f');
+    box(-2,-3,4,1,'#ffec88');box(-3,-2,2,2,'#ffffff');
+    box(-2,1,4,2,'#742044');box(-1,1,2,1,'#ffae30');
+    for(let i=0;i<5;i++) {
+      const a=rays[(i*4+pulse*2)%20];
+      star(x+u*a[0]*(7+i),y+u*a[1]*(7+i),u*.63);
+    }
+    c.restore();
+  }
+  function waveFX(q,v) {
+    // 半宽 .8 的剑气与发射方向垂直；每一小段都重新投影，斜看时靠近的一侧更宽。
+    const cos=Math.cos(q.a), sin=Math.sin(q.a);
+    const count=clamp(Math.round(v.scale*1.6),20,124);
+    const phase=Math.floor(q.age*18);
+    let last=null;
+    for(let i=0;i<=count;i++) {
+      const t=i*2/count-1, arc=t*t;
+      const point=project(q.x-sin*.8*t,q.y+cos*.8*t,q.z+.17*t+.21*arc-.065);
+      if(!point || !(depth[point.x]>point.d)) {last=null;continue;}
+      const w=clamp(point.scale*.083*(1.11-arc),1,10);
+      const n=last?clamp(Math.max(Math.abs(point.x-last.x),Math.abs(point.y-last.y)),1,12):1;
+      for(let j=0;j<n;j++) {
+        const x=last?Math.round(point.x+(last.x-point.x)*j/n):point.x;
+        const y=last?Math.round(point.y+(last.y-point.y)*j/n):point.y;
+        if(!(depth[x]>point.d)) continue;
+        rect(x,y-w*1.8,1,w*3.5,'#006aff60');
+        rect(x,y-w,1,w*2.4,'#154894');
+        rect(x,y-w*.76,1,w*1.64,'#11cadd');
+        rect(x,y-w*.56,1,Math.max(1,w*.74),'#eaffff');
+        rect(x,y+w*.22,1,Math.max(1,w*.36),'#63ffff');
+      }
+      last=point;
+      if((i+phase)%9===0) {
+        const y=point.y+(i%2?-1:1)*w*(2.2+((phase+i)%3));
+        rect(point.x,y,1,w,'#bcffff');
+        rect(point.x,y+w,1,1,'#edfaff');
+      }
+    }
+  }
+  function slashFX(e,v) {
+    const t=clamp(1-e.life/e.duration,0,1);
+    const r=clamp(v.scale*e.radius,13,H*.48);
+    if(!clipFX(v,r*1.3)) return;
+    c.globalAlpha=clamp((1-t)*3,0,1);
+    const n=Math.ceil(r*2), extent=r*(.5+.45*t);
+    for(let i=-n;i<=n;i++) {
+      const f=i/n, d=f*extent, w=Math.max(1,r*(1-f*f)*.13*(1-t));
+      const x=v.x+d,y=v.y-d*.44+r*(.08-.14*f*f);
+      rect(x,y-w*2,1,w*4,'#1772ef85');rect(x,y-w,1,w*2,'#0decff');
+      rect(x,y-w*.6,1,w*1.2,'#fafff9');
+      if(Math.abs(f)<.63) {
+        rect(v.x+d*.76,v.y+d-w*.5,1,w*1.3,'#18dfff');
+        rect(v.x+d*.76,v.y+d-w*.3,1,w*.6,'#fffdea');
+      }
+    }
+    for(let i=0;i<20;i+=2) {
+      const a=rays[i], d=extent*(i%4?1.2:.61);
+      star(v.x+a[0]*d,v.y+a[1]*d,clamp(r*.06*(1-t),1,5));
+    }
+    c.restore();
+  }
+  function detonationFX(e,v) {
+    const t=clamp(1-e.life/e.duration,0,1);
+    const r=clamp(v.scale*e.radius,18,H*.76);
+    if(!clipFX(v,r*1.24)) return;
+    c.globalAlpha=clamp((1-t)*2.7,0,1);
+    const radius=r*(.16+.84*(2*t-t*t)), cy=v.y-r*.16*t;
+    // 开花的火球和冲击环分离，中心很快变透明，让玩家能继续瞄准。
+    for(let i=0;i<rays.length;i++) {
+      const a=rays[i], k=i%2 ? .92 : 1;
+      const x=v.x+radius*a[0]*k,y=cy+radius*a[1]*k*.66;
+      const size=clamp(r*.042*(1-t),1,7);
+      rect(x-size,y-size,size*2,size*2,'#ec4325');
+      rect(x-size,y-size,size,size,'#ffdd56');
+      if(!(i%3)) star(x,y,size);
+      if(i%2 || t>.81) continue;
+      const d=radius*(.43+.047*(i%5)), px=v.x+a[0]*d,py=cy+a[1]*d*.76-r*.06;
+      const z=clamp(r*(.24-.23*t)*(1+.19*Math.sin(i*3)),2,36);
+      const puff=(w,h,color)=>{
+        rect(px-w,py-h*.57,2*w,h*1.14,color);
+        rect(px-w*.58,py-h,w*1.16,h*2,color);
+        rect(px-w*.82,py-h*.82,w*1.64,h*1.64,color);
+      };
+      puff(z,z,t<.48?'#ad2938':'#342e4e99');
+      puff(z*.85,z*.88,t<.6?'#fa4c22':'#dc514673');
+      puff(z*.61,z*.66,'#ff9f16');
+      if(t<.54) puff(z*.4,z*.42,'#ffef69');
+    }
+    if(t<.28) star(v.x,cy,r*(.19-t*.6));
+    c.restore();
+  }
+  const heroFX={grenade:grenadeFX,wave:waveFX,slash:slashFX,detonation:detonationFX};
   function bursts(s) {
     if (lastId !== s.map.id || lastTime > s.time || lastWave !== s.wave || lastRound !== s.round) {
       particles = []; marks.clear();
@@ -445,27 +591,31 @@
     surface(el, 216, 91);
     scene(Maps[id], Maps[id].spawn, 1, mode);
   }
-  const shotLabels={head:'爆头',body:'身体',feet:'腿脚',hull:'机体',melee:'近战'};
+  const shotLabels={head:'爆头',body:'身体',feet:'腿脚',hull:'机体',melee:'近战',
+    blast:'爆炸',wave:'剑气',slash:'重斩'};
   function readHit(s,aim) {
     const p=s.player, last=p.lastShot;
     if (!last || last.weapon!==p.weapon || s.phase!=='fight') return;
     const age=s.time-last.time;
     if (age>.44) return;
-    const x=mid+Math.round(last.x*focal), y=sight-Math.round(last.y*focal);
+    const special=p.weapon==='launcher'||p.weapon==='blade';
+    const x=special?mid:mid+Math.round(last.x*focal), y=special?sight:sight-Math.round(last.y*focal);
     // 准星仍在正中，短暂的弹着点和命中叉标在真实散布落点。
     if (!last.zone) {
-      if (age<.14 && Sim.weapons[p.weapon].mag) {
+      if (!special && age<.14 && Sim.weapons[p.weapon].mag) {
         rect(x-1,y-1,3,3,'#1e2544');rect(x,y,1,1,'#ffbb76');
       }
       return;
     }
-    const color=last.zone==='head'?'#ffcb32':last.zone==='feet'?'#74e3ff':'#fffdf1';
+    const color=special?(last.zone==='blast'?'#ffbd32':'#6fffff'):
+      last.zone==='head'?'#ffcb32':last.zone==='feet'?'#74e3ff':'#fffdf1';
     if(age<.145) {
       for (let i=4;i<=8;i++) for (const a of [-1,1]) for (const b of [-1,1])
-        rect(x+a*i,y+b*i,2,2,last.zone==='head'?color:'#ff5239');
+        rect(x+a*i,y+b*i,2,2,special||last.zone==='head'?color:'#ff5239');
     }
     if(!last.damage && !last.absorbed) return;
-    const msg=shotLabels[last.zone]+(last.crit?' 暴击':'')+' '+last.damage;
+    const count=special && last.hits>1?' ×'+last.hits:'';
+    const msg=shotLabels[last.zone]+count+(last.crit?' 暴击':'')+' '+last.damage;
     const fx=clamp(mid+20,4,W-115), fy=Math.round(sight-18-6*Math.min(1,age*6));
     c.save();
     c.globalAlpha=clamp((.44-age)*8,0,1);
@@ -479,10 +629,10 @@
   function gunAndSight(s, aim, moving) {
     const p = s.player, zoomed = aim && !p.reload;
     const sniper = p.weapon === 'sniper' && zoomed;
-    const recoil = Math.min(1, p.shot / .105);
+    const recoil = Math.min(1, p.shot / (p.weapon==='blade' ? .36 : .105));
     if (!sniper) {
       const stride = moving && !aim ? Math.sin(s.time * 10) * 2.5 : Math.sin(s.time*2)*.75;
-      const gun = Art.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0);
+      const gun = Art.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0, p.ammo);
       const h = Math.ceil(Math.min(H * 1.07, W * .725)), w = Math.round(h * 16 / 9);
       const x=Math.round(mid - w / 2 + stride), y=H-h+Math.round(Math.abs(stride)+1);
       c.drawImage(gun,x,y,w,h);
@@ -495,7 +645,8 @@
       rect(mid,sight-radius,1,2*radius,'#091933');
       for (let n=-4; n<=4; n++) {rect(mid + n*15,sight-3,1,7,'#091933'); rect(mid-3,sight+n*15,7,1,'#091933');}
     }
-    const target = Sim.target && Sim.target(s);
+    const landing = p.weapon === 'launcher' && Sim.launchAim(s);
+    const target = landing ? landing.actor : Sim.target && Sim.target(s);
     const color = target ? '#ffdf35' : '#fffef0';
     const spread = clamp(Math.round(Sim.spread(p)*focal)+4,4,Math.floor(H*.37));
     const gap = Sim.weapons[p.weapon].mag ? spread : 6;
@@ -507,6 +658,17 @@
       }
     }
     rect(mid-2,sight-2,4,4,'#13243e'); rect(mid-1,sight-1,2,2,target || sniper ? '#ff4828' : '#ffffff');
+    if (landing && zoomed) {
+      const v = project(landing.x,landing.y,landing.z);
+      if (v && Math.abs(v.y-sight)>gap+6) {
+        for (let i=-4;i<=4;i++) for (const sign of [-1,1]) {
+          const y=v.y+(4-Math.abs(i))*sign;
+          rect(mid+i-1,y-1,3,3,'#321e36');
+        }
+        for (let i=-4;i<=4;i++) for (const sign of [-1,1])
+          rect(mid+i,v.y+(4-Math.abs(i))*sign,1,1,'#ffb534');
+      }
+    }
     readHit(s,aim);
     if(p.critFlash>0) {
       const offset=Math.round(8+6*clamp(p.critFlash/.25,0,1));
@@ -535,6 +697,7 @@
     const zoom = aim && !p.dead && !p.reload && Sim.weapons[p.weapon].mag ? (p.weapon==='sniper' ? 2.75 : 1.43) : 1;
     scene(s.map,viewer,zoom,s.mode);
     const queue = [], far = [], buying=hasGates(s);
+    tracerBudget=4;
     for (const a of s.actors) {
       if (a.dead || a === viewer) continue;
       const v = project(a.x,a.y,0);
@@ -544,7 +707,7 @@
     }
     if (buying) {
       far.sort((a,b)=> b[1].d-a[1].d);
-      for (const pair of far) drawActor(pair[0],pair[1],s.time,viewer);
+      for (const pair of far) drawActor(pair[0],pair[1],s,viewer);
       gates(s);
     }
     if(s.mode==='survival' && s.effects) for(const e of s.effects) {
@@ -552,10 +715,22 @@
       const v=project(e.x,e.y,.44);
       if(v && v.x>-v.scale && v.x<W+v.scale) queue.push([e,v]);
     }
+    if(s.mode==='bio' && s.phase==='fight') for(const list of [s.projectiles,s.effects]) {
+      if(!list) continue;
+      for(const q of list) {
+        if(!heroFX[q.kind] || q.life<=0) continue;
+        // 斩击事件存的是挥剑起点，向前投影至刀刃扫过的平面，飞行物使用自身坐标。
+        const v=q.kind==='slash'
+          ?project(q.x+Math.cos(q.a)*q.radius*.67,q.y+Math.sin(q.a)*q.radius*.67,q.z)
+          :project(q.x,q.y,q.z);
+        if(v) queue.push([q,v,heroFX[q.kind]]);
+      }
+    }
     queue.sort((a,b)=> b[1].d-a[1].d);
     for (const pair of queue) {
-      if(pair[0].kind==='blast') blastFX(pair[0],pair[1]);
-      else drawActor(pair[0],pair[1],s.time,viewer);
+      if(pair[2]) pair[2](pair[0],pair[1]);
+      else if(pair[0].kind==='blast') blastFX(pair[0],pair[1]);
+      else drawActor(pair[0],pair[1],s,viewer);
     }
     bursts(s);
     if (s.mode === 'bomb') beacons(s);

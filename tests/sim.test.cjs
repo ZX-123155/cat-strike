@@ -469,9 +469,9 @@ test('玩家变为感染者后可用爪，少数人类可变身英雄，双方�
   step(h, .05);
   assert.ok(h.canHero);
   assert.ok(h.buff > 2);
-  step(h, .05, { hero: true });
+  assert.equal(Sim.awaken(h,'launcher'),true);
   assert.equal(h.player.kind, 'hero');
-  assert.equal(h.player.weapon, 'mg');
+  assert.equal(h.player.weapon, 'launcher');
   assert.equal(h.player.hp, 200);
   assert.equal(h.canHero, false);
   h.timer = .01;

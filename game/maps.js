@@ -19,6 +19,50 @@
   }
 
   const Maps = {
+    // 水族馆四个展厅各有内外出口，中央玻璃缸把主路分为环形通道。
+    reef: arena('reef','泡泡水族馆',27,23,[[20,5],[20,17]],[
+      [3,0,9,1,5],[3,26,9,1,5],[2,10,0,7],[2,10,22,7],
+      [2,3,3,6],[2,3,4,1,2],[2,3,7,1,2],[4,4,8,2],[3,8,7,1,2],[3,8,4,1,1],
+      [2,18,3,6],[3,18,4],[4,18,7,1,2],[2,21,8,3],[2,23,4,1,2],[2,23,7],
+      [2,3,14,3],[2,3,15,1,2],[3,3,18,1,2],[2,4,19,5],[4,8,18],[3,8,14,1,2],
+      [3,18,14,1,2],[2,18,18,1,2],[2,19,19,5],[2,23,17,1,2],[2,23,14],[4,21,14],
+      [5,11,2,1,2],[5,15,2,1,2],[3,12,6,3],[5,10,8],[5,16,8],
+      [3,13,9,2],[2,13,10,3,3],[3,13,13,2],[4,17,11],[4,6,9],[4,10,13],
+      [5,2,12],[5,24,10],[2,11,16,3],[5,15,15],[3,12,18,1,2],[4,16,19,1,2]
+    ]),
+    // 看台包围的双环跑道。两条弧形边路连接中路，内侧用计分牌和器材箱切断长射线。
+    park: arena('park','橘子球场',29,23,[[21,4],[21,18]],[
+      [2,0,8,1,7],[2,28,8,1,7],[3,10,0,9],[3,10,22,9],
+      [1,4,4,3],[1,4,5,1,2],[3,9,3,3],[3,17,3,3],[1,22,4,3],[1,24,5,1,2],
+      [1,4,16,1,3],[1,5,18,2],[3,9,19,3],[3,17,19,3],[1,22,18,3],[1,24,16,1,2],
+      [4,6,8,2],[5,8,7,2],[4,11,6,2],[4,15,6,2],[5,19,7,2],[4,21,8,2],
+      [4,6,14,2],[5,8,15,2],[4,11,16,2],[4,15,16,2],[5,19,15,2],[4,21,14,2],
+      [5,2,8],[5,2,14],[5,26,8],[5,26,14],[5,10,9],[5,18,13],
+      [4,14,9],[2,13,10,3,3],[4,14,13],[4,19,10],[3,23,11],[3,5,13]
+    ]),
+    // 工厂三条主路。北侧装卸区、中间搅糖厅、南侧饼干生产线以不对称门洞连通。
+    sugar: arena('sugar','熔糖工厂',35,25,[[23,5],[23,19]],[
+      [2,0,6,1,4],[3,0,16,1,4],[3,34,6,1,4],[2,34,16,1,4],
+      [3,6,0,6],[2,19,0,6],[3,8,24,5],[2,21,24,6],
+      [2,4,3,3,2],[4,9,4,2],[3,12,2,1,3],[5,15,5,3],[2,20,3,1,3],[7,20,5],
+      [5,25,2,3],[4,26,5],[3,29,5,2,2],[5,5,6,2],
+      [2,4,8,6],[3,13,8,6],[5,18,7],[2,22,8,4],[2,29,8,2],
+      [5,6,10],[4,10,11,2,3],[3,15,10,2,3],[2,17,12,2,3],[5,22,11,2,2],
+      [4,25,14,2],[5,29,10],[4,4,14,2],[5,9,15],
+      [3,3,16,4],[2,10,16,6],[3,19,16,3],[2,25,16,6],
+      [4,5,19,2],[3,10,20,2],[5,13,19,2],[4,17,21,2],[2,20,18,1,3],[8,20,19],
+      [5,25,21,2],[3,27,18,1,2],[4,30,20,2]
+    ]),
+    // 车站依次穿过候车厅、检票口与双站台。南北检票口错位，中线可以换向。
+    rail: arena('rail','云端车站',33,25,[[22,5],[21,19]],[
+      [2,0,6,1,4],[2,0,15,1,4],[3,32,8,1,9],[2,11,0,5],[2,17,24,6],
+      [3,4,3,3,2],[4,5,7],[5,2,9,3],[3,6,15,2],[5,3,18,3],[4,6,20],
+      [2,9,2,1,3],[3,9,7,1,4],[5,8,10],[3,9,14,1,2],[2,9,19,1,4],
+      [4,12,4,2],[5,15,7,1,3],[4,13,11,2,3],[2,11,16,3],[5,15,21],
+      [2,19,3,1,4],[7,19,5],[3,18,9,2,2],[2,18,14,1,2],[2,18,19,1,3],[8,18,19],
+      [5,22,8,2],[4,22,11,2,3],[4,20,13],[5,21,16,3],[4,24,19,1,2],
+      [3,25,3,2],[2,28,5,2,2],[5,28,9,2],[3,26,15,4],[2,27,18,2],[4,29,21]
+    ]),
     // Loading bays, cross-cut lanes and staggered container stacks.
     dock: arena('dock', '工业区', 25, 21, [[18, 4], [17, 16]], [
       [6, 0, 3, 1, 3], [6, 0, 14, 1, 3], [6, 24, 6, 1, 3], [6, 24, 15, 1, 3],
@@ -180,6 +224,10 @@
   }
 
   const heights = {
+    reef: [0,1.26,1.63,1.34,1.06,1.18],
+    park: [0,1.52,1.68,1.24,1.04,1.08],
+    sugar: [0,1.13,1.65,1.5,1.24,1.03,1,1.51,1.51],
+    rail: [0,1.1,1.67,1.42,1.1,1.2,1,1.45,1.45],
     dock: [0, 1.08, 1.28, 1.28, 1, 1, 1.85, 1, 1, 1.28],
     town: [0, 1, 1.92, 1.82, 1.31, 1.06, 1.92],
     mill: [0, 1.02, 1.8, 1.55, 1.2, 1, 1.2, 1.55, 1.55],
@@ -195,6 +243,10 @@
     get(id, tile) {
       return painted(id + tile, 64, 64, p => {
         if (tile === 7 || tile === 8) site(p, tile);
+        else if (id === 'reef') aquarium(p, tile);
+        else if (id === 'park') ballpark(p, tile);
+        else if (id === 'sugar') candy(p, tile);
+        else if (id === 'rail') station(p, tile);
         else if (id === 'dock') dock(p, tile);
         else if (id === 'town') town(p, tile);
         else if (id === 'mill') mill(p, tile);
@@ -619,7 +671,288 @@
     }
   }
 
-  function ground({box, stamp, dice}, id) {
+// 新场景统一用像素矩形、椭圆和有限色板，墙体独立于角色的调色。
+  function fish(p, x, y, n, color) {
+    const {box, oval} = p;
+    oval(x,y,5*n,3*n,ink);
+    oval(x,y,4*n,2*n,color);
+    for (let k=0;k<3;k++) box(x+(4+k)*n,y-k*n,n,(k*2+1)*n,color);
+    box(x-n,y-2*n,n,5*n,cream);
+    box(x-3*n,y-n,n,n,ink);
+    box(x+n,y-n,n,n,'#ffc557');
+  }
+  function aquarium(p, tile) {
+    const {box, oval, line, stamp, dice}=p;
+    const rim='#192e67', edge='#3179a5', ice='#9aeef5';
+    box(0,0,64,64,rim);
+    if (tile === 4 || tile === 5) {
+      const bright=tile===4?'#ffb235':'#54f3d9', deep=tile===4?'#df5f31':'#128fa5';
+      box(2,2,60,58,deep);box(4,4,56,47,bright);box(4,4,56,3,cream);
+      for (let y=14;y<=48;y+=8) box(5,y,54,1,deep);
+      oval(32,29,20,19,rim);oval(32,29,17,16,edge);oval(32,29,15,14,'#10375c');
+      if (tile===4) fish(p,32,30,2,'#ff8c35');
+      else stamp(23,21,2,cat,ice);
+      for(const x of [3,54]){
+        box(x,0,7,62,rim);box(x+2,2,3,56,edge);
+        for(const y of [6,52])box(x+2,y,3,3,ice);
+      }
+      return;
+    }
+    box(1,2,62,58,edge);box(2,5,60,50,rim);box(3,7,58,46,'#093466');
+    box(5,9,54,42,'#0777ad');box(5,9,54,23,'#079cc9');box(5,9,54,9,'#33c6da');
+    for(let i=0;i<17;i++)box(5+dice(49),10+dice(38),dice(3)+1,1,'#a6fbf4');
+    for(let x=6;x<59;x+=4){
+      const n=2+dice(8);
+      box(x,51-n,2,n,x%3?'#13d2b1':'#eb6b87');box(x+1,51-n,2,2,'#ffe38c');
+    }
+    if(tile===1) {fish(p,21,24,2,'#ff9a44');fish(p,44,36,1,'#ffed5d');}
+    if(tile===2){
+      oval(34,26,16,10,'#285986');oval(34,24,16,9,'#e695e7');oval(34,23,13,7,'#ffceec');
+      for(const x of [20,27,35,42,48]){
+        line(x,30,x-3,37,'#f4a9fe',2);line(x-3,37,x+1,40+dice(5),'#f4a9fe',2);
+      }
+      box(24,24,3,4,rim);box(35,24,3,4,rim);box(27,18,8,2,'#fff5fa');
+    }
+    if(tile===3) {fish(p,38,29,3,'#ffb933');box(24,43,13,1,ice);}
+    for(const x of [10,17,42])line(x,10,x-4,18,'#affffe',2);
+    box(4,2,56,2,'#79f8f2');box(2,55,60,2,ice);
+    for(let x=7;x<59;x+=12)box(x,59,7,1,'#31c9d6');
+  }
+
+  function ballpark(p,tile) {
+    const {box,line,oval,stamp,dice}=p;
+    const leaf='#227766', lemon='#ffce36', deep='#172b52', orange='#ff8833';
+    box(0,0,64,64,deep);
+    if(tile===1) {
+      for(let row=0;row<4;row++){
+        const y=row*12+1;
+        box(0,y+7,64,4,'#4a7eac');
+        for(let x=1;x<64;x+=8) {
+          box(x,y,6,9,row%2?'#dc5142':'#2562a4');
+          box(x,y,6,2,row%2?'#ff9673':'#78dcfb');
+          if(!dice(3)){
+            const fill=['#fff0c9','#ffc160','#fcd1ac'][dice(3)];
+            box(x,y+2,6,5,fill);box(x,y,2,3,fill);box(x+4,y,2,3,fill);
+            box(x+1,y+4,1,1,ink);box(x+4,y+4,1,1,ink);
+          }
+        }
+      }
+      box(0,47,64,3,cream);box(0,51,64,9,leaf);
+      for(let x=2;x<64;x+=12)stamp(x,52,1,paw,'#86e6b5');
+      return;
+    }
+    if(tile===2) {
+      box(2,2,60,58,leaf);box(4,4,56,53,'#1f4156');
+      box(7,8,50,2,lemon);stamp(8,15,2,cat,orange);stamp(38,15,2,cat,'#95e8fc');
+      for(const x of [10,40]){
+        box(x,34,14,17,cream);box(x+4,37,6,11,'#1f4156');
+      }
+      for(const y of [36,45])box(30,y,4,4,lemon);
+      return;
+    }
+    const green=tile===5,c=green?'#269873':tile===4?'#2e79c3':'#ed6025';
+    box(2,1,60,60,c);box(3,4,58,5,green?'#69e4af':lemon);
+    box(2,50,60,6,cream);box(2,10,60,2,deep);
+    for(let x=9;x<60;x+=15) box(x,13,1,37,'#10244555');
+    if(tile===3){
+      oval(32,31,17,16,deep);oval(32,31,15,14,cream);
+      for(const side of [-1,1])for(let y=-9;y<=9;y+=3){
+        const x=31+side*(6+Math.round(y*y/19));line(x-1,30+y,x+2,31+y,'#de513b',2);
+      }
+    } else {
+      stamp(20,19,3,paw,cream);box(6,42,52,2,green?'#51d688':'#81cef2');
+    }
+  }
+  function candy(p,tile) {
+    const {box,line,oval,stamp,dice}=p, brown='#5c2b48', pink='#ff85ad', milk='#fff1d0';
+    box(0,0,64,64,brown);
+    if(tile===1 || tile===4) {
+      const cake=tile===4;
+      for(let y=0;y<64;y+=16)for(let x=0;x<64;x+=16) {
+        box(x+1,y+1,14,14,cake?'#f39872':'#843f50');box(x+2,y+2,12,11,cake?'#ffcb86':'#b4605d');
+        box(x+2,y+2,11,2,cake?'#ffe5a7':'#da8270');box(x+4,y+5,8,7,cake?'#f4aa64':'#99504b');
+      }
+      if(!cake) return;
+      box(1,23,62,17,'#f15071');box(24,1,15,62,'#f15071');
+      oval(32,31,15,14,brown);oval(32,31,13,12,pink);stamp(24,24,2,paw,milk);
+      return;
+    }
+    const mint=tile===3;
+    box(2,1,60,59,mint?'#3e929d':'#df507a');
+    box(3,4,58,49,mint?'#72ddc3':pink);
+    for(const x of [6,54]){
+      box(x,3,5,55,milk);
+      for(let y=4;y<53;y+=8)line(x,y+3,x+3,y,'#f14967',2);
+    }
+    if(tile===5) {
+      box(13,13,38,33,brown);box(15,15,34,28,'#ffbc57');
+      stamp(18,18,3,cat,milk);
+    } else {
+      oval(32,30,20,19,brown);oval(32,29,18,17,milk);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        for(let r=4;r<=16;r++){
+          const t=a+r/19;
+          box(31+Math.round(Math.cos(t)*r),28+Math.round(Math.sin(t)*r),2+(r>>3),2+(r>>3),mint?'#17bca3':'#eb456b');
+        }
+      }
+      oval(32,29,4,4,'#ffba34');
+    }
+    for(let x=4;x<62;x+=7)oval(x,5,4,dice(5)+2,milk);
+    box(1,1,62,5,milk);box(2,55,60,2,milk);
+    for(let x=7;x<61;x+=12)box(x,2,4,2,x%4===3?'#ea5a77':'#48cac5');
+  }
+  function station(p,tile) {
+    const {box,line,oval,stamp}=p;
+    const navy='#1b3150', brass='#f69a26', gold='#ffdd54', glass='#375b91', white='#fff1d2';
+    box(0,0,64,64,navy);
+    if(tile===1 || tile===3){
+      box(0,1,64,57,white);box(0,3,64,6,brass);box(0,10,64,3,navy);
+      for(const x of [5,35]){
+        box(x,15,24,24,navy);box(x+2,17,20,18,glass);
+        line(x+3,26,x+12,17,'#87d6e6',2);line(x+15,19,x+20,19,'#8fc6e6');
+        if(tile===3)stamp(x+3,20,2,cat,x<10?gold:cream);
+      }
+      box(0,41,64,15,'#135981');box(0,42,64,3,'#37a8b8');box(0,49,64,3,gold);
+      for(const x of [6,45]){oval(x+6,59,6,5,navy);oval(x+6,59,3,3,'#68879a');}
+    } else if(tile===2) {
+      box(2,2,60,59,'#326288');box(4,5,56,50,'#267885');
+      for(let x=6;x<61;x+=8)box(x,6,1,46,'#1f5566');
+      oval(32,29,23,23,navy);oval(32,29,21,21,brass);oval(32,29,18,18,white);
+      for(let i=0;i<12;i++){
+        const r=Math.PI*i/6;box(31+Math.cos(r)*15,28+Math.sin(r)*15,2,2,navy);
+      }
+      line(31,28,32,18,navy,2);line(31,28,39,33,navy,2);oval(32,29,2,2,brass);
+      box(2,55,60,3,brass);
+    } else {
+      const c=tile===4?'#259297':'#b04e41';
+      box(2,2,60,58,c);box(3,3,58,4,white);
+      for(const x of [9,49]) {box(x,1,6,60,'#693e36');box(x+1,1,3,60,brass);}
+      box(2,26,60,8,navy);box(26,22,12,15,gold);box(30,26,4,6,navy);
+      stamp(24,40,2,paw,white);
+    }
+  }
+// 天空贴图首尾拼接。出生时面向 0 度，屏幕中间正好落在拼接处。
+  function themeSky(p,id) {
+    const {box,line,oval,dice,stamp}=p;
+    const palette={
+      reef:[[103,246,235],[25,165,203],[10,58,117]],
+      park:[[39,144,236],[98,204,250],[177,249,244]],
+      sugar:[[169,97,214],[244,148,181],[255,222,153]],
+      rail:[[54,77,149],[23,164,226],[255,247,200]]
+    }[id];
+    for(let y=0;y<160;y+=4){
+      const j=y<80?0:1;
+      const shade=palette[j].map((c,i)=>Math.round(c+(palette[j+1][i]-c)*(y%80)/80));
+      box(0,y,640,4,'rgb('+shade.join(',')+')');
+    }
+    if(id==='reef'){
+      for(let x=-76;x<720;x+=80){
+        for(let y=0;y<130;y+=2){
+          box(x+y*.28,y,5+y*.1,2,'#e0fffd23');box(x+13+y*.28,y,4+y*.16,2,'#d4ffff16');
+        }
+      }
+      for(let i=0;i<165;i++)box(dice(640),dice(88),6+dice(16),dice(2)+1,'#97fff9');
+      for(let i=0;i<75;i++){
+        const x=dice(640),y=dice(130),r=1+dice(4);
+        oval(x,y,r,r,'#e5fffa75');oval(x,y,r-1,Math.max(r-1,1),'#0876ae70');box(x-1,y-r,2,1,'#eeffff');
+      }
+      for(const x of [38,255,453]){
+        const y=x===38?69:88;
+        const fin='#18437c', main='#3977a6';
+        // 长尾鲸鱼和斑点背鳍。
+        oval(x,y,32,11,fin);oval(x-3,y-2,29,10,main);oval(x-9,y+4,19,5,'#a6ece5');
+        for(let k=0;k<16;k++)box(x+23+k,y-3-k*.3,3,6,fin);
+        line(x+33,y-5,x+29,y-15,fin,4);line(x+34,y-6,x+45,y-12,fin,4);
+        line(x-7,y+3,x+7,y+14,fin,4);
+        box(x-22,y-2,3,3,'#111f49');box(x-22,y-2,1,1,cream);
+        for(let i=0;i<8;i++)box(x-15+dice(29),y-8+dice(4),2,1,'#82c7db');
+      }
+      for(let i=0;i<18;i++){
+        const x=80+dice(550),y=49+dice(54);
+        oval(x,y,5,2,'#146495');line(x+4,y,x+8,y-2,'#146495',2);
+      }
+      ridge(p,146,25,9,'#136493','#1774a2');
+      for(let x=2;x<640;x+=6) {
+        const h=10+dice(28);
+        box(x,160-h,4,h,'#0b4d7a');box(x+2,160-h-3,2,8,'#0b4d7a');
+      }
+      return;
+    }
+    const sunX=id==='park'?592:id==='sugar'?49:565;
+    oval(sunX,62,22,22,'#ffefa849');oval(sunX,62,16,16,'#fff4ac');oval(sunX,61,13,13,'#fffde4');
+    for(const x of [21,117,189,278,386,492,550,627])cloud(p,x,45+dice(64),1);
+    if(id==='park'){
+      ridge(p,148,34,6,'#4fc396','#65c5ad');
+      for(const cx of [65,137,267,373,502,584]){
+        const y=67+dice(24);
+        box(cx-2,y,5,150-y,ink);box(cx,y,2,150-y,'#a1bdce');
+        line(cx-8,y,cx,104,ink,2);line(cx+8,y,cx,104,ink,2);
+        box(cx-12,y-6,25,14,ink);
+        for(let i=-10;i<=9;i+=4)for(let j=-4;j<=4;j+=4)box(cx+i,y+j,3,3,'#fff2a9');
+      }
+      for(let x=-80;x<640;x+=160){
+        for(let k=0;k<160;k++){
+          const y=58+Math.floor(24*Math.sin(k*Math.PI/160));
+          box(x+k,y,1,2,ink);
+          if(k%16===3)for(let t=0;t<8;t++)box(x+k+t/2,y+1+t,9-t,1,['#ff6548','#ffdc42','#2b939b'][Math.floor(k/16)%3]);
+        }
+      }
+    }else if(id==='sugar'){
+      for(let i=0;i<20;i++){
+        const x=i*34,y=85+dice(37),color=i%2?'#cf7798':'#be76a4';
+        oval(x,151,32,152-y,color);oval(x,y+13,18,11,'#ffebce');oval(x-8,y+16,14,10,'#ffebce');
+        oval(x,y,6,6,'#d8566a');box(x-3,y-3,3,2,cream);
+      }
+      for(const x of [68,156,331,376,557,612]){
+        const y=55+dice(36);
+        box(x-6,y,12,140-y,'#823d69');box(x-5,y,10,140-y,'#ffefd3');
+        for(let k=0;k<64;k+=13)line(x-5,y+7+k,x+2,y+k,'#eb5483',4);
+        box(x-8,y-2,16,6,'#863b59');box(x-7,y,14,2,'#ffb053');
+        for(let j=1;j<5;j++)oval(x+j*4,y-j*7,3+j,3+j,'#fff7ebbe');
+      }
+    }else{
+      ridge(p,145,46,7,'#569eda','#a2dbeb');
+      for(const x of [45,207,350,549]){
+        const y=x===45?64:49+dice(45);
+        line(x-6,y+10,x-3,y+23,ink);line(x+6,y+10,x+3,y+23,ink);
+        box(x-4,y+21,9,6,'#7d493e');box(x-3,y+22,7,2,'#ffb343');
+        oval(x,y,16,17,ink);oval(x,y,15,15,'#ff7d43');oval(x,y,10,15,'#ffde7f');oval(x,y,4,15,'#ed4d4d');
+        stamp(x-4,y-3,1,cat,cream);
+      }
+      for(let x=0;x<640;x+=36){
+        box(x,117,3,43,'#536b92');line(x,117,x+16,145,'#536b92',2);line(x+36,117,x+16,145,'#536b92',2);
+      }
+      box(0,114,640,5,'#1f577e');box(0,114,640,2,'#ffe2a6');
+    }
+  }
+  function themeFloor({box,line,dice},id){
+    if(id==='park') {
+      box(0,0,64,64,'#67bd6e');box(0,0,32,64,'#70c679');
+      for(let k=0;k<145;k++)box(dice(64),dice(64),2,2,k%2?'#58b068':'#83d079');
+      return;
+    }
+    const [base,light,edge,shade]={
+      reef:['#7bd0cd','#abeddd','#4189aa','#65b5bb'],
+      sugar:['#f1ae8c','#ffe4ae','#bf7a65','#e59a81'],
+      rail:['#9dbad1','#e3eef0','#72819d','#8eaecb']
+    }[id];
+    box(0,0,64,64,edge);
+    for(let y=0;y<64;y+=32)for(let x=0;x<64;x+=32){
+      box(x+1,y+1,31,31,base);box(x+1,y+1,31,2,light);box(x+1,y+1,1,30,light);
+      box(x+1,y+30,31,2,shade);box(x+30,y+1,2,31,shade);
+      if(id==='reef'){
+        line(x+5,y+23,x+23,y+5,'#98ded8',3);line(x+18,y+10,x+22,y+6,light,1);
+      } else if(id==='sugar'){
+        for(let j=0;j<4;j++)box(x+5+dice(21),y+7+dice(15),3,2,shade);
+      } else {
+        box(x+4,y+5,2,2,edge);box(x+26,y+26,2,2,edge);
+      }
+    }
+  }
+  function ground(p, id) {
+    if (['reef','park','sugar','rail'].includes(id)) return themeFloor(p,id);
+    const {box, stamp, dice} = p;
     const floorColors = {
       dock: ['#cddde1', '#c3d5db', '#a7bfca', '#f0f4ee'],
       town: ['#f2d4ad', '#f5dcb9', '#ddb999', '#fff2cc'],
@@ -849,6 +1182,7 @@
   }
 
   function sky(p, id) {
+    if (['reef','park','sugar','rail'].includes(id)) return themeSky(p,id);
     if (id === 'pine' || id === 'market' || id === 'ruins' || id === 'orbit') return wideSky(p, id);
     const {box, oval, line, stamp, dice} = p;
     const coastal = id === 'dock' || id === 'isle';

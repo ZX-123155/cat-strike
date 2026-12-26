@@ -1,4 +1,4 @@
-// node tests/progression.cjs [每图种子数] [目标波数] [--new-maps] [--weapons] [--head] [--hip] [--jsonl] [--trace]
+// node tests/progression.cjs [每图种子数] [目标波数] [--new-maps|--all-maps] [--weapons] [--head] [--hip] [--jsonl] [--trace]
 // 可选一项历史参数对照 [--classic|--baseline|--light-elite|--costly-defense]
 // 只用真实动作、公开商店与固定时步，绝不改写角色状态、奖励或战斗结算。
 'use strict';
@@ -37,7 +37,8 @@ const trace = args.includes('--trace');
 const jsonl = args.includes('--jsonl') || trace;
 assert.ok(Number.isInteger(count) && count > 0 && Number.isInteger(horizon) && horizon > 0);
 const newMaps = args.includes('--new-maps');
-const maps = newMaps ? ['pine','market'] : ['dock','town'];
+const allMaps = args.includes('--all-maps');
+const maps = allMaps ? ['dock','town','pine','market','reef','park'] : newMaps ? ['pine','market'] : ['dock','town'];
 const difficulties = ['easy','normal','hard'];
 const arrivals = { medic: 3, flamer: 4, elite: 5, toxic: 6, frost: 7 };
 // 旧阵型对照只推迟新兵解锁时间。战斗、地形、奖励、倒计时和购物策略共用当版代码。
@@ -128,7 +129,7 @@ function run(seed, map, difficulty, policy, weapon) {
   const balance = (classic ? 'classic' : lightElite ? 'light-elite' : 'special') + '-defense' + defense;
   const log = { balance, policy, weapon, zone, hip, seed, map, difficulty,
     horizon, buys: [], spent: 0, countdownHp: 0, countdowns: 0, equippedAt: null, shots: 0, hits: 0,
-    firstClearSec: null, firstClearHp: null };
+    firstClearSec: null, firstClearHp: null, longestWave: 0, longestSearch: 0, searchWave: 0 };
   // 只观测首波之后指定武器的直接攻击。命中判定和散布全部由游戏处理。
   Sim.onSound = id => {
     if (s.wave <= 1 || s.player.weapon !== weapon) return;
@@ -136,7 +137,7 @@ function run(seed, map, difficulty, policy, weapon) {
     if (id === 'hit') log.hits++;
   };
   if (trace) log.history = [];
-  let tick = 0, cleared = 0, waveStart = 0, searching = 0;
+  let tick = 0, cleared = 0, waveStart = 0, searching = 0, unseen = 0;
   while (s.phase !== 'end' && cleared < horizon) {
     if (s.phase === 'buy') {
       cleared = s.wave;
@@ -174,7 +175,7 @@ function run(seed, map, difficulty, policy, weapon) {
       if (trace) log.history.push({ ...event, bought: log.buys.slice(offset), left: s.player.money,
         paidHp, countdownHp, switchTo });
       waveStart = s.time;
-      searching = 0;
+      searching = unseen = 0;
     }
     if (s.time - waveStart >= 100) break;
     const input = control(s, tick++);
@@ -182,6 +183,12 @@ function run(seed, map, difficulty, policy, weapon) {
     searching = input.fire ? 0 : searching + 1;
     if (searching > 30 && searching % 30 < 9) input.right = 1;
     Sim.step(s, input, .1);
+    log.longestWave = Math.max(log.longestWave, fixed(s.time - waveStart));
+    unseen = s.actors.some(a => !a.dead && a.target === 0) || input.fire ? 0 : unseen + 1;
+    if (unseen / 10 > log.longestSearch) {
+      log.longestSearch = unseen / 10;
+      log.searchWave = s.wave;
+    }
   }
   Sim.onSound = null;
   assert.ok(log.hits <= log.shots);
@@ -221,7 +228,7 @@ function compare(difficulty, policy, weapon, group) {
     countdowns, hpPerCountdown: countdowns ? fixed(recovery / countdowns) : null,
     upgrades: fixed(mean(results.map(r => r.upgrades))), rerolls: fixed(mean(results.map(r => r.rerolls))) };
 }
-const groups = newMaps ? maps.map(map => [map]) : [maps];
+const groups = newMaps || allMaps ? maps.map(map => [map]) : [maps];
 const summary = groups.flatMap(group => difficulties.flatMap(difficulty => weapons.flatMap(weapon =>
   (weapons.length === 1 ? Object.keys(policies) : ['assault']).map(id => compare(difficulty, id, weapon, group)))));
 if (!jsonl) console.table(summary);

@@ -21,10 +21,17 @@
 
 ## 模拟入参
 
-- `mode` 可取 `survival`、`bomb`、`bio`。生存和生化使用 `dock` 工业区、`town` 居民小区、`pine` 雪松营地、`market` 暮光街市。爆破使用 `mill` 雾隐工坊、`isle` 晴风群岛、`ruins` 赤沙遗迹、`orbit` 星港基地。
+- `mode` 可取 `survival`、`bomb`、`bio`。生存和生化使用 `dock` 工业区、`town` 居民小区、`pine` 雪松营地、`market` 暮光街市、`reef` 泡泡水族馆、`park` 橘子球场。爆破使用 `mill` 雾隐工坊、`isle` 晴风群岛、`ruins` 赤沙遗迹、`orbit` 星港基地、`sugar` 熔糖工厂、`rail` 云端车站。
 - `size` 是爆破每队人数，可选 5、10、20。`side` 选 `attack` 或 `defend`。种子可省略。`difficulty` 为 `easy`、`normal`、`hard`，默认中等。
 - `input.forward` 与 `input.right` 是归一化移动分量，`turn` 是本步水平转角增量，`tilt` 是俯仰坡度增量，正值向上，`level` 回正。`fire`、`aim`、`use` 可以保持，`jump`、`reload`、`hero` 与 `switchTo` 仅在首个子步消费。
 - `s.player` 表示玩家，`s.actors` 只含 AI，`s.units` 包含所有角色。队伍 0、1、2 分别对应我方或人类、敌方、感染者。生化会随感染切换阵营。`s.player.lastShot` 提供实际弹着偏移、命中部位、扣血、护甲吸收量和击败标记。`View.direction` 按观察方位选择 0 至 7 的造型。字段和数值见[规则文档](SIM.md)。
+
+## 英雄、弹道与人机
+
+- 输入层按英雄键时发送一次 `hero: true`。主循环拦截该意图，满足 `s.canHero` 时切到 `awakening`，暂停步进。关闭只清空输入，选武器时调用 `Sim.awaken(s, id)`。内核再次检查模式、阶段、身份、双方人数和可选武器。有效时返回 true，记录 `p.heroWeapon`。模拟控制器也可向 `Sim.step` 直接传 `hero: 'launcher'` 或 `hero: 'blade'`。布尔值不能代替具体选择。
+- `s.projectiles` 保存飞行中的榴弹和剑气。每次攻击持有独立的命中记录。近斩与剑气共享该次攻击的命中名单，命中部位依次用 `slash`、`wave` 表示，爆炸使用 `blast`。切换装备不改变已经发射的弹体。感染和回合切换时清除弹体。
+- `Sim.launchAim(s)` 计算准星中线上的榴弹触点，不消耗弹药和随机数。散布、目标移动可能改变实际命中。`Sim.suppressionScale(a)` 返回移动速度保留比例，供实际移动和 HUD 共用。
+- `a.lane`、`a.waypoint`、`a.trail`、`a.scan` 和 `a.roundsFired` 分别用于分路、中继目标、报点搜索、生存收尾排查与开火计数。详见[战术实现](TACTICS.md)。
 
 ## 阶段与交易
 

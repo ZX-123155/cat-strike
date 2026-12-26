@@ -270,6 +270,40 @@
 
   function gunIcon(d,id) {
     const {b,p,r,l}=d;
+    if (id==='launcher') {
+      // 红色炮口、四发转轮与上置瞄具，在缩略图上保留首人称的配色。
+      p(ink,[0,11,6,11,10,8,22,8,22,10,31,10,31,20,12,20,9,28,3,28,5,19,0,21]);
+      b(ink,9,4,11,7,2); r(steel,11,6,6,2); r(teal,17,6,2,2);
+      l(navy,7,20,5,25,2); r(steel,7,21,2); r(steel,6,24,2);
+      r(navy,1,13,9,4); r(sky,1,13,8); r(red,1,14,3,4);
+      b(ink,24,7,8,14); r(red,26,9,4,10); r(rose,26,16,4,3);
+      r(pink,26,10,4,2); r(white,27,9,2); r(orange,22,11,2,7);
+      r(gold,22,11,2,2); r(ice,9,10,12,3); r(white,10,10,10);
+      b(ink,7,12,16,15,4); b(steel,9,13,12,12,3); b(night,10,15,11,10,3);
+      for (const x of [10,16]) for (const y of [15,20]) {
+        b(rust,x,y,4,4); r(gold,x+1,y,2,3); r(sun,x,y+1,3);
+      }
+      r(white,14,18,2,3); r(white,13,19,4);
+      r(ink,1,5,5); r(ink,3,3,1,5); r(gold,3,5);
+      return;
+    }
+    if (id==='blade') {
+      p(ink,[6,21,18,5,32,0,28,13,12,26]);
+      p('#1c65c7',[8,21,19,6,30,2,26,12,12,24]);
+      p(teal,[8,21,19,6,30,2,21,11,11,23]);
+      l(white,11,17,19,7,2); l(white,19,7,28,3);
+      l(ice,16,19,26,11); l(teal,16,20,26,12);
+      p(night,[8,21,18,12,19,12,24,8,22,12,12,23]);
+      l(ice,14,18,17,15); r(white,20,12,2,2);
+      p(ink,[0,28,7,21,2,16,1,11,7,13,13,19,21,25,21,31,15,29,11,25,4,32,0,32]);
+      p(orange,[4,14,8,16,16,24,19,25,19,29,15,27,4,16]);
+      l(sun,5,15,17,26); l(rust,2,28,8,22,2); l(gold,2,28,6,24);
+      b(ink,6,18,9,8,2); b(gold,7,19,7,6,2);
+      b(navy,8,20,5,4); r(teal,9,21,3,2); r(white,9,21);
+      r(teal,8,2,2,8); r(teal,5,5,8,2); r(white,8,5,2,2);
+      r(gold,27,20,1,5); r(gold,25,22,5);
+      return;
+    }
     if (id==='knife') {
       p(ink,[1,28,12,17,7,12,10,9,13,12,21,4,31,1,29,10,20,19,23,22,20,25,15,20,5,31]);
       p(ice,[14,13,22,6,29,3,27,10,19,18]); p(steel,[16,16,29,3,27,10,19,18]);
@@ -1125,6 +1159,88 @@
     l(rust,u-24,v+19,u-20,v+21,2); l(rust,u-24,v+23,u-20,v+25,2);
     b(ink,u-28,v+26,23,9,3); r(navy,u-25,v+28,18,3); r(pink,u-25,v+31,18,2);
   }
+  // 转轮正对机匣，四个弹位会跟随库存明灭。换弹时左手托起新的整轮弹鼓。
+  function cylinder(d,x,y,ammo) {
+    const {b,r}=d;
+    b(ink,x-22,y-22,45,45,13); b(steel,x-20,y-20,41,41,12);
+    b(ice,x-19,y-20,35,30,10); b(navy,x-19,y-18,39,37,11);
+    b(ink,x-17,y-17,35,35,10); b(night,x-15,y-15,31,31,9);
+    r(rose,x-22,y-4,3,9);r(red,x-22,y-4,3,5);r(gold,x-22,y-4,3);
+    r(rose,x+20,y-4,3,9);r(red,x+20,y-4,3,5);r(gold,x+20,y-4,3);
+    for (let i=0;i<4;i++) {
+      const u=x+[-8,8,8,-8][i], v=y+[-8,-8,8,8][i];
+      b(ink,u-6,v-6,13,13,4); b(navy,u-5,v-5,11,11,3);
+      b(ink,u-4,v-4,9,9,3); r(steel,u-2,v-5,5);
+      if (ammo<=i) continue;
+      b(rust,u-5,v-5,11,11,3);b(gold,u-5,v-5,10,9,3);
+      r(white,u-3,v-4,6);r(sun,u-4,v-3,2,4);
+      b(brown,u-2,v-2,5,5);r(orange,u-1,v-1,3,3);r(sun,u-1,v-1,2);
+    }
+    b(ink,x-6,y-6,13,13,5); b(steel,x-4,y-4,9,9,3);
+    b(night,x-3,y-3,7,7,2);r(teal,x-2,y-1,5,3);r(white,x-1,y-2,3,3);
+  }
+  function launcher(d,ads,ammo) {
+    const {b,p,r,l}=d;
+    const cx=t=>120+Math.round((19+67*t)*(1-ads));
+    const cy=t=>Math.round(84+35*t+ads*(2-7*t));
+    const rad=t=>10+Math.round(t*13);
+    // 圆筒的外壳、上平面和两条切面共用同一组透视截面。
+    function band(start,end,lip,base,side,ridge,light) {
+      const x=cx(start),u=cx(end),y=cy(start),v=cy(end);
+      const w=rad(start)+lip,h=rad(end)+lip;
+      const edge=(color,k,m,q,z)=>p(color,[x+Math.round(k*w),y+Math.round(m*w),
+        u+Math.round(k*h),v+Math.round(m*h),u+Math.round(q*h),v+Math.round(z*h),
+        x+Math.round(q*w),y+Math.round(z*w)]);
+      b(ink,x-w-2,y-w-2,2*w+5,2*w+5,Math.round(.56*w));
+      edge(ink,.57,-1.14,-.47,1.2);
+      edge(ink,-1.12,-.5,-1.12,.6);
+      edge(ink,-1.12,.5,-.45,1.1);
+      b(ink,u-h-2,v-h-2,2*h+5,2*h+5,Math.round(.57*h));
+      b(base,x-w,y-w,2*w+1,2*w+1,Math.round(.55*w));
+      edge(base,-1,-.49,-.42,1); edge(base,-.42,-1,.44,-1);
+      edge(side,-1,-.48,-1,.4);edge(ridge,-1,-.46,-.44,-1);
+      edge(light,-.45,-1,.42,-1);
+      l(light,x-w,y-Math.round(w*.42),u-h,v-Math.round(h*.42));
+      b(base,u-h,v-h,2*h+1,2*h+1,Math.round(.55*h));
+    }
+    sleeve(d,cx(.44)-16,cy(.44)+17,true);
+    sleeve(d,cx(.91)+6,cy(.91)+18,false);
+    band(0,.18,2,rose,red,pink,white);
+    band(.17,.25,0,brown,orange,gold,sun);
+    band(.25,.54,0,night,navy,steel,sky);
+    for(let i=0;i<3;i++) {
+      const f=.28+.085*i;
+      l(ink,cx(f)-rad(f),cy(f)-5,cx(f)-rad(f)+1,cy(f)+5,3);
+      r(teal,cx(f)-rad(f),cy(f)-4,2,5);
+    }
+    band(.53,.62,4,brown,rust,orange,sun);
+    band(.64,.97,1,rose,red,pink,ice);
+    const x=cx(1),y=cy(1);
+    if(ads<.6) {
+      const a=cx(.65)-rad(.65),f=cy(.65);
+      p(ink,[a-2,f-8,x-19,y-9,x-19,y+7,a-2,f+4]);
+      p(rose,[a,f-5,x-19,y-7,x-19,y+3,a,f+3]);
+      p(red,[a,f-5,x-19,y-7,x-19,y-3,a,f]);
+      l(gold,a-2,f-3,a+4,f,2);l(gold,a-2,f+2,a+4,f,2);
+      b(ink,a-16,f+3,20,13,4); b(orange,a-14,f+5,16,9,3);
+      r(gold,a-12,f+5,10,2);r(rust,a-11,f+10,12,3);
+    }
+    cylinder(d,x,y,ammo);
+    // 双色耳形机械照门，中央留出准星与飞行弹的视野。
+    const u=cx(.72), v=cy(.72)-21;
+    b(ink,u-14,v-5,29,17,4);b(navy,u-12,v-3,25,13,3);
+    r(steel,u-9,v+7,19,2);r(ink,u-4,v+7,9,2);
+    for (const i of [-1,1]) {
+      const e=u+i*11;
+      p(ink,[e+i*3,v+3,e+i*3,v-12,e-i*5,v-6,e-i*5,v+3]);
+      p(red,[e+i,v,e+i,v-8,e-i*4,v-4,e-i*4,v]);
+      r(ice,e-2,v-2,5,2);
+      r(teal,u+i*8-2,v+2,5,2);
+    }
+    b(ink,u-5,v-5,11,11,3);r(orange,u-1,v,3,4);r(sun,u-1,v,3,2);
+    r(ink,x-8,y-24,17,6);r(steel,x-7,y-24,15);
+    for (let i=0;i<4;i++) r(i<ammo?teal:navy,x-7+i*4,y-22,3,2);
+  }
   function blade(d,amount) {
     const {p,b,l,r}=d;
     sleeve(d,188,126,false);
@@ -1138,6 +1254,84 @@
     b(ink,169,109,27,20,6); b(rust,171,111,23,16,5); b(orange,171,111,22,13,5);
     r(gold,176,111,11,3); l(rust,178,113,181,117,2); l(rust,184,113,187,116,2);
     l(ink,170,112,180,119,5); l(orange,170,112,181,119,3);
+  }
+  // 重剑的刃尖和握柄分开运动。出招迅速，收剑走下方弧线，避免回程再挡准星。
+  const swordPoses = [
+    [0,195,104,221,20], [2,183,102,153,22], [4,164,99,92,54],
+    [6,132,102,49,91], [8,118,104,30,115], [10,123,112,48,143],
+    [13,161,129,107,156], [15,189,125,178,90], [17,190,114,175,42],
+    [19,186,105,164,23], [22,186,106,166,26]
+  ];
+  function swordPose(f) {
+    let i=1;
+    while(f>swordPoses[i][0]) i++;
+    const from=swordPoses[i-1],to=swordPoses[i],u=(f-from[0])/(to[0]-from[0]);
+    return from.map((v,k)=>Math.round(v+(to[k]-v)*u));
+  }
+  function heavyBlade(d,f) {
+    const {p,b,l,r}=d;
+    const [,x,y,tx,ty]=swordPose(f);
+    const vx=tx-x, vy=ty-y, m=Math.hypot(vx,vy);
+    const point=(t,w)=>[Math.round(x+vx*t-vy*w/m),Math.round(y+vy*t+vx*w/m)];
+    function slice(color,pts) {
+      const poly=[];
+      for(let i=0;i<pts.length;i+=2) poly.push(...point(pts[i],pts[i+1]));
+      p(color,poly);
+    }
+    const line=(c,a,e,q,z,n)=>l(c,...point(a,e),...point(q,z),n);
+    if (f>=2 && f<=9) {
+      // 断续的青色拖尾在近处跟手，真正能命中的剑气由战场投影。
+      for(let i=0;i<16;i++) {
+        const a=swordPose(Math.max(0,f-i*.26)), v=swordPose(Math.max(0,f-(i+1)*.26));
+        if(!a[0]) break;
+        const edge=(k,h)=>[k[3]+h*.5,k[4]+h];
+        const w=Math.round(9-i*.45);
+        p('#1188d8',[...edge(a,0),...edge(v,0),...edge(v,w),...edge(a,w+1)]);
+        p('#69faff',[...edge(a,1),...edge(v,1),...edge(v,w*.6+1),...edge(a,w*.6+1)]);
+        if(i<9) l(white,...edge(a,2),...edge(v,2),2);
+      }
+    }
+    const hand=point(-.21,0);
+    slice(ink,[0,-7,0,7,-.38,7,-.38,-7]);
+    slice(navy,[0,-5,0,5,-.36,5,-.36,-5]);
+    line(gold,-.115,-5,-.135,4,2);
+    sleeve(d,hand[0]+3,hand[1]+4,false);
+    // 双面蓝晶刃、白色开刃、高亮中脊和深色菱形槽。
+    slice(ink,[.02,-11,.17,-15,.72,-12,1,0,.72,12,.17,15,.02,11]);
+    slice('#1684db',[.04,-9,.18,-13,.71,-10,.96,0,.71,10,.18,13,.04,9]);
+    slice(teal,[.05,-8,.18,-12,.71,-10,.96,0,.13,0]);
+    slice(white,[.14,-11,.7,-10,.96,0,.7,-7,.19,-9]);
+    slice('#66faff',[.14,-9,.69,-7,.93,0,.61,-3,.24,-4]);
+    slice('#3058b8',[.1,0,.94,0,.7,6,.18,9]);
+    slice('#7cfbff',[.2,10,.7,7,.94,0,.71,10,.2,12]);
+    slice(night,[.06,-6,.38,-4,.76,0,.38,4,.06,6]);
+    slice('#4388f0',[.08,1,.3,-2,.65,0,.3,2]);
+    slice(white,[.36,0,.48,-2,.65,0,.48,2]);
+    line(ice,.43,7,.59,5,1);line(white,.68,5,.84,1,1);
+    // 缎带从护手末端向后飘，两个金翼护住中央爪印。
+    const [sx,sy]=point(.07,19);
+    const end=sx+(f<13 ? 40 : 29);
+    p(ink,[sx-4,sy-4,sx+14,sy-1,end,sy-6,end-6,sy+2,end+2,sy+7,sx+16,sy+11,sx-4,sy+6]);
+    p(rose,[sx-2,sy-2,sx+14,sy+1,end-4,sy-3,end-9,sy+2,end-4,sy+6,sx+16,sy+9,sx-2,sy+5]);
+    p(red,[sx-1,sy-1,sx+14,sy+1,end-5,sy-3,end-10,sy+3,sx+16,sy+6,sx,sy+3]);
+    l(pink,sx,sy,sx+13,sy+2);l(pink,sx+14,sy+2,end-6,sy-2);
+    for(const a of [-1,1]) {
+      slice(ink,[-.07,3*a,.14,2*a,.23,12*a,.16,16*a,.19,27*a,.06,24*a,-.01,14*a]);
+      slice(rust,[-.04,3*a,.13,3*a,.19,12*a,.13,15*a,.16,24*a,.07,22*a,.02,14*a]);
+      slice(gold,[0,7*a,.13,3*a,.19,12*a,.11,15*a,.16,24*a,.08,20*a,.06,13*a]);
+      line(sun,.1,8*a,.17,12*a,2);line(white,.09,16*a,.14,21*a);
+      line(brown,.03,11*a,.08,15*a,2);
+    }
+    b(ink,x-12,y-11,25,23,7);b(rust,x-10,y-9,21,19,6);
+    b(gold,x-10,y-9,21,16,5);b(sun,x-7,y-9,14,6,2);
+    b(night,x-8,y-7,17,15,4);paw(d,x-6,y-4,teal);paw(d,x-6,y-5,ice);
+    b(ink,hand[0]-13,hand[1]-6,24,13,4);
+    b(orange,hand[0]-11,hand[1]-4,20,9,3);r(gold,hand[0]-8,hand[1]-4,13,2);
+    for(const offset of [-3,2]) l(rust,hand[0]+offset,hand[1]-2,hand[0]+offset+1,hand[1]+2,2);
+    if(f>=17 || f<=2) {
+      const [a,b]=point(.74,-6);
+      r(white,a-5,b,11);r(white,a,b-5,1,11);r(white,a-1,b-1,3,3);
+    }
   }
   function monster(d) {
     const {b,l,p,r}=d;
@@ -1155,11 +1349,13 @@
     b(ink,148,109,24,14,5); b(grass,150,111,20,10,3); r(lime,154,111,11,3);
     p(ink,[144,98,154,103,162,112,152,118]); p(white,[147,102,153,106,158,112,153,115]);
   }
-  function weaponLayer(id,ads) {
-    const key=id+ads;
+  function weaponLayer(id,ads,ammo) {
+    const key=id+ads+(id==='launcher'?'/'+ammo:'');
     if (!gunLayers[key]) {
       const c=canvas(240,174), d=pen(c);
-      if(id==='knife') blade(d,ads);
+      if(id==='blade') heavyBlade(d,ads);
+      else if(id==='launcher') launcher(d,ads,ammo);
+      else if(id==='knife') blade(d,ads);
       else if(id==='claw') monster(d);
       else if(id==='pistol') pistol(d,ads);
       else longGun(d,id,ads);
@@ -1174,12 +1370,18 @@
     for(let i=0;i<3;i++) r(ink,x+6+i*3,y+12,1,22);
     sleeve(d,x+5,y+33,true);
   }
-  function weapon(id,phase,recoil,aim) {
+  function weapon(id,phase,recoil,aim,ammo) {
     ctx.clearRect(0,0,240,135);
+    if(id==='blade') {
+      const f=Math.max(0,Math.min(22,Math.round((1-(recoil||0))*22)));
+      ctx.drawImage(weaponLayer(id,f),0,0);
+      return out;
+    }
     const claw=id==='claw', melee=claw||id==='knife';
     const ads=melee ? 0 : Math.round((aim||0)*8)/8;
     const kick=recoil||0, load=Math.sin((phase||0)*Math.PI);
-    const layer=weaponLayer(id,id==='knife'?Math.round(kick*8)/8:ads);
+    const shells=phase>.72?4:phase>.26?0:ammo==null?4:ammo;
+    const layer=weaponLayer(id,id==='knife'?Math.round(kick*8)/8:ads,shells);
     if(melee) {
       if(claw) {
         ctx.save(); ctx.translate(240,6); ctx.scale(-1,1);
@@ -1194,10 +1396,14 @@
     const dx=Math.round(kick*4*(1-ads)+load*10), dy=Math.round(-kick*6+load*22+ads*6);
     if(kick>.42) {
       const x=120+Math.round((id==='pistol'?27:16)*(1-ads));
-      flash(fx,x,Math.round((id==='pistol'?84:79)+dy-ads*7),id==='mg'?15:12);
+      flash(fx,x,Math.round((id==='pistol'?84:79)+dy-ads*7),id==='launcher'?22:id==='mg'?15:12);
     }
     ctx.drawImage(layer,dx,dy);
-    if(load>.15) reloadClip(fx,Math.round(70+69*phase),Math.round(144-51*load),id==='mg');
+    if(id==='launcher' && load>.15) {
+      const x=Math.round(72+112*phase), y=Math.round(165-65*load);
+      sleeve(fx,x-13,y+22,true);
+      cylinder(fx,x,y,phase<.28?0:4);
+    } else if(load>.15) reloadClip(fx,Math.round(70+69*phase),Math.round(144-51*load),id==='mg');
     return out;
   }
   window.Art={icon,sprite,weapon};

@@ -43,10 +43,10 @@ function host(buildVersion = 9510000) {
 
 test('新图成绩与旧地图同时保存后仍能读取',async()=>{
   const mock=host(), ranks=await boot(mock);
-  for(const map of ['dock','pine','market','town'])await ranks.record(session('normal',5,20,map));
+  for(const map of ['dock','pine','market','town','reef','park'])await ranks.record(session('normal',5,20,map));
   const read=await boot(mock);
   assert.equal(read.storage(),'device');
-  assert.deepEqual(Array.from(read.list('normal'),r=>r.map),['dock','pine','market','town']);
+  assert.deepEqual(Array.from(read.list('normal'),r=>r.map),['dock','pine','market','town','reef','park']);
 });
 
 async function boot(mock) {

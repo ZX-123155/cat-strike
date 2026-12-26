@@ -50,11 +50,11 @@ function flood(m, start, blocked) {
   return found;
 }
 
-const survival = [Maps.dock, Maps.town, Maps.pine, Maps.market];
-const demolition = [Maps.mill, Maps.isle, Maps.ruins, Maps.orbit];
+const survival = [Maps.dock, Maps.town, Maps.pine, Maps.market, Maps.reef, Maps.park];
+const demolition = [Maps.mill, Maps.isle, Maps.ruins, Maps.orbit, Maps.sugar, Maps.rail];
 
-test('八张地图闭合，出生点、全部空地和目标四向连通', () => {
-  assert.deepEqual(Object.keys(Maps).sort(), ['dock', 'isle', 'market', 'mill', 'orbit', 'pine', 'ruins', 'town']);
+test('十二张地图闭合，出生点、全部空地和目标四向连通', () => {
+  assert.deepEqual(Object.keys(Maps).sort(), ['dock', 'isle', 'market', 'mill', 'orbit', 'park', 'pine', 'rail', 'reef', 'ruins', 'sugar', 'town']);
   for (const m of Object.values(Maps)) {
     let count = 0;
     assert.equal(m.grid.length, m.h);
@@ -107,7 +107,7 @@ function checkSpawns(s) {
   }
 }
 
-test('四张生存地图开场三名小兵可逐一瞄准，随机增援和生化开局无重叠', () => {
+test('六张生存地图开场三名小兵可逐一瞄准，随机增援和生化开局无重叠', () => {
   for (const m of survival) {
     for (let seed = 0; seed < 16; seed++) {
       const s = Sim.create('survival', m.id, 5, 'attack', seed);
@@ -146,7 +146,7 @@ test('四张生存地图开场三名小兵可逐一瞄准，随机增援和生�
   }
 });
 
-test('四张爆破图攻防双方 20v20 购买期有出发通道、出生光幕和独立站位', () => {
+test('六张爆破图攻防双方 20v20 购买期有出发通道、出生光幕和独立站位', () => {
   for (const m of demolition) for (const side of ['attack', 'defend']) {
     const s = Sim.create('bomb', m.id, 20, side, 71);
     assert.equal(s.units.length, 40);
@@ -178,7 +178,7 @@ test('新场景拥有独立的天空、地面、墙面配色及四向通行格�
     m => palette(Textures.get(m.id, 1)),
     m => m.grid.flat().map(Number).map(k => k ? '#' : '.').join('')
   ]) assert.equal(new Set(maps.map(signature)).size, maps.length);
-  for (const m of [Maps.ruins, Maps.orbit]) {
+  for (const m of [Maps.ruins, Maps.orbit, Maps.rail, Maps.sugar]) {
     m.sites.forEach((point, i) => {
       const x = Math.floor(point.x), y = Math.floor(point.y);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {

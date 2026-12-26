@@ -19,9 +19,10 @@
   function play(id) {
     if (!enabled || !ac || ac.state!=='running') return;
     const hit = {pistol: [185,.12], rifle: [132,.092], mg: [104,.08], sniper: [80,.27],
-      knife: [430,.12],claw: [255,.16],hurt:[85,.15],reload:[670,.055]};
+      knife: [430,.12],claw: [255,.16],hurt:[85,.15],reload:[670,.055],
+      launcher:[108,.195],detonation:[63,.275],blade:[890,.215]};
     const ping = {click:[660,425,.055], hit:[900,300,.065], kill:[970,1690,.1],
-      buy:[650,1400,.13],infect:[400,60,.4],win:[440,1320,.27],lose:[300,75,.35]};
+      buy:[650,1400,.13],infect:[400,60,.4],win:[440,1320,.27],lose:[300,75,.35],awaken:[255,1450,.38]};
     const t=ac.currentTime;
     function route(src,node,vol,duration) {
       const gain=ac.createGain();

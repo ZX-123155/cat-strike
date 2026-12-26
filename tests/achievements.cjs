@@ -106,7 +106,7 @@ async function layoutsAndMaps(browser){
   }
   await p.setViewportSize({width:390,height:844});
   for(const mode of ['survival','bomb','bio']){
-    const ids=mode==='bomb'?['mill','isle','ruins','orbit']:['dock','town','pine','market'];
+    const ids=mode==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:['dock','town','pine','market','reef','park'];
     for(const id of ids){
       await tap('[data-mode='+mode+']');
       assert.deepEqual(await p.locator('.map').evaluateAll(all=>all.map(e=>e.dataset.value)),ids);
@@ -131,6 +131,6 @@ async function layoutsAndMaps(browser){
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
   try{
     await firstUnlock(browser);await layoutsAndMaps(browser);assert.deepEqual(errors,[]);
-    console.log('首杀自动佩戴、锁定与换装、读档、六种视口、12 个模式地图组合全部通过。');
+    console.log('首杀自动佩戴、锁定与换装、读档、六种视口、18 个模式地图组合全部通过。');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e,errors);process.exitCode=1;});

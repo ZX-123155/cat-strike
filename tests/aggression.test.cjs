@@ -209,8 +209,8 @@ test('普通兵近身失去正面后从背面逐次转过侧面，跨越 ±π �
   near(a.a, Math.atan2(p.y - a.y, p.x - a.x));
 });
 
-test('四张生存图真实开局，持刀左右绕行均能看到普通兵从正面、侧面到背面的八个朝向', () => {
-  for (const id of ['dock', 'town', 'pine', 'market']) for (const sign of [-1, 1]) {
+test('六张生存图真实开局，持刀左右绕行均能看到普通兵从正面、侧面到背面的八个朝向', () => {
+  for (const id of ['dock', 'town', 'pine', 'market', 'reef', 'park']) for (const sign of [-1, 1]) {
     const s = Sim.create('survival', id, 5, 'attack', 17);
     const a = s.actors[0], p = s.player;
     const seen = new Set();

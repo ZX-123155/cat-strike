@@ -110,7 +110,7 @@ function track(engine, s, zone = 'body', scan = .145, yawStep = .225) {
 }
 function aim(s) {
   const { nearest, turn, tilt, fire } = track(Sim, s);
-  return { turn, tilt, fire, hero: s.canHero,
+  return { turn, tilt, fire, hero: s.canHero ? 'launcher' : false,
     aim: Number.isFinite(nearest) && nearest >= 4 && Math.abs(turn) < .12,
     reload: nearest === Infinity && s.player.ammo < Sim.weapons[s.player.weapon].mag * .3 };
 }
