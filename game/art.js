@@ -311,6 +311,8 @@
   };
   function icon(id) {
     if (icons[id]) return icons[id];
+    const runIcon=window.RogueArt && window.RogueArt.icon(id);
+    if(runIcon) return (icons[id]=runIcon);
     const c=canvas(32), d=pen(c), {r,b}=d;
     if (Object.prototype.hasOwnProperty.call(upgrades,id)) upgrades[id](d);
     else if (id==='survival'||id==='armor') shieldIcon(d,id==='survival');

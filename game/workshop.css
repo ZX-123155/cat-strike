@@ -1,0 +1,128 @@
+/* 生存补给台。保持各页高度相近，结算按钮始终在同一侧。 */
+#root #panel.shop.runShop{width:min(100%,1360rem);max-width:100%}
+#root #panel.runShop .content{padding:0 25rem 25rem}
+#panel.runShop .shelves.rogueTabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(260rem,1.64fr);gap:12rem;margin:18rem 0 22rem}
+#panel.runShop .rogueTabs>.chip{height:76rem;margin:0;font-size:36rem;padding:0 4rem 5rem;min-width:0;letter-spacing:1rem}
+#panel.runShop .rogueTabs>.subpage,#panel.runShop .rogueTabs>.reroll{font-size:31rem;letter-spacing:0;--face:#087c79;--edge:#085169;--light:#38bfb4}
+#panel.runShop .reroll canvas{width:32rem;height:32rem;margin:0 5rem}
+.runShop .healthText{text-align:right;font-size:29rem;white-space:nowrap}
+.rogueTabs .point{position:absolute;right:1rem;top:1rem;color:white;font-size:22rem;background:#c92f48;border:2rem solid #88283d;min-width:32rem;font-style:normal;border-radius:6rem;line-height:28rem;padding:0 3rem;text-shadow:2rem 2rem #943548;z-index:2}
+#panel.runShop #shopInfo{flex:1;line-height:1.2;min-width:0;padding-right:12rem;font-size:31rem}
+#panel.runShop .shopFoot>.chip{flex:0 0 390rem;font-size:36rem}
+.draftArea,.shopBench,.contractZone{height:430rem;margin-bottom:22rem;display:grid;gap:17rem;min-width:0}
+.draftArea{grid-template-rows:repeat(2,minmax(0,1fr))}
+.draftLine{display:grid;grid-template-columns:132rem repeat(3,minmax(0,1fr));gap:14rem}
+.draftCard,.folioCard,.toolCard,.jobCard{background:#fff7df;border:4rem solid #142849;border-radius:9rem;box-shadow:inset 0 5rem #fff, inset 0 -8rem #d6ba85,0 5rem #132d4d,0 10rem #122b472e;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5rem;padding:4rem 5rem 11rem;min-width:0}
+.draftCard:disabled,.folioCard:disabled,.jobCard:disabled{opacity:1;background:#d5e5ec;color:#455f77;border-color:#577088;box-shadow:inset 0 -7rem #abc6d5}
+.draftCard.equipped,.folioCard.equipped,.jobCard.equipped,.toolCard.current{background:#baf5e6;border-color:#0c5c65;color:#084457;box-shadow:inset 0 6rem #eafff5,inset 0 -8rem #68cfb0,0 5rem #154f64}
+.draftTag{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#225081;color:#fff8d8;border:5rem solid var(--ink);border-radius:8rem;gap:12rem;font-size:38rem}
+.round .draftTag{background:#69469a}
+.draftTag i,.draftTag small{font-style:normal;font-size:28rem;color:#ffdf62}
+.draftTag small{color:#dcf8ff}
+.draftCard>span{display:flex;align-items:center;gap:10rem}
+.draftCard canvas{width:72rem;height:72rem}
+.draftCard b{font-size:34rem}
+.draftCard em,.jobCard em{background:#165475;color:white;font:26rem/1.24 Fusion,"Microsoft YaHei",sans-serif;padding:3rem 9rem;border-radius:6rem;white-space:nowrap}
+.draftCard.round em{background:#613895}
+.draftCard small{font-size:26rem;color:#223b59;line-height:1.27;white-space:nowrap}
+.draftCard strong{font-size:30rem;color:#8c4108}
+.draftCard.equipped strong{color:#066658}
+.folio{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:13rem}
+.folioCard canvas{width:82rem;height:82rem}
+.folioCard small{font-size:26rem}
+.folioCard:disabled:not(.equipped) canvas,.jobCard:disabled:not(.equipped) canvas{filter:grayscale(.7);opacity:.66}
+.shopBench{grid-template-columns:minmax(0,1.24fr) minmax(0,1fr)}
+.toolGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:15rem}
+.toolCard{display:grid;grid-template-columns:38% 62%;grid-template-rows:50% 50%;gap:0;padding:12rem 4rem 17rem}
+.toolCard>span{grid-area:1/1/3/2}
+.toolCard>span canvas{width:76rem;height:76rem}
+.toolCard b{font-size:29rem;white-space:nowrap}
+.toolCard small{font-size:28rem;color:#944815;white-space:nowrap}
+.toolCard small canvas{width:32rem;height:32rem;margin-right:6rem}
+.toolCard.current{background:#ffdb55;border-color:#582e0b;box-shadow:inset 0 6rem #fff8a6,inset 0 -8rem #e49331,0 5rem #823b18}
+.toolPane,.poster{display:flex;align-items:center;justify-content:space-between;text-align:center;background:#17345a;color:#f1fffc;border:5rem solid var(--ink);border-radius:10rem;min-width:0}
+.toolPane{padding:14rem 15rem 19rem;flex-direction:column}
+.toolPane>b{font-size:39rem;color:var(--gold)}
+.toolPane>span,.toolPane>small{font-size:28rem;line-height:1.2}
+.toolPane>small{color:#bce7ff}
+.evolution,.toolPower{display:flex;align-items:center;justify-content:space-evenly;width:100%;background:#0b2341;border:4rem solid #46729b;border-radius:9rem;min-height:158rem;padding:5rem 2rem}
+.evolution>div{display:flex;flex-direction:column;align-items:center;min-width:26%;font-size:26rem;color:#d7ebfa}
+.evolution small{font-size:25rem;line-height:1.13}
+.evolution b{font-size:25rem;white-space:nowrap}
+.evolution canvas{width:68rem;height:68rem}
+.evolution i{font-style:normal;font-size:43rem;color:#88abca}
+.evolution .owned{color:#ffdc4f}
+.toolPower canvas{width:118rem;height:118rem}
+.toolPower small{display:block;font-size:27rem;margin-top:12rem}
+.toolButtons{width:100%;display:flex;gap:12rem}
+#panel .toolPane .toolButtons .chip{height:83rem;--sz:4rem;font-size:32rem;margin:0;flex:1 1 auto;padding:0 4rem 6rem;white-space:nowrap}
+#panel .toolPane .toolButtons .leadTower{font-size:29rem;flex:0 0 32%;--outline:#0b203e}
+#panel .toolPane .toolButtons .leadTower:not(.chosen){--face:#127976;--edge:#095465;--light:#36b9bc}
+#panel .toolPane .toolButtons .leadTower+.purchase{font-size:30rem}
+.toolPane .purchase canvas{width:40rem;height:40rem;margin-right:10rem}
+.contractZone{grid-template-rows:62rem minmax(0,1fr);gap:14rem}
+.contractZone>b{font-size:34rem;color:#17375c;display:flex;align-items:center;justify-content:center;line-height:1}
+#panel .jobSwitch{margin:0 0 4rem 20rem;padding:0 22rem 4rem;--sz:3rem;font-size:28rem;height:56rem;--face:#126d77;--edge:#0c4356}
+.jobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18rem}
+.jobCard{gap:14rem}
+.jobCard>span[data-art] canvas{width:142rem;height:142rem}
+.jobCard>b{font-size:38rem}
+.jobCard>span{font-size:29rem}
+.jobCard em{background:#563c45;font-size:31rem;color:#ffe585;padding:5rem 16rem}
+.jobCard em canvas{width:35rem;height:35rem}
+.jobCard.equipped em{background:#075f66;color:#fff5c5}
+.poster{justify-content:center;gap:55rem;padding:20rem}
+.poster canvas{width:232rem;height:232rem}
+.poster div{display:grid;gap:16rem;text-align:left}
+.poster b{font-size:45rem;color:var(--gold);margin-bottom:14rem}
+.poster span{font-size:30rem;line-height:1.34}
+.archive .jobs{grid-template-rows:repeat(2,minmax(0,1fr))}
+.archive .jobCard{display:grid;grid-template-columns:30% 70%;grid-template-rows:repeat(3,minmax(0,1fr));gap:0;padding:12rem 7rem}
+.archive .jobCard>span[data-art]{grid-row:1/4}
+.archive .jobCard>span[data-art] canvas{width:102rem;height:102rem}
+.archive .jobCard b{font-size:32rem}
+.archive .jobCard span,.archive .jobCard em{font-size:25rem;white-space:nowrap}
+.archive .jobCard em{justify-self:center;padding:2rem 18rem}
+#panel.runShop button:focus-visible{outline-color:#f47531}
+@media(hover:hover){
+ .runShop :is(.toolCard,.draftCard,.folioCard,.jobCard):enabled:hover{border-color:#d7751a}
+}
+
+/* 不占用开火或视角手势区。 */
+#runHud{position:absolute;top:calc(var(--head) + 112rem);right:calc(30rem + var(--right,0px));display:flex;align-items:flex-end;gap:7rem;flex-direction:column;font-size:26rem;pointer-events:none;white-space:nowrap}
+#runHud>div,#contractHud{background:#0c2340d9;border-radius:6rem;padding:6rem 12rem 8rem}
+#talentHud{display:flex;align-items:center;gap:7rem;color:#fff4da}
+#talentHud span{display:flex}
+#talentHud canvas{width:35rem;height:35rem}
+#talentHud i,#talentHud em{font-style:normal;color:#89f7ed}
+#talentHud em{padding-left:7rem;margin-left:3rem;border-left:3rem solid #6898af}
+#talentHud.firing{box-shadow:inset 0 0 0 3rem #ffd15c;background:#593d41ec}
+#talentHud.firing em,#contractHud{color:#ffdd66}
+#kitHud{color:#baf1ff;font-size:25rem}
+#contractHud{margin-top:5rem;font-size:27rem}
+#contractHud:empty,.hasContract #keys,.mapping #runHud,.wave-cleared #runHud{display:none}
+.hasContract #lootToast{top:calc(var(--head) + 192rem)}
+
+.folioCard.unseen{color:#4d6277;background:#d9e6ef;box-shadow:inset 0 -7rem #b3ccdb;border-color:#7895ab}
+.folioCard.unseen canvas{filter:grayscale(.85);opacity:.65}
+.runReport{display:grid;gap:15rem;margin-bottom:18rem}
+.pairNote,.loadoutGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10rem}
+.slotNote,.loadCell{display:flex;gap:8rem;align-items:center;border-radius:7rem;border:3rem solid #8babc4;padding:7rem;background:#c1d8e5}
+.slotNote{height:151rem;background:#1d3b63;color:#ffda65;border-color:#0c2647;line-height:1.1}
+.slotNote canvas{width:79rem;height:79rem}
+.slotNote span:not([data-art]){display:block;color:#eefeff;margin-top:8rem;font-size:26rem}
+.slotNote b{font-size:30rem}
+.slotNote.empty{justify-content:center;font-size:28rem}
+.loadoutGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.loadCell{line-height:1.1;font-size:28rem;background:#d9e6ec;color:#4d6277}
+.loadCell canvas{display:block;width:42rem;height:42rem;opacity:.58}
+.loadCell b{margin-left:auto;color:#215892}
+.loadCell.owned{color:#152c46;background:#fff2d5;border-color:#b98b2e}
+.loadCell.owned canvas{opacity:1}
+
+/* 同一时间清场和解锁挂饰时，弹层使用标题内的提示。 */
+#overlay.rewardInHeader:not([hidden])~#rewardToast{visibility:hidden}
+#rewardToast.belowTalents{top:calc(var(--head) + 222rem)}
+#shopPrize{display:flex;align-items:center;gap:6rem;font-size:26rem;color:#a4fde1;white-space:nowrap;min-width:0;margin-left:15rem}
+#shopPrize b{overflow:hidden;text-overflow:ellipsis}
+#shopPrize canvas{display:block;width:46rem;height:46rem}

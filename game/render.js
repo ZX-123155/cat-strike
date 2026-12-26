@@ -433,6 +433,7 @@
         if (guards) rect(v.x - w / 2, y + 3, w * a.shield / 95, 1, '#75c7ff');
         if (a.kind==='mother' && time<a.protectedUntil) rect(v.x-w/2,y+3,w,1,'#c7ff97');
       }
+      if (a.chill || a.jammed>0 || a.bell>0 || a.fuseGlow>0) payloadFX(a,v,y,side);
       if (a.kind==='bomber' && a.charge>0) fuseWarning(a,v,top,side);
       if (ally) {
         rect(v.x-3, y-5, 6, 2, accent); rect(v.x-1, y-3, 2, 1, accent);
@@ -467,7 +468,122 @@
     c.clip();
     return true;
   }
+  const kitTint={gun:'#58e4ff',flame:'#ff9f42',medic:'#65ffba',gas:'#d4ff52',orbiter:'#e996ff'};
+  function towerFX(t,v,s) {
+    const fly=t.kind==='orbiter', tier=t.tier||1;
+    const size=Math.max(6,Math.round(Math.min(H*(fly?.116:.35),v.scale*(fly?.112:.31+.019*(tier-1)))));
+    const x=v.x, base=fly ? v.y+Math.round(.5*size) : v.y+Math.round(size*.04);
+    const top=base-size,left=x-Math.floor(size*.5);
+    if(top>H+3 || base<-3 || !clipFX(v,size*.56+4))return;
+    // 炮身朝向以相机为基准。近处降低透明度，避免遮住瞄准线和敌人。
+    const dir=(Math.round((t.a-s.player.a)*4/Math.PI)-2)&7;
+    const mask=Math.abs(x-mid)<size*.48 && top<=sight+7 && base>=sight-7;
+    c.globalAlpha=mask?.43:fly?.88:clamp(v.d-.18,.5,1);
+    if(!fly) {
+      rect(left,base-size*.1,size,Math.max(1,size*.1),'#0c1b36a8');
+      rect(left+size*.15,base-size*.12,size*.7,Math.max(1,size*.09),'#0c1b3690');
+    }
+    const art=RogueArt.turret(t.kind,tier,dir,t.shot>0);
+    c.drawImage(art,left,top,size,size);
+    if(t.flash>0) {
+      c.globalCompositeOperation='lighter';c.globalAlpha*=.55;
+      c.drawImage(art,left,top,size,size);c.globalCompositeOperation='source-over';
+    }
+    if(!fly && size>=12) {
+      const w=clamp(Math.round(size*.54),10,34),y=base-Math.ceil(size*.12);
+      rect(x-w/2-1,y-1,w+2,4,'#10203a');
+      rect(x-w/2,y,Math.max(1,w*t.hp/t.maxHp),2,t.hp<t.maxHp*.3?'#ff744d':kitTint[t.kind]);
+      for(let i=0;i<tier;i++)rect(x+(i-(tier-1)*.5)*4-1,y+3,3,2,tier===3?'#ffe15e':'#d8fcff');
+    }
+    c.restore();
+  }
+  function mineFX(m,v,s) {
+    const size=clamp(Math.round(v.scale*.21),6,H*.15),h=Math.round(size*.7);
+    if(v.y-h>H||!clipFX(v,size*.55))return;
+    rect(v.x-size/2,v.y-2,size,3,'#0e193da8');
+    c.drawImage(Art.icon('mine'),Math.round(v.x-size/2),v.y-h,Math.round(size),h);
+    if(m.arm<=0 && Math.sin(s.time*11)>.15)rect(v.x-1,v.y-h+1,3,2,'#fff696');
+    c.restore();
+  }
+  function queueDevices(s,queue) {
+    const e=s.eng;
+    if(!e || !e.active)return;
+    for(const row of [e.towers,e.mines])for(const item of row) {
+      const v=project(item.x,item.y,0);
+      if(v && v.x>=-v.scale*.25 && v.x<=W+v.scale*.25)queue.push([item,v,item.kind?towerFX:mineFX]);
+    }
+    const o=e.orbiter;
+    if(o) {
+      const v=project(o.x,o.y,.45+.018*Math.sin(o.phase*4));
+      if(v)queue.push([o,v,towerFX]);
+    }
+  }
+  function deviceDot(x,y,z,r,color) {
+    const v=project(x,y,z);
+    if(!v||v.x<0||v.x>=W||v.y<-8||v.y>=H+8||depth[v.x]<=v.d)return;
+    const u=clamp(Math.ceil(v.scale*r),1,7);
+    rect(v.x-(u>>1),v.y-(u>>1),u,u,color);
+  }
+  function deviceFX(e) {
+    const t=clamp(1-e.life/e.duration,0,1),type=e.type;
+    if(type==='gun'||type==='orbiter'||type==='medic'||type==='flame') {
+      const fly=type==='orbiter',flame=type==='flame',heal=type==='medic';
+      const z=fly?.45:.16, tz=heal?.23:e.tz;
+      const n=flame?34:heal?15:22;
+      const u=Math.sin(e.a),v=Math.cos(e.a);
+      for(let i=0;i<n;i++) {
+        const a=(i+.1)/n, f=flame ? .12+.88*((a+t)%1) : heal ? (a+t)%1 : t*.8+a*.2;
+        const spread=flame?Math.sin(i*3.88)*.4*f:0;
+        const x=e.x+(e.tx-e.x)*f-u*spread,y=e.y+(e.ty-e.y)*f+v*spread;
+        const h=z+(tz-z)*f+(flame?.07*Math.cos(i*2.2):0);
+        if(flame)deviceDot(x,y,h,.056,['#fff17e','#ffae2e','#ff572cd9'][i%3]);
+        else deviceDot(x,y,h,heal?.024:.014,i%3===0?'#fdfff1':kitTint[type]);
+      }
+      return;
+    }
+    const pulse=type==='pulse',impact=type==='break'||type==='block',gas=type==='gas';
+    const r=e.radius*(pulse||impact?.18+.82*t:.82+.18*t);
+    c.save();c.globalAlpha=Math.min(1,3*(1-t));
+    for(let i=0;i<rays.length;i++){
+      const [u,v]=rays[i],f=gas?.3+(i%4)*.18:1;
+      const x=e.x+u*r*f,y=e.y+v*r*f;
+      const z=gas?.15+.36*t+i%3*.08:impact?.15+.34*t*(1-t)*4:pulse?.08+i%2*.1:.03+.24*t;
+      const color=gas?(i%2?'#dfff74c0':'#50f69eb0'):impact?(i%2?'#ff7439':'#fff7b9'):
+        (i%2?'#41d3fb':'#c9fff7');
+      deviceDot(x,y,z,gas?.124:pulse?.067:.026,color);
+      if(pulse||type==='battery')deviceDot(x,y,z+.07,.03,color);
+    }
+    c.restore();
+  }
+  function deviceRadar(ctx,eng,k) {
+    for(const row of [eng.towers,eng.mines])for(const t of row) {
+      const x=Math.round(t.x*k),y=Math.round(t.y*k),r=t.kind?4:2;
+      ctx.fillStyle='#071837';ctx.fillRect(x-r,y-r,r*2+1,r*2+1);
+      ctx.fillStyle=kitTint[t.kind]||'#ffe95b';ctx.fillRect(x-r+1,y-r+1,r*2-1,r*2-1);
+      if(t.kind){ctx.fillStyle='#14304d';ctx.fillRect(x-1,y-1,3,3);}
+    }
+  }
+  function payloadFX(a,v,y,side) {
+    if(side<12)return;
+    const ids=[];
+    if(a.bell>0)ids.push('bell');
+    if(a.chill)ids.push(a.chill.source==='gas'?'poison':'ice');
+    if(a.jammed>0 && !ids.includes(a.jamSource))ids.push(a.jamSource||'pulse');
+    if(a.fuseGlow>0)ids.push('fuse');
+    if(!ids.length)return;
+    const size=clamp(Math.round(side*.26),9,16);
+    const left=Math.floor(v.x-ids.length*size/2),top=y-size-(a.kind==='elite'?19:2);
+    for(let i=0;i<ids.length;i++){
+      const x=left+i*size;
+      rect(x,top,size,size,'#091d3cbd');
+      c.drawImage(Art.icon(ids[i]),x,top,size,size);
+      if(ids[i]===a.jamSource && a.jammed>0)rect(x,top+size-1,size,1,'#c7ffff');
+      if(ids[i]==='fuse')rect(x,top+size-1,size*a.fuseGlow/.55,1,'#ff8d59');
+    }
+  }
+
   const supplies={
+    fish:['#52ffb0','#e3fff6','#3adbb42d'],
     ammo:['#ffcf38','#fff8b7','#ef912831'],
     freeze:['#35e6ff','#ceffff','#19bfff38'],
     nuke:['#ff4b28','#ffe857','#ff3f1d35'],
@@ -508,6 +624,8 @@
       for(let i=-3;i<4;i+=3) {
         box(i,-2,2,6,color);box(i,i?-3:-4,2,2,shine);
       }
+    } else if(item.kind==='fish') {
+      box(-4,-1,9,3,color);box(-1,-4,3,9,color);box(-1,-1,3,3,shine);
     } else if(item.kind==='crate') {
       box(-4,-3,9,7,color);box(-3,-1,7,2,'#542889');box(-1,-2,3,5,shine);
       box(-2,-4,5,1,'#ffc444');
@@ -591,8 +709,9 @@
   function arcFX(e) {
     const a=arcEnd(e.x,e.y,e.z,e.fromPlayer),b=arcEnd(e.tx,e.ty,e.tz,e.toPlayer);
     if(!a || !b || Math.max(a.x,b.x)<-16 || Math.min(a.x,b.x)>W+16) return;
-    const repel=e.kind==='thorns',t=clamp(1-e.life/(e.max||.22),0,1);
-    const glow=repel?'#ed247057':'#1962ff77',color=repel?'#ff417e':'#32d5ff';
+    const repel=e.kind==='thorns',bounce=e.kind==='bounce',t=clamp(1-e.life/(e.max||.22),0,1);
+    const glow=bounce?'#dc7c0759':repel?'#ed247057':'#1962ff77';
+    const color=bounce?'#ffcf46':repel?'#ff417e':'#32d5ff';
     const vx=b.x-a.x,vy=b.y-a.y,len=Math.max(1,Math.hypot(vx,vy));
     const nx=-vy/len,ny=vx/len,teeth=clamp(Math.round(len/16),3,25);
     const tick=Math.floor(t*5),gain=clamp(len*.09,2,9);
@@ -601,7 +720,10 @@
     for(let i=0;i<=steps;i++) {
       const f=i/steps, part=f*teeth,cell=Math.floor(part),local=part-cell;
       let offset;
-      if(repel) {
+      if(bounce) {
+        if(Math.floor(len*(f-t)/5)%2!==0)continue;
+        offset=0;
+      } else if(repel) {
         // 反伤沿弧线射出带倒钩的蔷薇色尖刺。
         offset=Math.sin(f*Math.PI)*gain*1.6;
       } else {
@@ -834,14 +956,17 @@
     if(!last.damage && !last.absorbed) return;
     const count=last.hits>1?' ×'+last.hits:'';
     const msg=shotLabels[last.zone]+count+(last.crit?' 暴击':'')+' '+last.damage;
-    const fx=clamp(mid+20,4,W-115), fy=Math.round(sight-18-6*Math.min(1,age*6));
+    const fy=Math.round(sight-18-6*Math.min(1,age*6));
     c.save();
     c.globalAlpha=clamp((.44-age)*8,0,1);
     c.font='12px Fusion, sans-serif'; c.textBaseline='middle';c.textAlign='left';
-    const width=Math.ceil(c.measureText(msg).width)+11;
+    const badge=last.talent?Art.icon(last.round||last.talent):null;
+    const width=Math.ceil(c.measureText(msg).width)+(badge?28:11);
+    const fx=clamp(mid+20,4,W-width-3);
     rect(fx-1,fy-9,width+2,18,'#08152aee');
     rect(fx,fy-8,2,16,color);
-    c.fillStyle=color; c.fillText(msg,fx+6,fy);
+    if(badge)c.drawImage(badge,fx+4,fy-8,16,16);
+    c.fillStyle=badge?'#ffdf62':color; c.fillText(msg,fx+(badge?22:6),fy);
     c.restore();
   }
   function gunAndSight(s, aim, moving) {
@@ -929,6 +1054,7 @@
       gates(s);
     }
     if(s.mode==='survival') {
+      queueDevices(s,queue);
       if(s.drops) for(const item of s.drops) {
         if(!supplies[item.kind] || item.life<=0) continue;
         const v=project(item.x,item.y,0);
@@ -962,7 +1088,9 @@
       else drawActor(pair[0],pair[1],s,viewer);
     }
     if(s.mode==='survival' && s.effects) for(const e of s.effects) {
-      if(e.life>0 && (e.kind==='chain'||e.kind==='thorns')) arcFX(e);
+      if(e.life<=0)continue;
+      if(e.kind==='chain'||e.kind==='thorns'||e.kind==='bounce')arcFX(e);
+      else if(e.kind==='eng')deviceFX(e);
     }
     bursts(s);
     if (s.mode === 'bomb') beacons(s);
@@ -994,6 +1122,7 @@
         ctx.fillText(site.name,site.x*k,site.y*k+7);
       }
     }
+    if(s.eng && s.eng.active)deviceRadar(ctx,s.eng,k);
     if(s.mode==='survival' && s.drops) for(const item of s.drops) {
       if(supplies[item.kind] && item.life>0) supplyRadar(ctx,item,k);
     }

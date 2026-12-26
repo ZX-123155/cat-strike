@@ -30,7 +30,7 @@
       levels[id] = 0;
       if (kits[id]) blueprints[kits[id].kind] = [0, 0, 0];
     }
-    s.eng = { levels, blueprints, order: [], active: false, towers: [], queue: [], buildCd: 0,
+    s.eng = { levels, blueprints, order: [], lead: '', active: false, towers: [], queue: [], buildCd: 0,
       mines: [], mineCd: 0, orbiter: null, pulseCd: 0, batteryCd: 0 };
   }
   function items(s) {
@@ -46,6 +46,13 @@
       return { id, name: item.name, desc: item.desc, icon: id, price, level, cap, disabled,
         kind: item.kind || id, counts, summary };
     });
+  }
+  function lead(s,id) {
+    if(!s.eng||s.phase!=='buy'||s.mode!=='survival'||s.player.dead||
+       !Object.prototype.hasOwnProperty.call(kits,id)||!s.eng.levels[id])return '';
+    const kind=kits[id].kind;
+    s.eng.lead=s.eng.lead===kind?'':kind;
+    return s.eng.lead ? kits[id].name+' · 每波优先部署' : '恢复高阶优先部署';
   }
   function buy(s, id) {
     const item = items(s).find(row => row.id === id);
@@ -129,7 +136,7 @@
     const e = s.eng, plan = e.queue[0], i = plan.tier - 1, kit = kits[plan.kind + 'Kit'];
     const pos = position(s, api, towerRadius[i], false);
     if (!pos) { e.buildCd = .25; return; }
-    const hp = Math.round(towerHp[i] * (1 + .1 * e.levels.engineering));
+    const hp = hull(s,i);
     Object.assign(pos, plan, { name: kit.names[i], hp, maxHp: hp, shot: 0, flash: 0, cd: 0, range: kit.range[i] });
     e.towers.push(pos);
     e.queue.shift();
@@ -179,6 +186,30 @@
   }
 
   const gear = (s, api) => api.gear ? api.gear(s) : 1;
+  // 预览与实际部署、开火共享公式。医疗的小数部分由 heal 在多次治疗间累计。
+  const hull=(s,i)=>Math.round(towerHp[i]*(1+.1*s.eng.levels.engineering));
+  const firepower=(s,api,kit,i)=>kit.power[i]*(1+.15*s.eng.levels.engineering)*gear(s,api);
+  const orbitalInterval=lv=>.66/(1+.1*(lv-1));
+  const orbitalDamage=(s,api,lv)=>(8+2*(lv-1))*gear(s,api);
+  const mineDamage=(s,api,lv)=>Math.round((80+20*(lv-1))*gear(s,api));
+  const pulseDamage=(s,api,lv)=>Math.round((18+9*(lv-1))*gear(s,api));
+  const pulseDuration=lv=>.55+.05*(lv-1);
+  const armorGain=lv=>5+2*(lv-1);
+  function preview(s,id,api) {
+    if(!s.eng||!ids.includes(id))return null;
+    const kit=kits[id];
+    if(kit)return kit.names.map((name,i)=>{
+      const n=firepower(s,api,kit,i);
+      return {name,hp:hull(s,i),range:kit.range[i],interval:kit.interval,
+        power:kit.kind==='medic'?Math.round(n*100)/100:Math.round(n)};
+    });
+    const level=Math.min(10,s.eng.levels[id]+1);
+    if(id==='engineering')return {level,power:15*level,armor:10*level};
+    if(id==='orbiter')return {level,power:Math.round(orbitalDamage(s,api,level)),interval:+orbitalInterval(level).toFixed(2)};
+    if(id==='mine')return {level,power:mineDamage(s,api,level),interval:mineTime};
+    if(id==='pulse')return {level,power:pulseDamage(s,api,level),seconds:+pulseDuration(level).toFixed(2)};
+    return {level,armor:armorGain(level)};
+  }
   function fire(s, api, t, to, amount) {
     if (t.kind === 'medic') {
       api.heal(s.player, amount);
@@ -194,7 +225,7 @@
       for (const a of s.actors) {
         if (!hostile(s, a) || !within(s, api, to, a, 1.8) || !api.visible(s.map, t, a)) continue;
         api.hit(s, a, Math.round(amount));
-        if (!a.dead) api.slow(a, [.25, .3, .35][t.tier - 1], 1.2);
+        if (!a.dead) api.slow(a, [.25, .3, .35][t.tier - 1], 1.2, 'gas');
       }
       effect(s, 'gas', to, to, 1.8, .65);
     } else {
@@ -215,12 +246,12 @@
     t.shot = .12;
     // 保留不足一帧的冷却余差，升级后的浮游炮射速不受帧率取整影响。
     if (t.kind === 'orbiter') {
-      t.cd += .66 / (1 + .1 * (t.level - 1));
-      fire(s, api, t, to, (8 + 2 * (t.level - 1)) * gear(s, api));
+      t.cd += orbitalInterval(t.level);
+      fire(s, api, t, to, orbitalDamage(s,api,t.level));
     } else {
       const kit = kits[t.kind + 'Kit'];
       t.cd += kit.interval;
-      fire(s, api, t, to, kit.power[t.tier - 1] * (1 + .15 * s.eng.levels.engineering) * gear(s, api));
+      fire(s, api, t, to, firepower(s,api,kit,t.tier-1));
     }
   }
   function orbit(s, api, dt) {
@@ -248,7 +279,7 @@
       m.arm = Math.max(0, m.arm - dt);
       if (m.arm > eps || !target(s, api, m, .95)) continue;
       e.mines.splice(i, 1);
-      const damage = Math.round((80 + 20 * (e.levels.mine - 1)) * gear(s, api));
+      const damage = mineDamage(s,api,e.levels.mine);
       for (const a of s.actors) {
         if (hostile(s, a) && within(s, api, m, a, mineRadius)) api.hit(s, a, damage);
       }
@@ -271,8 +302,8 @@
       e.pulseCd = 0;
       for (const a of s.actors) {
         if (!hostile(s, a) || !within(s, api, p, a, pulseRadius)) continue;
-        api.hit(s, a, Math.round((18 + 9 * (lv.pulse - 1)) * gear(s, api)));
-        if (!a.dead) api.interrupt(a, .55 + .05 * (lv.pulse - 1));
+        api.hit(s, a, pulseDamage(s,api,lv.pulse));
+        if (!a.dead) api.interrupt(a, pulseDuration(lv.pulse));
         e.pulseCd = 8;
       }
       if (e.pulseCd) effect(s, 'pulse', p, p, pulseRadius, .42);
@@ -280,7 +311,7 @@
     if (lv.battery && (e.batteryCd -= dt) <= eps) {
       e.batteryCd += 8;
       if (p.armor < 50) {
-        p.armor = Math.min(50, p.armor + 5 + 2 * (lv.battery - 1));
+        p.armor = Math.min(50, p.armor + armorGain(lv.battery));
         effect(s, 'battery', p, p, .6, .4);
       }
     }
@@ -295,6 +326,11 @@
         const count = e.blueprints[kind][tier - 1];
         for (let i = 0; i < count; i++) e.queue.push({ kind, tier });
       }
+    }
+    // 仅提前一座指定类型的最高阶塔，其余图纸保持原队列次序。
+    if (e.lead) {
+      const first=e.queue.findIndex(plan=>plan.kind===e.lead);
+      if(first>0) e.queue.unshift(e.queue.splice(first,1)[0]);
     }
     if (e.queue.length) build(s, api);
     if (lv.mine) plant(s, api);
@@ -328,5 +364,5 @@
       if (s.effects[i].kind === 'eng') s.effects.splice(i, 1);
     }
   }
-  window.Engineer = { init, items, buy, begin, end, tick, block, blast };
+  window.Engineer = { init, items, buy, preview, lead, begin, end, tick, block, blast };
 }());

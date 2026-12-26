@@ -4,7 +4,7 @@
   const config={mode:'survival',map:'dock',size:5,side:'attack',difficulty:'normal'};
   const root=$('root'), battle=$('battle'), home=$('home');
   if (!document.createElement('canvas').getContext('2d') || !window.Art || !window.Maps || !window.Textures || !window.Sim || !window.UIArt ||
-      !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Growth || !window.Engineer || !window.Bounty || !window.Rogue ||
+      !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Workshop || !window.RogueArt || !window.Growth || !window.Engineer || !window.Bounty || !window.Rogue ||
       !window.Keymap || !window.Editor || !window.PadLayout || !window.Interlude ||
       !window.Achievements || !window.Charms) {
     $('loading').disabled=false;
@@ -181,7 +181,15 @@
     else if(el.dataset.enemy) Screens.describe(el.dataset.enemy);
     else if(el.dataset.choice) Screens.choose(el,config);
     else if(el.dataset.shelf && s && s.phase==='buy') Screens.shop(s,'',el.dataset.shelf);
-    else if(el.dataset.good && s && s.phase==='buy') {const msg=Sim.buy(s,el.dataset.good);Screens.shop(s,msg);Screens.update(s,false,true);}
+    else if(el.dataset.detail && s && s.phase==='buy') {
+      $('shopInfo').textContent=Workshop.detail(s,el.dataset.detail);
+    } else if(el.dataset.good && s && s.phase==='buy') {
+      const id=el.dataset.good, msg=Sim.buy(s,id);
+      const extra=msg && /^(learn|equip):/.test(id)?' · '+Workshop.info[id.split(':')[1]]:'';
+      Screens.shop(s,msg+extra);Screens.update(s,false,true);
+    } else if(el.dataset.log && s && s.mode==='survival' && Screens.current()==='build') {
+      Screens.build(s,el.dataset.log==='special');
+    }
     else if(el.classList.contains('sound')) toggleSound();
     else command(el.dataset.cmd || (el.id==='buy'?'shop':el.id));
   }
@@ -273,6 +281,9 @@
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
       action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
+      rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,credits:s.rogue.credits,
+        offers:s.rogue.offers,procs:s.rogue.procs,streak:s.rogue.streak,charges:s.rogue.charges}:null,
+      eng:s.eng||null,bounty:s.bounty?Object.assign(Bounty.view(s),{hud:Bounty.hud(s)}):null,
       freeze:s.freeze,drops:s.drops,clearGold:s.clearGold,pickup:s.pickup,
       projectiles:s.projectiles.map(q=>({kind:q.kind,x:q.x,y:q.y,z:q.z})),
       target:s.phase==='fight' && !!Sim.target(s),

@@ -4,6 +4,8 @@
   const BUY_SECONDS = 10, FIGHT_SECONDS = 180, BIO_CREDITS = 5200;
   const pendingMother = new WeakMap();
   const Rogue=window.Rogue, Engineer=window.Engineer, Bounty=window.Bounty;
+  // 缺失依赖时留给 main.js 的加载重试界面处理，避免半初始化的战斗内核。
+  if(!Rogue||!Engineer||!Bounty)return;
   // 图鉴、出场顺序和击败奖励共用此表。首领只在自身首波的整数倍出现。
   const enemies = {
     grunt:  { name: '普通兵', wave: 1, reward: 200 },
@@ -289,7 +291,8 @@
     if (!canBuy(s) || typeof id !== 'string') return '当前无法购买';
     if (s.rogue && id.includes(':')) {
       const i=id.indexOf(':'), action=id.slice(0,i), key=id.slice(i+1);
-      const result=action==='bounty' ? Bounty.select(s,key) : Rogue.select(s,action,key);
+      const result=action==='bounty' ? Bounty.select(s,key) :
+        action==='lead' ? Engineer.lead(s,key) : Rogue.select(s,action,key);
       if (!result) return '当前无法选择';
       sound('buy');
       return notice(s,result);
@@ -811,12 +814,15 @@
     { kind: 'crate',  odds: 150, name: '特殊武器箱' },
     { kind: 'ammo',   odds: 900, name: '弹药包' }
   ];
+  function lootOdds(s,item) {
+    const luck=s ? Bounty.level(s,'luck') : 0;
+    return item.kind==='ammo'?item.odds:Math.round(item.odds*(1+.2*luck));
+  }
   function drop(s, a) {
     s.dropSeed = (Math.imul(s.dropSeed, 1664525) + 1013904223) >>> 0;
     let ticket = Math.floor(10000 * (s.dropSeed / 4294967296));
-    const luck=Bounty.level(s,'luck');
     for (const item of lootTable) {
-      const odds=item.kind==='ammo'?item.odds:Math.round(item.odds*(1+.2*luck));
+      const odds=lootOdds(s,item);
       if (ticket < odds) {
         s.drops.push({ kind: item.kind, x: a.x, y: a.y, life: item.kind === 'ammo' ? 18 : 36 });
         if (item.kind !== 'ammo') pickupText(s, item.name + '掉落 · 靠近拾取', 'rare');
@@ -2088,6 +2094,7 @@
     target: target, aimAt: aimAt, spread: spread, heightOf: heightOf, eyeHeight: eyeHeight,
     elevation: elevation, zoneDamage: zoneDamage,
     awaken: awaken, suppressionScale: suppressionScale, launchAim: launchAim,
-    slots, resupply, impactPower, rules, gold, roster, lootTable,
+    slots, resupply, impactPower, rules, gold, roster, lootTable, lootOdds,
+    deviceStats(s,id){return Engineer.preview(s,id,supportApi);},
     weapons: weapons, enemies: enemies, onSound: null, onMilestone: null };
 }());

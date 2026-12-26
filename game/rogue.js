@@ -106,13 +106,14 @@
     const core=s.bounty ? window.Bounty.level(s,'core') : 0;
     return (1+skill[id][2][r.levels[id]-1]/100)*(1+core*.15);
   }
-  function slow(a,strength,seconds) {
+  function slow(a,strength,seconds,source='ice') {
     if(a.kind==='boss')strength*=.5;
     if(!a.chill||strength>=a.chill.strength||a.chill.left<=0)
-      a.chill={strength,left:seconds};
+      a.chill={strength,left:seconds,source};
   }
-  function interrupt(a,seconds) {
+  function interrupt(a,seconds,source='pulse') {
     a.charge=a.burst=0;
+    if(!(a.jammed>seconds))a.jamSource=source;
     a.jammed=Math.max(a.jammed||0,seconds);
   }
   function timers(a,dt) {
@@ -137,7 +138,7 @@
     } else if(id==='ice'&&!a.dead) {
       slow(a,value/100,1.6);
       if(!a.iceLock && (a.charge>0||a.burst>0)){
-        interrupt(a,.55);
+        interrupt(a,.55,'ice');
         a.iceLock=5-r.levels[id];
         r.breakUntil=s.time+.65;
       }
@@ -162,10 +163,12 @@
     r.quiet=Math.min(.4,r.quiet+dt);
     r.flash=Math.max(0,r.flash-dt);
     if(r.streak && s.time-r.lastHit>2.50000001)r.streak=0;
+    // 同一目标可能同时携带多枚焰芯，保留最后一枚的倒计时。
+    for(const b of r.bombs)b.actor.fuseGlow=0;
     for(let i=r.bombs.length-1;i>=0;i--) {
       const b=r.bombs[i];
       b.life-=dt;
-      b.actor.fuseGlow=Math.max(0,b.life);
+      b.actor.fuseGlow=Math.max(b.actor.fuseGlow,b.life);
       if(b.life>1e-8)continue;
       r.bombs.splice(i,1);
       api.boom(s,b.actor,2.5);

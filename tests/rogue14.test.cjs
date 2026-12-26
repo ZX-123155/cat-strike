@@ -138,3 +138,83 @@ test('小鱼干会在满血时保留，拾取只回缺少的生命，超时或�
   s.drops.push({kind:'fish',x:12,y:12,life:4,heal:8});shop(s);
   assert(!s.drops.some(d=>d.kind==='fish'));
 });
+test('首发只提前本人指定的一座最高阶塔，保留默认队列，不能白拿图纸',()=>{
+  const s=create(),e=s.eng;
+  shop(s);s.player.money=12000;
+  S.buy(s,'lead:flameKit');assert.equal(e.lead,'');
+  for(const id of ['gunKit','gunKit','gunKit','gasKit','flameKit','flameKit']) S.buy(s,id);
+  const paid=s.player.money;
+  S.buy(s,'lead:flameKit');assert.equal(e.lead,'flame');assert.equal(paid,s.player.money);
+  next(s);assert.equal(e.towers[0].kind,'flame');
+  assert.deepEqual(e.queue.map(x=>x.kind),['gun','gas','flame']);
+  S.buy(s,'lead:gunKit');assert.equal(e.lead,'flame');
+  shop(s);assert(!e.towers.length&&!e.queue.length);
+  next(s);assert.equal(e.towers[0].kind,'flame');
+  shop(s);S.buy(s,'lead:flameKit');next(s);
+  assert.equal(e.towers[0].kind,'gun');assert.equal(e.towers[0].tier,2);
+});
+test('猫铃只标记一个敌人，能改变浮游炮的主动索敌并实际增伤',()=>{
+  const s=range('ambush','bell'),p=s.player;
+  Object.assign(s.actors[1],{x:p.x,y:p.y+1});
+  const [a,b]=s.actors;
+  fire(s);assert(a.bell>0);
+  const before=a.hp;
+  s.eng.orbiter={kind:'orbiter',level:1,a:0,phase:0,shot:0,cd:0,range:8};
+  frame(s);
+  assert.equal(before-a.hp,9);assert.equal(b.hp,5000);
+  assert.equal(s.rogue.procs,1);
+  assert.equal(p.lastShot.damage,35);
+  S.step(s,{},3.1);assert(!a.bell);
+});
+test('焰芯跟随目标引爆，墙体截断范围且不连锁，角色阵亡或关店时清空',()=>{
+  const s=range('ambush','fuse');
+  const [a,b,c]=s.actors;
+  Object.assign(c,{x:5.4,y:8.5});s.map.grid[7][5]=1;
+  fire(s);assert.equal(s.rogue.bombs.length,1);
+  const hp=a.hp;
+  S.step(s,{},.56);
+  assert.equal(a.hp,hp-22);assert.equal(b.hp,4978);assert.equal(c.hp,5000);
+  assert.equal(s.rogue.procs,1);assert.equal(s.rogue.bombs.length,0);
+  fire(s);shop(s);assert.equal(s.rogue.bombs.length,0);
+});
+test('同一敌人的第二颗焰芯倒计时不会被先引爆的一颗擦除',()=>{
+  const s=range('ambush','fuse'),a=s.actors[0];
+  fire(s);S.step(s,{},.41);fire(s);
+  assert.equal(s.rogue.bombs.length,2);
+  S.step(s,{},.18);
+  assert.equal(s.rogue.bombs.length,1);assert(a.fuseGlow>.34);
+  S.step(s,{},.4);
+  assert.equal(s.rogue.bombs.length,0);assert.equal(a.fuseGlow,0);
+});
+test('招财铃铛使用图鉴相同的稀有掉率，弹药包概率不变',()=>{
+  const s=create(), odds=()=>S.lootTable.map(item=>S.lootOdds(s,item));
+  assert.deepEqual(odds(),[25,60,150,900]);
+  s.bounty.levels.luck=1;
+  assert.deepEqual(odds(),[30,72,180,900]);
+  s.bounty.levels.luck=3;
+  assert.deepEqual(odds(),[40,96,240,900]);
+  assert.deepEqual(S.lootTable.map(item=>S.lootOdds(null,item)),[25,60,150,900]);
+});
+test('工坊各阶预览跟随工程学和遗物，部署耐久与实际开火伤害一致',()=>{
+  const s=create(),p=s.player;
+  shop(s);p.money=50000;
+  s.bounty.levels.gear=2;
+  assert.equal(S.deviceStats(s,'unknown'),null);
+  assert.equal(S.deviceStats(create(74,'bio'),'gunKit'),null);
+  const expected={engineering:{power:15,armor:10},orbiter:{power:10,interval:.66},
+    mine:{power:99,interval:6},pulse:{power:22,seconds:.55},battery:{armor:5}};
+  for(const id of Object.keys(expected))assert.deepEqual(S.deviceStats(s,id),{level:1,...expected[id]});
+  S.buy(s,'engineering');
+  for(let i=0;i<3;i++)S.buy(s,'gunKit');
+  const spec=S.deviceStats(s,'gunKit');
+  assert.deepEqual(spec.map(a=>a.power),[9,29,97]);
+  assert.deepEqual(spec.map(a=>a.hp),[40,136,473]);
+  assert.deepEqual(S.deviceStats(s,'medicKit').map(a=>a.power),[4.28,14.26,48.48]);
+  next(s);
+  const t=s.eng.towers[0],a=s.actors[0];
+  assert.equal(t.maxHp,spec[1].hp);assert.equal(t.range,spec[1].range);
+  for(const b of s.actors.slice(1))b.dead=true;
+  Object.assign(a,{x:p.x,y:p.y,hp:1500,cd:100});
+  s.freeze=1;frame(s);
+  assert.equal(1500-a.hp,spec[1].power);
+});

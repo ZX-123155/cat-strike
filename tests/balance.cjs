@@ -210,7 +210,7 @@ function bio(level, cases) {
     playerMotherHpLost12Sec: rounded(mean(mothers.map(r => r.lost))), playerMotherDeadPct: pct(mothers, r => r.dead) };
 }
 
-module.exports = { track };
+module.exports = { track, visible };
 if (require.main === module) {
   global.window = {};
   require('../game/maps.js');

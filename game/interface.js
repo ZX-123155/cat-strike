@@ -6,7 +6,7 @@
   const key=id=>Keymap.key(id);
   const moveKeys=()=>['forward','left','back','right'].map(key).join('');
   const intro = {
-    survival: '每 5 波迎战首领。过波自由购物，关店 3 秒后继续。走近战利品即可拾取。',
+    survival: '每波结束免费选天赋和弹头，工坊可造塔。每 5 波挑战首领悬赏，关店 3 秒后开战。',
     bomb: '10 秒买装备，光幕消失后到 A 或 B 长按安拆。AI 补位，先赢 3 回合。',
     bio: '10 秒备战，12 人随机选母体。连射可减速，近战可感染。最后 3 名人类可觉醒，选榴弹枪或重剑。'
   };
@@ -36,6 +36,7 @@
     const header = '<header><h2 id="panelTitle">'+(mark?icon(mark):'')+title+'</h2>'+
       (id==='shop'?'<span id="bank"></span>':'')+(id==='end'?'':x)+'</header>';
     box.className = style || '';
+    veil.classList.toggle('rewardInHeader',box.classList.contains('runShop'));
     box.innerHTML = header + '<div class="content">'+body+'</div>';
     UIArt.populate(box); veil.hidden=false; box.scrollTop=0;
   }
@@ -106,10 +107,22 @@
     const ui=ShopView.render(s,s.mode==='survival'?currentShelf:'weapons',message);
     show('shop',ui.title,ui.body,ui.style);
     label('bank',s.player.money+' 金币');
+    // 开店时把未消失的成就提示放进标题空位，给天赋换装和刷新键让出位置。
+    const toast=$('rewardToast');
+    if(s.mode==='survival' && !toast.hidden) {
+      const badge=document.createElement('span');
+      badge.id='shopPrize';
+      badge.innerHTML='<span></span><b></b>';
+      badge.lastElementChild.textContent=toast.querySelector('small').textContent;
+      Charms.mount(badge.firstElementChild,Achievements.equipped());
+      $('bank').before(badge);
+    }
     ShopView.tick(s);
   }
-  function build(s) {
-    show('build','本局成长',ShopView.inventory(s)+row(btn('back','返回暂停菜单','gold')),'build','survival');
+  function build(s,special=false) {
+    const swap='<button class="big" data-log="'+(special?'base':'special')+'">'+(special?'基础强化':'天赋与装备')+'</button>';
+    const content=special?Workshop.summary(s):ShopView.inventory(s);
+    show('build',special?'天赋与装备':'本局成长',content+row(swap+btn('back','返回暂停菜单','gold')),'build','survival');
   }
   const counterPlay={
     grunt:'正面追击，靠近后点射。利用集装箱拉开距离。',
@@ -139,7 +152,7 @@
       icon(loot?'survival':'crate')+(loot?'敌军图鉴':'战场掉落')+'</button>';
     if(loot) {
       const cards=Sim.lootTable.slice().reverse().map(item=>'<div class="lootCard">'+icon(item.kind)+
-        '<div><b>'+item.name+'</b><em>'+item.odds/100+'%</em><p>'+lootNotes[item.kind]+'</p></div></div>');
+        '<div><b>'+item.name+'</b><em>'+Sim.lootOdds(s,item)/100+'%</em><p>'+lootNotes[item.kind]+'</p></div></div>');
       return show('intel','战场掉落'+toggle,'<div class="lootList">'+cards.join('')+'</div>'+
         '<div class="lootNote">靠近拾取　·　弹药保留 18 秒，其余 36 秒　·　商店内暂停计时</div>','intel loot','survival');
     }
@@ -202,7 +215,11 @@
     toast.innerHTML='<span></span><div><b>'+goal.name+'</b><small>'+Charms.names[level-1]+'挂饰已佩戴</small></div>';
     Charms.mount(toast.firstElementChild,level);
     toast.hidden=false;
-    rewardTimer=setTimeout(()=>{toast.hidden=true;},2400);
+    rewardTimer=setTimeout(()=>{
+      toast.hidden=true;
+      const badge=$('shopPrize');
+      if(badge)badge.remove();
+    },2400);
   }
   function pause(s,sound) {
     show('pause','战斗暂停','<p>'+names[s.mode]+'　/　'+s.map.name+'　/　'+levels[s.difficulty]+'</p>'+
@@ -352,6 +369,44 @@
     if (s.player.dead && s.phase==='fight') goal='观战中 · 8 倍速';
     label('objective',goal);
   }
+  // 局内状态只在配置改变时重建图标，避免在战斗帧反复创建画布。
+  function runHud(s){
+    const box=$('runHud'), r=s.rogue, e=s.eng;
+    const active=!!r && s.phase==='fight' && !s.player.dead;
+    const order=active && s.wave%5===0 ? Bounty.hud(s) : '';
+    $('hud').classList.toggle('hasContract',!!order);
+    label('contractHud',order);
+    box.hidden=!active;
+    if(!active){$('rewardToast').classList.remove('belowTalents');return;}
+    const skill=r.equipped.skill, shot=r.equipped.round;
+    const bar=$('talentHud'), kit=$('kitHud');
+    const key=skill+'/'+shot;
+    if(bar.dataset.pair!==key){
+      bar.dataset.pair=key;
+      bar.hidden=!skill&&!shot;
+      bar.innerHTML=[skill,shot].filter(Boolean).map(id=>icon(id)+'<b>'+Rogue.info(id).name+'</b>').join('<i>×</i>')+
+        '<em id="talentStatus"></em>';
+      UIArt.populate(bar);
+    }
+    bar.classList.toggle('firing',r.flash>0);
+    if(skill){
+      const since=s.time-r.lastHit;
+      const text=r.breakUntil>s.time?'已打断':r.flash>0?'强化!':
+        skill==='triple'?(r.streak%3)+'/3':skill==='refit'?'余 '+(r.loaded===s.player.weapon?r.charges:0):
+        skill==='ambush'?(r.quiet>=.4?'就绪':'蓄力'):s.time<r.ready?'冷却':
+        skill==='hunt'?(since<=1.2?'换目标':'索敌'):skill==='skate'?(s.player.moving>.22?'就绪':'移动'):'近距';
+      const eligible=Sim.weapons[s.player.weapon].mag && s.player.weapon!=='rocket';
+      label('talentStatus',eligible?text:'暂停');
+    }else if(shot)label('talentStatus','需能力');
+    const live=e.towers.length, count=e.queue.length;
+    kit.hidden=!live&&!count&&!e.orbiter&&!e.mines.length;
+    $('rewardToast').classList.toggle('belowTalents',!kit.hidden||!bar.hidden);
+    const units=[];
+    if(live||count)units.push('塔 '+live+'/'+(live+count)+(count?' · '+Math.ceil(e.buildCd)+'s':''));
+    if(e.orbiter)units.push('浮游炮 '+e.orbiter.level);
+    if(e.mines.length)units.push('雷 '+e.mines.length);
+    label('kitHud',units.join('　'));
+  }
   function stats(s) {
     const p=s.player;
     const pinned=s.phase==='fight' && p.team===2 && !p.dead && p.suppression>0;
@@ -441,7 +496,7 @@
     }
   }
   function update(s,aim,force) {
-    header(s);stats(s);hints(s,aim);
+    header(s);runHud(s);stats(s);hints(s,aim);
     if(force||s.time<mapTick||s.time-mapTick>=.067){View.map(s);mapTick=s.time;}
   }
   window.Screens = {setup:setup, close:close, help:help, pause:pause, end:end, shop:shop,

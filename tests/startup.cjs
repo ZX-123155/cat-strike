@@ -53,7 +53,7 @@ async function run() {
   const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
   try {
     await fallback(b);
-    for(const file of ['sim.js','main.js','achievements.js','charms.js','interlude.js']) await retry(b,file);
+    for(const file of ['sim.js','rogue.js','rogue-art.js','engineer.js','bounty.js','workshop.js','main.js','achievements.js','charms.js','interlude.js']) await retry(b,file);
     await silent(b);
     assert.deepEqual(errors,[]);
     console.log('Startup — static loading UI, failed runtime and bootstrap retry, muted game without audio module passed.');

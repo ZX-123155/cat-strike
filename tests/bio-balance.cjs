@@ -18,6 +18,9 @@ const folder = option('game') ? path.resolve(option('game')) :
   path.resolve(__dirname, baseline ? '../artifacts/baseline110' : '../game');
 global.window = {};
 for (const file of ['maps.js', 'growth.js']) require(path.join(folder, file));
+for (const file of ['rogue.js', 'engineer.js', 'bounty.js']) {
+  if (require('node:fs').existsSync(path.join(folder, file))) require(path.join(folder, file));
+}
 const filename = path.join(folder, 'sim.js');
 if (trial) {
   // 在本次独立 Node 进程内对照简单难度，保留玩家转化后的敌对人类数值。

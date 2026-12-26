@@ -12,14 +12,10 @@
   }
   const byId=id=>document.getElementById(id);
   function shelves(s,shelf) {
-    const tab=(id,text,selected)=>'<button data-shelf="'+id+'" class="chip'+(selected?' chosen':'')+
-      '" aria-pressed="'+selected+'">'+text+'</button>';
     const cost=Growth.refreshCost(s);
     const refresh='<button data-good="refresh" class="chip reroll"'+(s.player.money<cost?' disabled':'')+
       '><span data-ui="reload"></span>刷新 '+coin+cost+'</button>';
-    return '<div class="shelves">'+tab('growth','随机强化',shelf==='growth')+tab('weapons','武器补给',shelf==='weapons')+
-      tab('build','本局成长',shelf==='build')+
-      (shelf==='growth'?refresh:'<span>生命 '+Math.ceil(s.player.hp)+' / '+s.player.maxHp+'</span>')+'</div>';
+    return Workshop.navigation(s,shelf,refresh);
   }
   function offer(item) {
     const badge=item.icon===item.id?'<em>Lv.'+(item.level+(item.sold?0:1))+'</em>':'';
@@ -64,18 +60,22 @@
   function render(s,shelf,message) {
     const survival=s.mode==='survival', upgrade=shelf==='growth';
     const goods=upgrade?Growth.items(s).map(offer):[];
-    const note=survival && shelf==='weapons'?'补给满匣 · 备弹无上限':survival?((forecast(s)||'每项最高 Lv.10')+' · 关店后倒计时 3 秒'):
+    const extra=survival && Workshop.extra(s,shelf);
+    const note=extra?extra.note:survival && shelf==='weapons'?'补给满匣 · 备弹无上限':survival?((forecast(s)||'每项最高 Lv.10')+' · 关店后倒计时 3 秒'):
       s.mode==='bomb'?'光幕解除后商店关闭，存活保留装备':'护甲可挡一次感染，每回合重新配装';
     const title=survival?'第 '+s.wave+' 波完成 <span class="frozen"><span data-ui="pause"></span>战场冻结</span>':
       battlefield[s.mode]+' <span id="shopTimer"></span>';
     const tab=survival?shelves(s,shelf):'';
     const timer=survival?'':'<div class="shopClock"><i id="shopBar"></i></div>';
+    const reward=survival&&s.bounty.result?Bounty.view(s).summary:'';
+    const clue=survival&&s.bounty.contracts.length?'下波首领 · 可在悬赏页接单':
+      survival&&s.wave===1?'点天赋免费选能力和弹头 · 工坊造塔':'';
     const summary=s.nuked?'炸弹清除 '+s.nuked+' 名 · 击败奖励已结算':s.recovered?'已回收 '+s.recovered+' 个弹药包':'';
-    const info='<div class="shopFoot"><span id="shopInfo" role="status">'+(message||(upgrade&&summary)||note)+'</span>'+
+    const info='<div class="shopFoot"><span id="shopInfo" role="status">'+(message||(upgrade&&(reward||clue||summary))||note)+'</span>'+
       '<button class="chip gold" data-cmd="back">'+(survival?'关店 · 下一波':'返回战场')+'</button></div>';
-    const list=shelf==='build'?inventory(s):upgrade?'<div id="goods">'+goods.join('')+'</div>':armory(s);
+    const list=extra?extra.body:shelf==='build'?inventory(s):upgrade?'<div id="goods">'+goods.join('')+'</div>':armory(s);
     const body=timer+tab+list+info;
-    return {body:body,title:title,style:(survival?'shop supply':'shop')+(shelf==='weapons'?' armShop':'')};
+    return {body:body,title:title,style:(survival?'shop supply runShop':'shop')+(shelf==='weapons'?' armShop':'')};
   }
   function tick(s) {
     const label=byId('shopTimer');
