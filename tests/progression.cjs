@@ -28,6 +28,9 @@ if (defense !== 200 || lightElite) {
   assert.notEqual(variant, source, '请核对成长定价或精英参数并更新对照实验');
   require('node:vm').runInThisContext(variant, { filename });
 } else require('../game/growth.js');
+require('../game/rogue.js');
+require('../game/engineer.js');
+require('../game/bounty.js');
 require('../game/sim.js');
 const { Sim, Growth } = window;
 const policies = {

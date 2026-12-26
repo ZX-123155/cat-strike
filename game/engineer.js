@@ -1,0 +1,332 @@
+// 生存工程。蓝图和等级留到本局结束，战地实体只在当前波存在。
+(function () {
+  'use strict';
+  const kits = {
+    medicKit: { kind: 'medic', name: '医疗扳手', price: 480, desc: '每2秒治疗附近的你',
+      names: ['急救塔', '医疗塔', '回春塔'], power: [3, 10, 34], range: [5.5, 6, 6.5], interval: 2 },
+    flameKit: { kind: 'flame', name: '火焰扳手', price: 520, desc: '近距72°扇形喷火',
+      names: ['火苗塔', '火焰塔', '火神塔'], power: [8, 27, 92], range: [3.75, 4.25, 4.75], interval: .4 },
+    gunKit: { kind: 'gun', name: '机枪扳手', price: 560, desc: '远程锁敌连续射击',
+      names: ['轻机枪塔', '重机枪塔', '风暴塔'], power: [6, 20, 68], range: [9, 10, 11], interval: .32 },
+    gasKit: { kind: 'gas', name: '毒气扳手', price: 500, desc: '毒雾群伤并减速1.2秒',
+      names: ['毒雾塔', '毒气塔', '瘴云塔'], power: [6, 20, 68], range: [6.5, 7, 7.5], interval: .9 }
+  };
+  const tools = {
+    engineering: { name: '工程学', price: 460, desc: '塔伤与治疗+15% · 耐久+10%' },
+    orbiter: { name: '浮游炮', price: 680, desc: '绕身自动射击 · 升级加伤加速' },
+    mine: { name: '感应地雷', price: 450, desc: '每6秒布雷 · 最多3枚' },
+    pulse: { name: '脉冲环', price: 520, desc: '充能8秒 · 群伤打断' },
+    battery: { name: '护盾电池', price: 480, desc: '每8秒回复护甲 · 上限50' }
+  };
+  const ids = Object.keys(kits).concat(Object.keys(tools));
+  const towerHp = [36, 124, 430], towerRadius = [.31, .34, .37];
+  const buildTime = 5, mineTime = 6, mineRadius = 2.3, pulseRadius = 4.5;
+  const eps = 1e-8;
+
+  function init(s) {
+    if (s.mode !== 'survival') return;
+    const levels = {}, blueprints = {};
+    for (const id of ids) {
+      levels[id] = 0;
+      if (kits[id]) blueprints[kits[id].kind] = [0, 0, 0];
+    }
+    s.eng = { levels, blueprints, order: [], active: false, towers: [], queue: [], buildCd: 0,
+      mines: [], mineCd: 0, orbiter: null, pulseCd: 0, batteryCd: 0 };
+  }
+  function items(s) {
+    if (s.mode !== 'survival' || !s.eng) return [];
+    const p = s.player, eng = s.eng;
+    return ids.map(id => {
+      const kit = kits[id], item = kit || tools[id], level = eng.levels[id];
+      const counts = kit ? eng.blueprints[kit.kind].slice() : null;
+      const cap = kit ? null : 10, price = item.price + (kit ? 0 : 120 * level);
+      const summary = !level ? '未持有' : !kit ? 'Lv.' + level :
+        counts.map((n, i) => n && kit.names[i] + '×' + n).filter(Boolean).reverse().join(' · ');
+      const disabled = s.phase !== 'buy' || p.dead || !(p.money >= price) || (cap !== null && level >= cap);
+      return { id, name: item.name, desc: item.desc, icon: id, price, level, cap, disabled,
+        kind: item.kind || id, counts, summary };
+    });
+  }
+  function buy(s, id) {
+    const item = items(s).find(row => row.id === id);
+    if (!item || item.disabled) return '当前无法购买';
+    const eng = s.eng;
+    s.player.money -= item.price;
+    const level = ++eng.levels[id];
+    if (!kits[id]) return item.name + ' Lv.' + level;
+    if (level === 1) eng.order.push(item.kind);
+    const counts = eng.blueprints[item.kind];
+    let i = 0;
+    counts[i]++;
+    while (i < 2 && counts[i] === 3) {
+      counts[i++] = 0;
+      counts[i]++;
+    }
+    return (i ? '已合成' : '已获得') + kits[id].names[i] + '蓝图';
+  }
+
+  const fighting = s => s.mode === 'survival' && s.eng && s.phase === 'fight' && !s.player.dead;
+  const hostile = (s, a) => !a.dead && a.team !== s.player.team;
+  const angle = (from, to) => Math.atan2(to.y - from.y, to.x - from.x);
+  const within = (s, api, from, to, radius) => api.dist(from, to) <= radius && api.visible(s.map, from, to);
+  function effect(s, type, from, to, radius, duration) {
+    s.effects.push({ kind: 'eng', type, x: from.x, y: from.y, z: from.kind === 'orbiter' ? .72 : .39,
+      tx: to.x, ty: to.y, tz: to.kind === 'drone' ? .69 : .39, a: from === to ? from.a || 0 : angle(from, to),
+      radius, life: duration, duration, max: duration });
+  }
+  function target(s, api, from, range) {
+    let chosen = null, best = Infinity, marked = false;
+    for (const a of s.actors) {
+      if (!hostile(s, a)) continue;
+      const bell = a.bell > 0;
+      if (marked && !bell) continue;
+      const d = api.dist(from, a);
+      if (d > range || (marked === bell && d >= best) || !api.visible(s.map, from, a)) continue;
+      chosen = a;
+      marked = bell;
+      best = d;
+    }
+    return chosen;
+  }
+
+  // 检查整个底座及到玩家的视线。沿可见威胁方向试放，逐次向两侧找空位。
+  function fits(map, pos, r) {
+    const left = Math.floor(pos.x - r), right = Math.floor(pos.x + r);
+    const top = map.grid[Math.floor(pos.y - r)], bottom = map.grid[Math.floor(pos.y + r)];
+    return top && bottom && top[left] === 0 && top[right] === 0 && bottom[left] === 0 && bottom[right] === 0;
+  }
+  function free(s, api, pos, radius) {
+    if (!fits(s.map, pos, radius) || !api.visible(s.map, s.player, pos)) return false;
+    const near = a => api.dist(a, pos) < radius + (a.radius || .18) + .09;
+    return !s.eng.towers.some(near) && !s.eng.mines.some(near) && !s.actors.some(a => !a.dead && near(a));
+  }
+  function position(s, api, radius, mine) {
+    const p = s.player, enemy = target(s, api, p, Infinity);
+    const yaw = enemy ? angle(p, enemy) : p.a;
+    const rings = mine ? [2.2, 1.4, .8, 3] : [1.35, 2.15, .8, 3];
+    for (const distance of rings) {
+      for (let i = 0; i < 24; i++) {
+        const a = yaw + (i % 2 ? i + 1 : -i) * Math.PI / 24;
+        const pos = { x: p.x + distance * Math.cos(a), y: p.y + distance * Math.sin(a), a, radius };
+        if (free(s, api, pos, radius)) return pos;
+      }
+    }
+    // 单格走廊斜望时，角度采样可能擦墙，再检查附近可见格心。
+    let best = null, gap = 3.5;
+    for (let y = Math.floor(p.y) - 3; y <= Math.floor(p.y) + 3; y++) {
+      for (let x = Math.floor(p.x) - 3; x <= Math.floor(p.x) + 3; x++) {
+        const pos = { x: x + .5, y: y + .5, radius };
+        const d = api.dist(p, pos);
+        if (d < radius + p.radius + .09 || d >= gap || !free(s, api, pos, radius)) continue;
+        best = pos;
+        best.a = angle(p, pos);
+        gap = d;
+      }
+    }
+    return best;
+  }
+  function build(s, api) {
+    const e = s.eng, plan = e.queue[0], i = plan.tier - 1, kit = kits[plan.kind + 'Kit'];
+    const pos = position(s, api, towerRadius[i], false);
+    if (!pos) { e.buildCd = .25; return; }
+    const hp = Math.round(towerHp[i] * (1 + .1 * e.levels.engineering));
+    Object.assign(pos, plan, { name: kit.names[i], hp, maxHp: hp, shot: 0, flash: 0, cd: 0, range: kit.range[i] });
+    e.towers.push(pos);
+    e.queue.shift();
+    e.buildCd = e.queue.length ? buildTime : 0;
+    effect(s, 'place', pos, pos, pos.radius, .36);
+  }
+  function hurt(s, tower, damage) {
+    const e = s.eng;
+    tower.hp = Math.max(0, tower.hp - damage);
+    tower.flash = .16;
+    effect(s, tower.hp ? 'block' : 'break', tower, tower, tower.radius, tower.hp ? .16 : .35);
+    if (tower.hp) return;
+    e.towers.splice(e.towers.indexOf(tower), 1);
+    if (!e.queue.length) e.buildCd = buildTime;
+    e.queue.push({ kind: tower.kind, tier: tower.tier });
+  }
+  function block(s, attacker, damage, api) {
+    if (!fighting(s) || !s.eng.active || !s.eng.towers.length || !(damage > 0) || !hostile(s, attacker)) return false;
+    const p = s.player, length = api.dist(attacker, p);
+    if (length < eps || !api.visible(s.map, attacker, p)) return false;
+    const dx = (p.x - attacker.x) / length, dy = (p.y - attacker.y) / length;
+    let front = null, nearest = Infinity;
+    for (const t of s.eng.towers) {
+      const x = t.x - attacker.x, y = t.y - attacker.y, along = x * dx + y * dy;
+      if (along <= 0 || along >= length || t.hp <= 0) continue;
+      const chord = t.radius * t.radius - (x * dy - y * dx) ** 2;
+      if (chord < -eps) continue;
+      // 取射线与圆的第一交点。不同大小的塔不能只按中心距离排序。
+      const entry = along - Math.sqrt(Math.max(0, chord));
+      if (entry >= nearest || !api.visible(s.map, attacker, t) || !api.visible(s.map, t, p)) continue;
+      front = t;
+      nearest = entry;
+    }
+    if (!front) return false;
+    hurt(s, front, damage);
+    return true;
+  }
+  function blast(s, attacker, radius, api) {
+    if (!fighting(s) || !s.eng.active || !(attacker.damage > 0) || attacker.team === s.player.team) return;
+    // 自爆者已被内核标记死亡。逆序遍历，移除被炸毁的塔不会漏掉相邻塔。
+    for (let i = s.eng.towers.length - 1; i >= 0; i--) {
+      const t = s.eng.towers[i], d = api.dist(attacker, t);
+      if (d > radius || !api.visible(s.map, attacker, t)) continue;
+      const falloff = Math.max(0, d - .8) / Math.max(eps, radius - .8);
+      hurt(s, t, Math.round(attacker.damage * (1 - .7 * falloff)));
+    }
+  }
+
+  const gear = (s, api) => api.gear ? api.gear(s) : 1;
+  function fire(s, api, t, to, amount) {
+    if (t.kind === 'medic') {
+      api.heal(s.player, amount);
+      effect(s, 'medic', t, to, 0, .36);
+    } else if (t.kind === 'flame') {
+      const limit = Math.cos(Math.PI / 5);
+      for (const a of s.actors) {
+        if (hostile(s, a) && (a === to || Math.cos(angle(t, a) - t.a) >= limit) &&
+            within(s, api, t, a, t.range)) api.hit(s, a, Math.round(amount));
+      }
+      effect(s, 'flame', t, to, t.range, .23);
+    } else if (t.kind === 'gas') {
+      for (const a of s.actors) {
+        if (!hostile(s, a) || !within(s, api, to, a, 1.8) || !api.visible(s.map, t, a)) continue;
+        api.hit(s, a, Math.round(amount));
+        if (!a.dead) api.slow(a, [.25, .3, .35][t.tier - 1], 1.2);
+      }
+      effect(s, 'gas', to, to, 1.8, .65);
+    } else {
+      api.hit(s, to, Math.round(amount));
+      effect(s, t.kind, t, to, 0, .12);
+    }
+  }
+  function operate(s, api, t, dt) {
+    t.shot = Math.max(0, t.shot - dt);
+    if (t.kind !== 'orbiter') t.flash = Math.max(0, t.flash - dt);
+    if (t.cd > 0) t.cd -= dt;
+    if (t.cd > eps) return;
+    const p = s.player;
+    const to = t.kind === 'medic' ? (p.hp < p.maxHp && within(s, api, t, p, t.range) ? p : null) :
+      target(s, api, t, t.range);
+    if (!to) { t.cd = .1; return; }
+    t.a = angle(t, to);
+    t.shot = .12;
+    // 保留不足一帧的冷却余差，升级后的浮游炮射速不受帧率取整影响。
+    if (t.kind === 'orbiter') {
+      t.cd += .66 / (1 + .1 * (t.level - 1));
+      fire(s, api, t, to, (8 + 2 * (t.level - 1)) * gear(s, api));
+    } else {
+      const kit = kits[t.kind + 'Kit'];
+      t.cd += kit.interval;
+      fire(s, api, t, to, kit.power[t.tier - 1] * (1 + .15 * s.eng.levels.engineering) * gear(s, api));
+    }
+  }
+  function orbit(s, api, dt) {
+    const p = s.player, o = s.eng.orbiter;
+    o.phase = (o.phase + dt * 2.1) % (2 * Math.PI);
+    // 贴墙绕行时收短悬臂，炮口本身及到玩家的连线都得留在可见区域。
+    for (const r of [.78, .52, .26, 0]) {
+      o.x = p.x + r * Math.cos(o.phase);
+      o.y = p.y + r * Math.sin(o.phase);
+      if (fits(s.map, o, .1) && api.visible(s.map, p, o)) break;
+    }
+  }
+  function plant(s, api) {
+    const e = s.eng, pos = position(s, api, .16, true);
+    if (!pos) { e.mineCd = .25; return; }
+    pos.arm = .45;
+    e.mines.push(pos);
+    e.mineCd = e.mines.length === 3 ? 0 : mineTime;
+    effect(s, 'place', pos, pos, pos.radius, .3);
+  }
+  function minefield(s, api, dt) {
+    const e = s.eng, wasFull = e.mines.length === 3;
+    for (let i = e.mines.length - 1; i >= 0; i--) {
+      const m = e.mines[i];
+      m.arm = Math.max(0, m.arm - dt);
+      if (m.arm > eps || !target(s, api, m, .95)) continue;
+      e.mines.splice(i, 1);
+      const damage = Math.round((80 + 20 * (e.levels.mine - 1)) * gear(s, api));
+      for (const a of s.actors) {
+        if (hostile(s, a) && within(s, api, m, a, mineRadius)) api.hit(s, a, damage);
+      }
+      api.boom(s, m, mineRadius);
+      api.sound('detonation');
+    }
+    // 满额后刚引爆的这一帧还没经过补造时间，下一帧才开始扣减。
+    if (wasFull) {
+      if (e.mines.length < 3) e.mineCd = mineTime;
+    } else if ((e.mineCd -= dt) <= eps) plant(s, api);
+  }
+  function gadgets(s, api, dt) {
+    const e = s.eng, p = s.player, lv = e.levels;
+    if (e.orbiter) {
+      orbit(s, api, dt);
+      operate(s, api, e.orbiter, dt);
+    }
+    if (lv.mine) minefield(s, api, dt);
+    if (lv.pulse && (e.pulseCd -= dt) <= eps) {
+      e.pulseCd = 0;
+      for (const a of s.actors) {
+        if (!hostile(s, a) || !within(s, api, p, a, pulseRadius)) continue;
+        api.hit(s, a, Math.round((18 + 9 * (lv.pulse - 1)) * gear(s, api)));
+        if (!a.dead) api.interrupt(a, .55 + .05 * (lv.pulse - 1));
+        e.pulseCd = 8;
+      }
+      if (e.pulseCd) effect(s, 'pulse', p, p, pulseRadius, .42);
+    }
+    if (lv.battery && (e.batteryCd -= dt) <= eps) {
+      e.batteryCd += 8;
+      if (p.armor < 50) {
+        p.armor = Math.min(50, p.armor + 5 + 2 * (lv.battery - 1));
+        effect(s, 'battery', p, p, .6, .4);
+      }
+    }
+  }
+
+  function begin(s, api) {
+    if (!fighting(s) || s.eng.active) return;
+    const e = s.eng, lv = e.levels;
+    e.active = true;
+    for (let tier = 3; tier >= 1; tier--) {
+      for (const kind of e.order) {
+        const count = e.blueprints[kind][tier - 1];
+        for (let i = 0; i < count; i++) e.queue.push({ kind, tier });
+      }
+    }
+    if (e.queue.length) build(s, api);
+    if (lv.mine) plant(s, api);
+    if (lv.orbiter) {
+      e.orbiter = { kind: 'orbiter', level: lv.orbiter, a: s.player.a, phase: s.player.a + Math.PI / 2,
+        shot: 0, cd: 0, range: 8 };
+      orbit(s, api, 0);
+    }
+    if (lv.pulse) e.pulseCd = 8;
+    if (lv.battery) e.batteryCd = 8;
+  }
+  function tick(s, dt, api) {
+    if (!fighting(s) || !s.eng.active || !(dt > 0) || !Number.isFinite(dt)) return;
+    const e = s.eng;
+    // 和 Sim.step 一样按最长 1/60 秒更新。时停只冻结敌人，不冻结玩家的工程设备。
+    const steps = Math.ceil(dt * 60), step = dt / steps;
+    for (let n = 0; n < steps; n++) {
+      if (e.queue.length && (e.buildCd -= step) <= eps) build(s, api);
+      for (const t of e.towers) operate(s, api, t, step);
+      gadgets(s, api, step);
+    }
+  }
+  function end(s) {
+    if (s.mode !== 'survival' || !s.eng) return;
+    const e = s.eng;
+    e.active = false;
+    e.orbiter = null;
+    e.towers.length = e.mines.length = e.queue.length = 0;
+    e.buildCd = e.mineCd = e.batteryCd = e.pulseCd = 0;
+    for (let i = s.effects.length - 1; i >= 0; i--) {
+      if (s.effects[i].kind === 'eng') s.effects.splice(i, 1);
+    }
+  }
+  window.Engineer = { init, items, buy, begin, end, tick, block, blast };
+}());

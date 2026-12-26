@@ -4,7 +4,7 @@
   const config={mode:'survival',map:'dock',size:5,side:'attack',difficulty:'normal'};
   const root=$('root'), battle=$('battle'), home=$('home');
   if (!document.createElement('canvas').getContext('2d') || !window.Art || !window.Maps || !window.Textures || !window.Sim || !window.UIArt ||
-      !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Growth ||
+      !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Growth || !window.Engineer || !window.Bounty || !window.Rogue ||
       !window.Keymap || !window.Editor || !window.PadLayout || !window.Interlude ||
       !window.Achievements || !window.Charms) {
     $('loading').disabled=false;

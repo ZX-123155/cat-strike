@@ -7,7 +7,7 @@ const path=require('node:path');
 const key='cat_strike.achievements.v1';
 function boot(api,version=9510,game=false){
   const context=vm.createContext({window:{Ranks:{version:async()=>version},xhs:{miniTool:api}},setTimeout,clearTimeout});
-  for(const name of game?['maps','growth','sim','achievements']:['achievements']){
+  for(const name of game?['maps','growth','rogue','engineer','bounty','sim','achievements']:['achievements']){
     const file=name+'.js';
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../game',file),'utf8'),context,{filename:file});
   }

@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
 const context = vm.createContext({ window: {} });
-for (const file of ['maps.js', 'growth.js', 'sim.js']) {
+for (const file of ['maps.js', 'growth.js','rogue.js','engineer.js','bounty.js', 'sim.js']) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'game', file), 'utf8');
   vm.runInContext(src, context, { filename: file });
 }
@@ -895,7 +895,9 @@ test('十二类兵种图鉴与前 20 波两图编队一致，首领和新兵不�
     const old = p.money;
     step(s, 1 / 60, { fire: true, tilt: Sim.aimAt(s,a,'body') - p.pitch });
     assert.ok(a.dead);
-    assert.equal(p.money, old + Math.round(reward * .85) + 255);
+    const contract=kind==='boss' ? Math.round(350*.85) : 0;
+    assert.equal(s.clearGold,255+contract);
+    assert.equal(p.money, old + Math.round(reward * .85) + 255 + contract);
   }
 });
 

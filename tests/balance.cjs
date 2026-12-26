@@ -215,6 +215,9 @@ if (require.main === module) {
   global.window = {};
   require('../game/maps.js');
   require('../game/growth.js');
+  require('../game/rogue.js');
+  require('../game/engineer.js');
+  require('../game/bounty.js');
   require('../game/sim.js');
   Sim = window.Sim;
   main(process.argv[2]);
