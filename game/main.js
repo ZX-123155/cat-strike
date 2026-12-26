@@ -53,7 +53,10 @@
     if(document.hidden || !(innerWidth>0 && innerHeight>0) || !Number.isFinite(innerWidth/innerHeight)) return;
     const vertical=innerWidth<innerHeight;
     const onField=!!s || Editor.opened();
-    const turn=onField && vertical;
+    // 分屏和侧栏会让桌面视口变成竖长。只有竖握的触屏才需要交换游戏坐标轴。
+    const touchOnly=matchMedia('(pointer:coarse)').matches && !matchMedia('(any-hover:hover)').matches;
+    const handheld=touchOnly || !!(window.xhs && window.xhs.miniTool);
+    const turn=onField && handheld && innerWidth<innerHeight*.85;
     width=turn?innerHeight:innerWidth; height=turn?innerWidth:innerHeight;
     root.classList.toggle('rotated',turn);
     root.style.width=width+'px';root.style.height=height+'px';
