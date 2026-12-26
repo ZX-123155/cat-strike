@@ -33,7 +33,7 @@
 
 ## 接入与验证
 
-使用经典脚本 `game/bounty.js`。状态仅在本局的 `s.bounty` 内保存。先检查接单与判定，再验证金币和遗物交易，最后接入实际战斗。独立验证使用 Node.js 22.20 或更新版本，执行 `node --test tests/bounty14.test.cjs`。
+使用经典脚本 `game/bounty.js`。状态仅在本局的 `s.bounty` 内保存。先检查接单与判定，再验证金币和遗物交易，最后接入实际战斗。独立验证使用 Node.js 22.20 或更新版本，执行 `node --test tests/bounty14.test.cjs tests/bounty-combat14.test.cjs`。
 
 1. 生存创建时调用 `Bounty.init(s)`。每波生成敌人、进入战斗时调用 `begin(s)`，只在此处自动补甲、回血。
 2. 每个有效战斗步开始时调用 `tick(s, dt)`。结算反伤前调用 `hurt(s, amount)`，只传护甲吸收后实际扣除的生命值。首领标记死亡时调用 `down(s, enemy, credited)`，我方击败传 `true`，敌方误杀传 `false`，清图时保留 `s.clearing` 标志。
