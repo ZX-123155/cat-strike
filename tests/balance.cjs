@@ -1,8 +1,9 @@
-// node tests/balance.cjs [survival|bomb|bio]
+// node tests/balance.cjs [survival|shop|enemies|bomb|bio|sides]
 // 配对模拟直接运行发布脚本，不依赖浏览器。测试结果用于比较机制，不推算真人胜率。
 const assert = require('node:assert/strict');
 global.window = {};
 require('../game/maps.js');
+require('../game/growth.js');
 require('../game/sim.js');
 const { Sim } = window;
 const levels = ['easy', 'normal', 'hard'];
@@ -18,6 +19,7 @@ function survival(level) {
     const s = Sim.create('survival', map, 5, 'attack', seed(i), level);
     let first;
     while (s.phase !== 'end' && s.time < 120) {
+      assert.equal(s.phase, 'fight');
       Sim.step(s, {}, dt);
       if (!first && s.player.hp < 100) first = s.time;
     }
@@ -33,10 +35,11 @@ function bomb(level, size) {
   for (const map of ['mill', 'isle']) for (const side of ['attack', 'defend']) {
     for (let i = 0; i < 16; i++) {
       const s = Sim.create('bomb', map, size, side, seed(i), level);
-      Sim.ready(s);
+      Sim.step(s, {}, 10);
+      assert.equal(s.timer, 180);
       Sim.step(s, {}, 12);
       const net = s.alive[0] - s.alive[1];
-      while (s.phase === 'fight' && s.time < 115) Sim.step(s, {}, dt);
+      while (s.phase === 'fight' && s.time < 225) Sim.step(s, {}, dt);
       assert.equal(s.phase, 'between');
       rows.push({ won: s.score[0] === 1, net });
     }
@@ -50,7 +53,7 @@ function bioSeeds(map) {
   const humans = [], mothers = [];
   for (let i = 0; (humans.length < 64 || mothers.length < 24) && i < 2000; i++) {
     const s = Sim.create('bio', map, 5, 'attack', seed(i), 'normal');
-    Sim.step(s, {}, 5);
+    Sim.step(s, {}, 10);
     if (s.player.kind === 'mother') {
       if (mothers.length < 24) mothers.push(seed(i));
     } else if (humans.length < 64) humans.push(seed(i));
@@ -82,24 +85,92 @@ function aim(s) {
   return { turn, fire: !!Sim.target(s), hero: s.canHero,
     reload: nearest === Infinity && p.ammo < Sim.weapons[p.weapon].mag * .3 };
 }
+// 同一局分别立即离店、停留一小时再离店。两组使用相同瞄准策略与开销。
+function wavePair(map, level, id, delay) {
+  const s = Sim.create('survival', map, 5, 'attack', id, level);
+  let stores = 0;
+  for (let i = 0; i < 900 && s.phase !== 'end' && s.wave < 3; i++) {
+    if (s.phase === 'buy') {
+      stores++;
+      const time = s.time, hp = s.player.hp, wave = s.wave;
+      assert.ok(Sim.frozen(s) && Sim.canBuy(s));
+      Sim.step(s, { forward: 1, jump: true, fire: true, switchTo: 'knife' }, delay);
+      assert.equal(s.time, time);
+      assert.equal(s.player.hp, hp);
+      Sim.buy(s, wave === 1 ? 'rifle' : 'armor');
+      assert.equal(Sim.closeShop(s), true);
+      assert.equal(s.timer, 3);
+      Sim.step(s, { reload: true, switchTo: 'rifle' }, 3);
+      assert.equal(s.wave, wave + 1);
+      assert.equal(s.phase, 'fight');
+      assert.ok(Math.abs(s.time - time - 3) < 1e-7);
+    } else Sim.step(s, aim(s), dt);
+  }
+  assert.ok(s.phase === 'end' || s.wave === 3);
+  return { stores, time: s.time, seed: s.seed, units: s.units, wave: s.wave, phase: s.phase, offers: s.growth.offers };
+}
+function shop(level) {
+  let reachedThird = 0, stores = 0;
+  for (const map of ['dock', 'town']) for (let i = 0; i < 16; i++) {
+    const immediate = wavePair(map, level, seed(i), 0);
+    const later = wavePair(map, level, seed(i), 3600);
+    assert.deepEqual(later, immediate);
+    if (immediate.wave === 3) reachedThird++;
+    stores += immediate.stores;
+  }
+  assert.ok(stores > 0);
+  return { level, pairs: 32, reachedThird, stores };
+}
+// 真实射击与清场推进，统计前七波中观察到特效的对局数，避免只验证编队表。
+function enemies(level) {
+  const counts = { level, games: 32, wave7: 0, medic: 0, burn: 0, poison: 0, slow: 0 };
+  for (const map of ['dock', 'town']) for (let i = 0; i < 16; i++) {
+    const s = Sim.create('survival', map, 5, 'attack', seed(i), level);
+    const events = new Set();
+    for (let t = 0; t < 2400 && s.phase !== 'end' && s.wave <= 7; t++) {
+      if (s.wave === 7) events.add('wave7');
+      if (s.phase === 'buy') {
+        assert.ok(Object.values(s.player.debuffs).every(n => n === 0));
+        if (s.wave === 7) break;
+        if (!s.player.owned.includes('rifle')) Sim.buy(s, 'rifle');
+        Sim.buy(s, 'armor');
+        Sim.buy(s, 'ammo');
+        assert.equal(Sim.closeShop(s), true);
+        Sim.step(s, { reload: true, switchTo: 'rifle' }, 3);
+      } else Sim.step(s, aim(s), dt);
+      if (s.actors.some(a => a.kind === 'medic' && a.healFx > 0 && a.healTarget)) events.add('medic');
+      for (const [key, seconds] of Object.entries(s.player.debuffs)) {
+        assert.ok(seconds >= 0 && seconds <= 4);
+        if (seconds) events.add(key);
+      }
+    }
+    assert.ok(s.phase === 'end' || (s.phase === 'buy' && s.wave === 7));
+    assert.ok(Object.values(s.player.debuffs).every(n => n === 0));
+    for (const key of events) counts[key]++;
+  }
+  return counts;
+}
 function bio(level, cases) {
   const humans = [], mothers = [];
   for (const batch of cases) {
     for (const id of batch.humans) {
       const s = Sim.create('bio', batch.map, 5, 'attack', id, level);
-      Sim.step(s, {}, 5);
+      Sim.buy(s, 'rifle');
+      Sim.step(s, {}, 10);
       assert.equal(s.player.kind, 'human');
+      assert.equal(s.player.weapon, 'rifle');
       const mother = s.actors.find(a => a.kind === 'mother');
       let early = false;
-      while (s.phase === 'fight' && !s.player.team && s.time < 96) {
+      while (s.phase === 'fight' && !s.player.team && s.time < 191) {
         Sim.step(s, aim(s), dt);
-        if (s.time < 10.000001 && mother.dead) early = true;
+        if (s.time < 15.000001 && mother.dead) early = true;
       }
       humans.push({ held: !s.player.team, early });
     }
     for (const id of batch.mothers) {
       const s = Sim.create('bio', batch.map, 5, 'attack', id, level);
-      Sim.step(s, {}, 5);
+      Sim.buy(s, 'rifle');
+      Sim.step(s, {}, 10);
       assert.equal(s.player.kind, 'mother');
       Sim.step(s, {}, 12);
       mothers.push({ lost: s.player.maxHp - s.player.hp, dead: s.player.dead });
@@ -112,10 +183,27 @@ function bio(level, cases) {
 
 const mode = process.argv[2];
 if (!mode || mode === 'survival') console.table(levels.map(survival));
+if (mode === 'shop') console.table(levels.map(shop));
+if (mode === 'enemies') console.table(levels.map(enemies));
 if (!mode || mode === 'bio') {
   const cases = ['dock', 'town'].map(bioSeeds);
   console.table(levels.map(level => bio(level, cases)));
 }
 if (!mode || mode === 'bomb') {
   console.table([5, 10, 20].flatMap(size => levels.map(level => bomb(level, size))));
+}
+if (mode === 'sides') {
+  const rows = [];
+  for (const map of ['mill', 'isle']) for (const size of [5, 10, 20]) {
+    let wins = 0;
+    for (const side of ['attack', 'defend']) for (let i = 0; i < 32; i++) {
+      const s = Sim.create('bomb', map, size, side, seed(i), 'normal');
+      Sim.step(s, {}, 10);
+      while (s.phase === 'fight' && s.time < 225) Sim.step(s, {}, dt);
+      assert.equal(s.phase, 'between');
+      wins += s.score[s.attack];
+    }
+    rows.push({ map, size, rounds: 64, attackWins: wins });
+  }
+  console.table(rows);
 }

@@ -32,7 +32,7 @@
   }
   function joystick(q, x, y) {
     const length = Math.hypot(x-q.ox, y-q.oy);
-    const r = Math.max(16, pad.clientWidth * .34);
+    const r = Math.max(10, pad.clientWidth * .34);
     const scale = 1 / Math.max(r, length);
     axis = [(x-q.ox)*scale, (q.oy-y)*scale];
     pad.firstElementChild.style.transform = 'translate(' + (axis[0]*r)+'px,'+(-axis[1]*r)+'px)';
@@ -45,10 +45,13 @@
     const xy = coords(e);
     let act = el && el.dataset.act;
     if (!mouse && !mobile) setTouch(true);
-    if (mouse && mobile && !el && matchMedia('(pointer:fine)').matches && !window.xhs) setTouch(false);
+    const onStick=pad.contains(e.target);
+    if (mouse && mobile && !el && !onStick && matchMedia('(pointer:fine)').matches && !window.xhs) setTouch(false);
     if (!act) {
-      if (mouse) act = e.button === 2 ? 'look' : e.button === 1 ? 'aim' : 'fire';
-      else act = xy[0] < width * .39 && !using('stick') ? 'stick' : 'look';
+      const moveSide=PadLayout.rightHandStick()?xy[0]>width*.61:xy[0]<width*.39;
+      if (onStick || (!mouse && moveSide && !using('stick'))) act=using('stick')?'look':'stick';
+      else if (mouse) act = e.button === 2 ? 'look' : e.button === 1 ? 'aim' : 'fire';
+      else act = 'look';
     }
     if (e.cancelable) e.preventDefault();
     if (e.pointerId != null && battle.setPointerCapture) {
@@ -66,7 +69,7 @@
     else if (act === 'aim') aim = !aim;
     else if (act === 'fire') pressed = true;
     else if (act === 'use' && wire.state().canHero) once.hero = true;
-    else if (act === 'use' && wire.state().phase === 'buy') wire.command('ready');
+    else if (act === 'use' && wire.state().phase === 'buy') wire.command('shop');
     else if (act !== 'look' && act !== 'use') once[act] = true;
   }
   function move(e) {
@@ -94,24 +97,37 @@
     for (const q of points.values()) if (q.act === act) return true;
     return false;
   }
+  function held(action) {
+    for (const code in keys) {
+      if (keys[code] === action && window.Keymap.action(code) === action) return true;
+    }
+    return false;
+  }
   function keyboard(e) {
     const code = e.code;
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
-    if (code === 'Escape' && !e.repeat) {wire.command('back');return;}
-    if (code === 'KeyB' && !e.repeat) {wire.command('shop');return;}
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (code === 'Escape') {
+      if (!e.repeat) wire.command('back');
+      return;
+    }
+    const action = window.Keymap.action(code);
+    if (action === 'shop') {
+      if (e.cancelable) e.preventDefault();
+      if (!e.repeat) wire.command('shop');
+      return;
+    }
     if (!wire.playing()) return;
-    if (['Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter'].indexOf(code)>=0) e.preventDefault();
-    if (e.repeat) return;
-    if (code === 'KeyP') {wire.command('pause');return;}
-    if (code === 'Enter') {wire.command('ready');return;}
-    keys[code] = true;
-    if (code === 'KeyQ') cycle(1);
-    if (code === 'KeyR') once.reload = true;
-    if (code === 'KeyE' || code === 'KeyH') once.hero = true;
-    if (code === 'Space') once.jump = true;
-    if (code === 'KeyF') aim = !aim;
-    if (code === 'KeyJ') pressed = true;
-    if (/^Digit[1-5]$/.test(code)) {once.switchTo = ids[Number(code[5])-1]; aim=false;}
+    if (e.cancelable && (action || code === 'Enter' || code === 'Space' || code.startsWith('Arrow'))) e.preventDefault();
+    if (!action || e.repeat) return;
+    if (action === 'pause') {wire.command('pause');return;}
+    keys[code] = action;
+    if (action === 'cycle') cycle(1);
+    if (action === 'reload') once.reload = true;
+    if (action === 'hero' || (action === 'use' && wire.state().canHero)) once.hero = true;
+    if (action === 'jump') once.jump = true;
+    if (action === 'aim') aim = !aim;
+    if (action === 'fire') pressed = true;
+    if (ids.indexOf(action) >= 0) {once.switchTo = action; aim=false;}
   }
   function bind(hooks) {
     wire = hooks; setTouch(mobile);
@@ -123,6 +139,10 @@
       lastWheel = performance.now(); cycle(e.deltaY > 0 ? 1 : -1);
     });
     if (window.PointerEvent) {
+      battle.addEventListener('touchstart',e=>{
+        const el=e.target.closest('button');
+        if (e.cancelable && (!el || el.dataset.act)) e.preventDefault();
+      },{passive:false});
       battle.addEventListener('pointerdown',start);
       window.addEventListener('pointermove',move);
       ['pointerup','pointercancel','lostpointercapture'].forEach(type=>window.addEventListener(type,end));
@@ -140,15 +160,17 @@
   function read(dt) {
     const p = wire.state().player;
     if (!Sim.weapons[p.weapon].mag) aim = false;
-    const zoom = !!Sim.weapons[p.weapon].mag && (aim || !!keys.ShiftLeft || !!keys.ShiftRight);
-    const inMotion = (keys.ArrowRight?1:0) - (keys.ArrowLeft?1:0);
+    const zoom = !!Sim.weapons[p.weapon].mag && (aim || held('holdAim'));
+    const inMotion = Number(held('turnRight')) - Number(held('turnLeft'));
     const drag = turn + dt * inMotion * 2.25;
+    const forward = axis[1] + Number(held('forward')) - Number(held('back'));
+    const right = axis[0] + Number(held('right')) - Number(held('left'));
+    const scale = Math.max(1, Math.hypot(forward, right));
     const i = {
-      forward:axis[1]+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),
-      right:axis[0]+(keys.KeyD?1:0)-(keys.KeyA?1:0),
+      forward:forward / scale, right:right / scale,
       turn:drag * (zoom ? (p.weapon === 'sniper' ? .34 : .61) : 1),
-      aim:zoom, fire:!!(pressed||keys.KeyJ||using('fire')),
-      use:!!(keys.KeyE||using('use')), switchTo:once.switchTo||'',
+      aim:zoom, fire:!!(pressed||held('fire')||using('fire')),
+      use:!!(held('use')||using('use')), switchTo:once.switchTo||'',
       jump:!!once.jump, reload:!!once.reload, hero:!!once.hero
     };
     pressed=false; turn=0;

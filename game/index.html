@@ -20,9 +20,10 @@
         </div>
       </div>
       <div class="tools">
-        <button class="square" id="trophy" data-cmd="ranks" aria-label="生存排行榜" title="生存排行榜" data-ui="trophy"></button>
         <button class="square sound" aria-label="声音" title="声音" data-ui="sound"></button>
         <button class="square" id="help" aria-label="玩法说明" title="玩法说明" data-ui="help">?</button>
+        <button class="square" id="trophy" data-cmd="ranks" aria-label="生存排行榜" title="生存排行榜"><span data-ui="trophy"></span><b>生存榜</b></button>
+        <button class="square" id="settings" data-cmd="settings" aria-label="按键设置" title="按键设置"><span data-ui="gear"></span><b>按键</b></button>
       </div>
       <button id="loading" disabled>正在集结小队…</button>
     </main>
@@ -31,12 +32,18 @@
       <div id="hurt"></div>
       <div id="hud">
         <div id="radarWrap"><canvas id="radar" width="160" height="160"></canvas></div>
+        <div id="ailments" aria-label="负面状态">
+          <div id="status-burn" hidden><span data-art="burn"></span>燃烧 <b id="left-burn"></b></div>
+          <div id="status-poison" hidden><span data-art="poison"></span>中毒 <b id="left-poison"></b></div>
+          <div id="status-slow" hidden><span data-art="slow"></span>缓速 <b id="left-slow"></b></div>
+        </div>
         <div id="mission"><div id="stats"></div><div id="objective"></div></div>
         <div id="topRight">
           <button class="wallet" id="buy" aria-label="补给商店"><span data-art="coin"></span><span id="cash"></span><span data-ui="cart"></span></button>
           <button class="square" id="pause" aria-label="暂停" data-ui="pause"></button>
         </div>
         <div id="info"><div id="notice"></div><div id="actionBar" hidden><div id="progress"></div></div></div>
+        <div id="waveLaunch" role="status" aria-live="polite" hidden><span id="waveTarget"></span><b id="waveSeconds"></b><span>秒后出击</span></div>
         <div id="vitals"><div id="hpRow"><span data-ui="heart"></span><b id="hp"></b><div id="hpbg"><i id="hpbar"></i></div></div>
           <div id="armorRow"><span data-art="armor"></span><span id="armor"></span><span id="kills"></span></div>
         </div>
@@ -54,14 +61,41 @@
       </div>
     </section>
     <section id="overlay" hidden><div id="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></div></section>
+    <section id="configurator" role="dialog" aria-modal="true" aria-label="按键设置" hidden>
+      <div id="editpad"></div>
+      <div id="editorDock">
+        <div class="editorRow">
+          <button data-setting="touch" class="chip">触屏布局</button>
+          <button data-setting="keys" class="chip">键盘改键</button>
+          <button data-setting="reset" class="chip">恢复默认</button>
+          <button data-setting="cancel" class="chip">取消</button>
+          <button data-setting="save" class="chip gold">保存</button>
+        </div>
+        <div id="adjust" class="editorRow">
+          <button data-setting="flip" class="chip">左右互换</button>
+          <button data-setting="smaller" aria-label="缩小" class="chip">−</button>
+          <b id="activeControl"></b>
+          <button data-setting="bigger" aria-label="放大" class="chip">+</button>
+          <button data-setting="dock" class="chip">下移面板</button>
+        </div>
+        <div id="editorHint" role="status"></div>
+      </div>
+      <div id="keyGrid" hidden></div>
+    </section>
+    <div id="savedHint" role="status" hidden></div>
   </div>
   <script defer src="./ui-art.js"></script>
   <script defer src="./maps.js"></script>
   <script defer src="./art.js"></script>
+  <script defer src="./growth.js"></script>
   <script defer src="./sim.js"></script>
   <script defer src="./render.js"></script>
+  <script defer src="./keymap.js"></script>
   <script defer src="./input.js"></script>
   <script defer src="./rank.js"></script>
+  <script defer src="./layout.js"></script>
+  <script defer src="./settings.js"></script>
+  <script defer src="./shop.js"></script>
   <script defer src="./interface.js"></script>
   <script defer src="./audio.js"></script>
   <script defer src="./main.js"></script>

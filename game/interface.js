@@ -3,10 +3,12 @@
   const $ = id=>document.getElementById(id);
   const names = {survival:'生存模式', bomb:'爆破模式', bio:'生化模式'};
   const levels = {easy:'简单',normal:'中等',hard:'困难'};
+  const key=id=>Keymap.key(id);
+  const moveKeys=()=>['forward','left','back','right'].map(key).join('');
   const intro = {
-    survival: '击败敌人赚金币，点右上角购买武器、护甲和弹药。脱战 5 秒后回血，每 5 波迎战巨型首领。',
-    bomb: 'AI 补齐双方阵容，先赢 3 回合。到 A 或 B 点长按安放或拆除。',
-    bio: '12 人中随机选出一名母体。近战感染人类，人类越少火力越强，最后 3 人可变身英雄。'
+    survival: '每波结束可不限时购物，关店 3 秒后继续。脱战 5 秒回血，每 5 波迎战首领。',
+    bomb: '10 秒买装备，光幕消失后到 A 或 B 长按安拆。AI 补位，先赢 3 回合。',
+    bio: '共 3 回合，每回合先用 10 秒买装备、找掩体。12 人随机一名母体，近战感染。人越少火力越强，最后 3 人可变英雄。'
   };
   const label = (id,text)=>{
     const el = $(id);
@@ -17,6 +19,7 @@
   const row = text=>'<div class="row">'+text+'</div>';
   const trophy='<span data-ui="trophy" aria-hidden="true"></span>';
   const rankBtn=()=>btn('ranks',trophy+'生存榜','rankBtn');
+  const bookBtn=()=>btn('intel','<span data-ui="book"></span>图鉴','bookBtn');
   const clock = n=>{
     const sec = Math.max(0,Math.ceil(n));
     return Math.floor(sec/60)+':'+('0'+(sec%60)).slice(-2);
@@ -52,7 +55,7 @@
         choices('我的阵营','side',{attack:'进攻方',defend:'防守方'},config.side);
     }
     html+=choices('人机难度','difficulty',levels,config.difficulty);
-    html+=row((mode==='survival'?rankBtn():'')+btn('start','开始战斗','gold'));
+    html+=row((mode==='survival'?bookBtn()+rankBtn():'')+btn('start','开始战斗','gold'));
     show('setup',names[mode],html,mode==='bomb'?'setup tactical':'setup',mode);
     maps.forEach(id=>View.preview($('prev-'+id),id,mode));
   }
@@ -67,39 +70,66 @@
   function help(fromPause) {
     guideFromPause=fromPause;
     const entries = [
-      ['移动与转向','左侧摇杆移动，右侧滑动转向。拖着开火键也能转向。'],
+      ['移动与转向','摇杆移动，另一侧滑动转向。拖着开火键也能转向。在按键设置里可调整位置。'],
       ['瞄准与开火','准星变黄表示能命中。按住开火键连射，点准镜放大，再点退出。'],
-      ['弹药与补给','右侧环形箭头换弹，双箭头切枪。右上角金币打开商店。'],
+      ['弹药与补给','环形箭头换弹，双箭头切枪。生存清波自动开店，其他模式准备期点金币购物。'],
       ['战场标记','小地图浅黄箭头是你，青色是队友，红色是敌人，绿色是感染者。'],
-      ['键鼠操作','WASD 移动，拖鼠标右键或方向键转向，左键或 J 开火。']
+      ['键鼠操作',moveKeys()+' 移动，右键拖动或 '+key('turnLeft')+' / '+key('turnRight')+' 转向，左键或 '+key('fire')+' 开火。']
     ];
     const list=entries.map(pair=>'<div><b>'+pair[0]+'</b><span>'+pair[1]+'</span></div>');
     show('help','玩法说明','<div class="controls">'+list.join('')+'</div>'+
-      '<p class="desktopHelp">空格跳跃　F 瞄准　R 换弹　Q 换枪　B 商店<br>长按 E 安拆　H 变身　Esc 暂停　数字 1–5 选武器</p>'+row(btn('back','知道了','gold')));
+      '<p class="desktopHelp">'+key('jump')+' 跳跃　'+key('aim')+' 瞄准　'+key('reload')+' 换弹　'+key('cycle')+' 换枪　'+key('shop')+' 商店<br>'+
+      '长按 '+key('use')+' 安拆　'+key('hero')+' 变身　Esc 暂停　按键设置可改键</p>'+row(btn('back','知道了','gold')));
   }
-  function shop(s,message) {
-    const bomb=s.mode==='bomb';
-    const cards=Sim.items(s).map(item=>{
-      const disabled=item.disabled?' disabled':'';
-      const cost = s.player.owned.indexOf(item.id)>=0?'已拥有':item.price+' 金币';
-      return '<button class="goods" data-good="'+item.id+'"'+disabled+'>'+icon(item.id)+'<b>'+item.name+
-        '</b><small>'+item.desc+'</small><span class="price">'+cost+'</span></button>';
-    });
-    const p=s.player;
-    const economy='<div class="loadout economy"><small>回合 '+s.round+'　/　'+(s.attack?'防守方':'进攻方')+'</small><b>获胜 +3000　击败 +200</b><small>本回合失利 +'+Math.min(2900,1900+500*s.streak)+'　·　上限 9000</small></div>';
-    const held='<div class="loadout"><small>当前装备</small>'+icon(p.weapon)+'<b>'+Sim.weapons[p.weapon].name+'</b><small>护甲 '+p.armor+' / 50</small></div>';
-    const note = bomb?'开战后商店关闭，存活可保留装备。':'武器购入后自动装备，整局可用。';
-    const actions = bomb?btn('back','返回战场')+btn('ready','立即开战','gold'):btn('back','继续战斗','gold');
-    show('shop',bomb?'购买阶段 <span id="shopTimer"></span>':'补给商店',
-      '<div id="goods">'+cards.join('')+(bomb?economy:held)+'</div><div id="shopInfo">'+(message||note)+'</div>'+row(actions),'shop');
+  let currentShelf='growth';
+  function shop(s,message,shelf) {
+    if(!Sim.canBuy(s)) return;
+    if(shelf) currentShelf=shelf;
+    const ui=ShopView.render(s,s.mode==='survival'?currentShelf:'weapons',message);
+    show('shop',ui.title,ui.body,ui.style);
     label('bank',s.player.money+' 金币');
-    if(bomb) tickShop(s);
+    ShopView.tick(s);
   }
-  function tickShop(s) { if($('shopTimer')) label('shopTimer','　'+Math.ceil(s.timer)+'s'); }
+  function build(s) {
+    show('build','本局成长',ShopView.inventory(s)+row(btn('back','返回暂停菜单','gold')),'build','survival');
+  }
+  const counterPlay={
+    grunt:'正面追击，靠近后点射。利用集装箱拉开距离。',
+    shield:'正面盾牌能挡下大部分伤害。贴身绕后或用狙击枪穿盾。',
+    drone:'近距离横向飞行。跟随它左右转向，准星变黄时开火。',
+    sniper:'远距离蓄力重击。发现红色瞄准线，马上躲进掩体。',
+    medic:'能给附近的受伤队友回血。看到绿色十字，优先消灭医疗兵。',
+    flamer:'命中后燃烧 2 秒，每秒扣 4 点生命。趁红光蓄力时躲到墙后。',
+    elite:'金色标记，体型、生命和火力都更强。保持距离，集中火力。',
+    boss:'每 5 波出现一次。先清医疗兵，再用重火力持续压制。',
+    toxic:'命中后中毒 4 秒，每秒扣 2 点生命。看到紫光，立即脱离视线。',
+    frost:'命中后移速降低 25%，持续 2.5 秒。蓝光蓄力时优先躲避。'
+  };
+  function intel(s) {
+    const units=Object.keys(Sim.enemies);
+    const gallery=units.map(id=>'<button class="unit" data-enemy="'+id+'"><span data-unit="'+id+'"></span>'+
+      Sim.enemies[id].name+'</button>').join('');
+    const detail='<div class="intelDetail" aria-live="polite"><div id="intelSummary"></div><div id="intelTip"></div></div>';
+    show('intel','敌军图鉴','<div class="gallery">'+gallery+'</div>'+detail,'intel','survival');
+    const threat=s && s.actors.find(a=>!a.dead && a.kind!=='grunt');
+    describe(threat?threat.kind:'elite');
+  }
+  function describe(id) {
+    const unit=Sim.enemies[id];
+    if(!unit || shown!=='intel') return;
+    box.querySelectorAll('[data-enemy]').forEach(el=>{
+      const active=el.dataset.enemy===id;
+      el.classList.toggle('chosen',active);el.setAttribute('aria-pressed',String(active));
+    });
+    label('intelSummary',unit.name+'　·　第 '+unit.wave+' 波登场　·　击败 +'+unit.reward+' 金币');
+    label('intelTip',counterPlay[id]);
+  }
   function pause(s,sound) {
     show('pause','战斗暂停','<p>'+names[s.mode]+'　/　'+s.map.name+'　/　'+levels[s.difficulty]+'</p>'+
       '<div id="soundLine">游戏音效<button class="chip" data-cmd="sound">'+(sound?'已开启':'已关闭')+'</button></div>'+
-      row(btn('back','继续战斗','gold'))+row(btn('help','操作说明')+btn('home','返回大厅')),'narrow');
+      row(btn('settings','按键设置')+btn('back','继续战斗','gold'))+
+      (s.mode==='survival'?row(btn('build','本局成长')+bookBtn()):'')+
+      row(btn('help','操作说明')+btn('home','返回大厅')),'narrow');
   }
   function end(s) {
     const text = s.mode==='survival'?'本次防守结束':s.won?'行动胜利':'行动结束';
@@ -214,26 +244,40 @@
   }
   function header(s) {
     let str='';
-    if(s.mode==='survival') str='第 <b>'+s.wave+'</b> 波　'+(s.phase==='between'?'下波 '+clock(s.timer):'剩余 '+s.alive[1]);
+    if(s.mode==='survival') str='第 <b>'+s.wave+'</b> 波　剩余 '+s.alive[1];
     if(s.mode==='bomb') str='<b>'+s.score[0]+' : '+s.score[1]+'</b>　'+clock(s.timer)+'　'+s.alive.join(' v ');
-    if(s.mode==='bio') str=clock(s.timer)+'　人类 '+s.alive[0]+'　感染 '+s.alive[1];
+    if(s.mode==='bio') str='<b>'+s.round+'/3</b>　'+clock(s.timer)+'　人类 '+s.alive[0]+'　感染 '+s.alive[1];
+    if(s.phase==='buy') str=Sim.frozen(s)?'第 <b>'+s.wave+'</b> 波已守住':'回合 '+s.round+'　准备 <b>'+clock(s.timer)+'</b>';
+    const next=s.phase==='countdown';
+    $('waveLaunch').hidden=!next;
+    if(next) {
+      str='已守住 <b>'+s.wave+'</b> 波';
+      label('waveTarget','第 '+(s.wave+1)+' 波');
+      label('waveSeconds',Math.ceil(s.timer));
+    }
+    if(s.phase==='between') str='<b>'+s.score.join(' : ')+'</b>　下回合 '+clock(s.timer);
     if(phaseText!==str){$('stats').innerHTML=str;phaseText=str;}
     let goal=s.objective;
+    if(next) goal=ShopView.forecast(s) || '可走位、换弹';
     if (s.mode==='bomb' && s.phase!=='between') goal='第 '+s.round+' 回合 · '+goal;
-    if(s.mode==='survival' && s.phase==='between' && s.wave===1 && !s.player.owned.includes('rifle')) {
-      goal=s.player.money>=1200?'金币够了，去商店买步枪':'在商店补充护甲和弹药';
-    }
     if(s.mode==='survival' && s.phase==='fight' && s.wave%5===0){
       const boss=s.actors.find(a=>a.kind==='boss'&&!a.dead);
       goal=boss?'巨型首领　'+boss.hp+' / '+boss.maxHp:'清除敌人';
     }
-    if (s.mode==='bio' && s.countdown) goal='母体出现倒计时 '+Math.ceil(s.countdown);
-    else if (s.mode==='bio' && !s.player.team) goal=(s.player.kind==='hero'?'英雄 · ':'')+'火力 ×'+s.buff.toFixed(2);
+    if (s.phase==='buy') {
+      goal=s.mode==='survival'?'补给中 · 战场暂停':s.mode==='bomb'?(s.attack?'防守方':'进攻方')+' · 等待光幕解除':'自由跑位 · 等待母体揭晓';
+    } else if (s.mode==='bio' && !s.player.team && s.phase==='fight') goal=(s.player.kind==='hero'?'英雄 · ':'')+'火力 ×'+s.buff.toFixed(2);
     if (s.player.dead && s.phase==='fight') goal='观战中 · 8 倍速';
     label('objective',goal);
   }
   function stats(s) {
     const p=s.player;
+    for(const key of ['burn','poison','slow']) {
+      const secs=p.debuffs && p.debuffs[key];
+      const status=$('status-'+key);
+      if (status.hidden===!!secs) status.hidden=!secs;
+      if (secs>0) label('left-'+key,(Math.ceil(secs*10)/10).toFixed(1)+'s');
+    }
     label('hp',Math.ceil(p.hp));label('armor',p.armor);label('kills',p.team===2?'感染 '+(p.infections||0):'击败 '+p.kills);
     $('hpbar').style.width=(100*p.hp/p.maxHp)+'%';
     $('hpbar').style.backgroundColor=p.hp<p.maxHp*.3?'#ff604f':'#5ce590';
@@ -243,17 +287,18 @@
     label('bullets',gun.mag?p.ammo:'');
     label('stock',gun.mag?' / '+p.reserve:'近战');
     $('bullets').style.color=p.ammo<=3?'#ffac45':'#fffbe6';
-    const canBuy=(s.mode==='survival'||s.phase==='buy')&&!p.dead;
-    $('buy').hidden=s.mode==='bio';$('buy').disabled=!canBuy;
+    const canBuy=Sim.canBuy(s);
+    $('buy').hidden=s.mode==='bio' && !canBuy;$('buy').disabled=!canBuy;
+    $('buy').classList.toggle('available',canBuy);
     $('buy').lastElementChild.hidden=!canBuy;
     label('cash',p.money);
   }
   function hints(s,aim) {
     const p=s.player, hero=s.canHero;
     let hint=s.notice;
-    const primary = hero?'变身英雄':(s.phase==='buy'?'立即开战':s.action?'按住'+s.action:'');
+    const primary = hero?'变身英雄':(s.phase==='buy' && !Sim.frozen(s)?'打开商店':s.action?'按住'+s.action:'');
     $('special').hidden=!primary || p.dead;
-    label('special',primary+(Controls.isTouch()?'':hero?' [H]':s.action?' [E]':' [Enter]'));
+    label('special',primary+(Controls.isTouch()?'':' ['+key(hero?'hero':s.action?'use':'shop')+']'));
     if (p.reload) hint='换弹中';
     if (s.progress && s.mode==='bomb') {
       const team=s.bomb ? 1-s.attack : s.attack;
@@ -263,7 +308,7 @@
     $('actionBar').hidden=!(p.reload||s.progress);
     $('progress').style.width=(100*(s.progress||p.reload||0))+'%';
     label('notice',hint);
-    label('keys',s.time<12?'WASD 移动   右键拖动转向   左键开火   F 瞄准   B 商店':'');
+    label('keys',s.time<15 && !Controls.isTouch()?moveKeys()+' 移动   右键拖动转向   左键开火   '+key('aim')+' 瞄准':'');
     const claw=p.weapon==='claw';
     for(const id of ['cycle','aim','reload']) {
       const el=touchBtns[id];
@@ -279,5 +324,6 @@
   }
   window.Screens = {setup:setup, close:close, help:help, pause:pause, end:end, shop:shop,
     ranks:ranks, rankAction:rankAction, rankUpdate:rankUpdate, rankOrigin:()=>board.origin,
-    tickShop:tickShop, choose:choose, update:update, current:()=>shown, fromPause:()=>guideFromPause};
+    intel:intel, describe:describe,
+    tickShop:ShopView.tick, build:build, choose:choose, update:update, current:()=>shown, fromPause:()=>guideFromPause};
 }());

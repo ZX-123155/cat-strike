@@ -4,7 +4,8 @@
   const config={mode:'survival',map:'dock',size:5,side:'attack',difficulty:'normal'};
   const root=$('root'), battle=$('battle'), home=$('home');
   if (!document.createElement('canvas').getContext('2d') || !window.Art || !window.Maps || !window.Textures || !window.Sim || !window.UIArt ||
-      !window.View || !window.Controls || !window.Screens || !window.Ranks) {
+      !window.View || !window.Controls || !window.Screens || !window.Ranks || !window.ShopView || !window.Growth ||
+      !window.Keymap || !window.Editor || !window.PadLayout) {
     $('loading').disabled=false;
     $('loading').textContent='资源加载失败，请点击重试';
     $('loading').addEventListener('click',()=>location.reload());
@@ -15,7 +16,7 @@
     window.Sfx={play:silent,unlock:silent,enabled:()=>false,toggle:silent};
     home.querySelector('.sound').hidden=true;
   }
-  let s=null, last=0, raf=0, accumulator=0, tick=0, lastInput={}, width=0, height=0;
+  let s=null, demo=null, last=0, raf=0, accumulator=0, tick=0, lastInput={}, width=0, height=0;
   let quality=270, slow=0, warm=0, head=0, safe=0, left=0, right=0, hidden=false;
   const step=1/60;
   function safeArea() {
@@ -50,24 +51,29 @@
   function layout() {
     if(document.hidden || !(innerWidth>0 && innerHeight>0) || !Number.isFinite(innerWidth/innerHeight)) return;
     const vertical=innerWidth<innerHeight;
-    const turn=!!s && vertical;
+    const onField=!!s || Editor.opened();
+    const turn=onField && vertical;
     width=turn?innerHeight:innerWidth; height=turn?innerWidth:innerHeight;
     root.classList.toggle('rotated',turn);
     root.style.width=width+'px';root.style.height=height+'px';
     const top=turn?right:head, bottom=turn?left:safe;
     root.style.setProperty('--head',top+'px');root.style.setProperty('--safe',bottom+'px');
     root.style.setProperty('--left',(turn?head:left)+'px');root.style.setProperty('--right',(turn?safe:right)+'px');
-    const u=!s&&vertical?Math.min(width/800,(height-head-safe)/850):Math.min(width/(s?1430:1600),(height-top-bottom)/900);
+    const l=turn?head:left,r=turn?safe:right;
+    const w=Math.max(1,width-l-r), h=Math.max(1,height-top-bottom);
+    const u=onField?Math.min(w/1430,h/900):vertical?Math.min(width/800,h/850):Math.min(width/1600,h/900);
     document.documentElement.style.fontSize=Math.max(.14,u)+'px';
     Controls.resize(width,height,turn);
+    if(onField) Editor.resize({w:w,h:h,left:l,top:top,height:height,rotated:turn,u:Math.max(.14,u)});
     if (s) paint(true);
+    else if(demo) {View.draw(demo,width,height,false,false,270);Screens.update(demo,false,true);}
   }
   function resize() {
     const seq=++viewportVersion;
     Controls.reset(); safeArea();layout();hostWindow(seq);
   }
-  function playing(){return !!s && !Screens.current() && s.phase!=='end';}
-  function active(){return playing() || (s && Screens.current()==='shop' && s.phase==='buy');}
+  function playing(){return !!s && !Screens.current() && s.phase!=='end' && !Sim.frozen(s);}
+  function active(){return playing() || (s && Screens.current()==='shop' && s.phase==='buy' && !Sim.frozen(s));}
   function paint(force) {
     View.draw(s,width,height,lastInput.aim,!!(lastInput.forward||lastInput.right),quality);
     Screens.update(s,lastInput.aim,force);
@@ -78,7 +84,6 @@
     Screens.close(); Controls.reset();
     home.hidden=true; battle.hidden=false;
     layout();
-    if (s.phase==='buy') Screens.shop(s);
     wake();
   }
   function lobby() {
@@ -93,6 +98,19 @@
     UIArt.populate(home.querySelector('.tools'));
     if(Screens.current()==='pause') Screens.pause(s,Sfx.enabled());
   }
+  function settings() {
+    if(Editor.opened() || (s && Screens.current()!=='pause')) return;
+    Controls.reset();stop();
+    if(!s) demo=Sim.create('survival','dock',5,'attack',741,'normal');
+    home.hidden=true;battle.hidden=false;
+    Editor.open(()=>{
+      Controls.reset();demo=null;
+      if(s) Screens.pause(s,Sfx.enabled());
+      else {home.hidden=false;battle.hidden=true;}
+      layout();
+    });
+    layout();
+  }
   function back() {
     const shown=Screens.current();
     if (!shown && s) return command('pause');
@@ -102,38 +120,47 @@
       return Screens.close();
     }
     if (shown==='end') return lobby();
+    if (shown==='intel') return s?Screens.pause(s,Sfx.enabled()):Screens.setup(config);
+    if (shown==='build') return Screens.pause(s,Sfx.enabled());
     if (shown==='help' && Screens.fromPause() && s) return Screens.pause(s,Sfx.enabled());
+    if (shown==='shop' && s && Sim.frozen(s)) Sim.closeShop(s);
     Screens.close();Controls.reset();
     if(s) {lastInput={};paint(true);wake();}
   }
   function command(which) {
     const shown=Screens.current();
     if(which==='back') back();
+    if(which==='settings') return settings();
     if(which==='ranks') Screens.ranks(config.difficulty,shown);
+    if(which==='intel') Screens.intel(s);
     if(which==='help') Screens.help(!!s);
     if(which==='sound') toggleSound();
     if(which==='home') lobby();
     if(which==='start') start();
     if (!s) return;
-    if(which==='pause' && (!shown || shown==='shop')) {
+    if(which==='pause' && !Sim.frozen(s) && (!shown || shown==='shop')) {
       Screens.pause(s,Sfx.enabled());stop();
-    } else if(which==='ready' && s.phase==='buy' && (!shown||shown==='shop')) {
-      Sim.ready(s);Screens.close();Controls.reset();wake();
+    } else if(which==='build' && shown==='pause' && s.mode==='survival') {
+      Screens.build(s);
     } else if(which==='shop') {
       if(shown==='shop') back();
-      else if(!shown&&!s.player.dead&&(s.mode==='survival'||s.phase==='buy')) Screens.shop(s);
+      else if(!shown && Sim.canBuy(s)) Screens.shop(s);
     }
   }
   function click(e) {
     const el=e.target.closest('button');
     if(!el||el.disabled||el.dataset.act) return;
     Sfx.unlock();Sfx.play('click');
+    if(el.closest('#configurator')) return Editor.action(el);
+    if(Editor.opened()) return;
     if(el.dataset.mode) {
       config.mode=el.dataset.mode;config.map=config.mode==='bomb'?'mill':'dock';
       Screens.setup(config);
     } else if(el.dataset.rank) Screens.rankAction(el.dataset.rank);
+    else if(el.dataset.enemy) Screens.describe(el.dataset.enemy);
     else if(el.dataset.choice) Screens.choose(el,config);
-    else if(el.dataset.good) {const msg=Sim.buy(s,el.dataset.good);Screens.shop(s,msg);Screens.update(s,false,true);}
+    else if(el.dataset.shelf && s && s.phase==='buy') Screens.shop(s,'',el.dataset.shelf);
+    else if(el.dataset.good && s && s.phase==='buy') {const msg=Sim.buy(s,el.dataset.good);Screens.shop(s,msg);Screens.update(s,false,true);}
     else if(el.classList.contains('sound')) toggleSound();
     else command(el.dataset.cmd || (el.id==='buy'?'shop':el.id));
   }
@@ -152,7 +179,7 @@
         break;
       }
       if (phase!==s.phase) {
-        if (s.phase==='buy') {paint(true);Screens.shop(s);}
+        if (s.phase==='buy' && s.mode==='survival') {paint(true);Screens.shop(s,'','growth');}
         else if (Screens.current()==='shop') {Screens.close();Controls.reset();}
       }
     }
@@ -192,6 +219,7 @@
   window.addEventListener('blur',suspend);
   window.addEventListener('pagehide',suspend);
   window.addEventListener('resize',resize);
+  Editor.bind();
   Controls.bind({playing:playing,command:command,state:()=>s});
   Sim.onSound=Sfx.play;
   UIArt.populate(document);
@@ -203,12 +231,14 @@
 
   // Read-only state for browser playtests, independent of renderer resolution.
   window.render_game_to_text=function(){
-    const data={screen:Screens.current()||(s?'battle':'home'),config:config,steps:tick};
+    const data={screen:Editor.opened()?'settings':Screens.current()||(s?'battle':'home'),config:config,steps:tick};
     if (s) Object.assign(data,{
       map:s.map.name,mode:s.mode,difficulty:s.difficulty,phase:s.phase,time:s.time,timer:s.timer,wave:s.wave,round:s.round,
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
       action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
-      canHero:s.canHero,buff:s.buff,others:s.actors.filter(a=>!a.dead).map(a=>[a.kind,a.team,a.x,a.y,a.hp])
+      canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
+      target:s.phase==='fight' && !!Sim.target(s),
+      others:s.actors.filter(a=>!a.dead).map(a=>[a.kind,a.team,a.x,a.y,a.hp])
     });
     return JSON.stringify(data);
   };

@@ -1,6 +1,21 @@
 // 游戏规则、射线命中和寻路。不依赖渲染帧率、DOM 或平台 API。
 (function () {
   'use strict';
+  const BUY_SECONDS = 10, FIGHT_SECONDS = 180, BIO_CREDITS = 5200;
+  const pendingMother = new WeakMap();
+  // 图鉴、出场顺序和击败奖励共用此表。首领只在自身首波的整数倍出现。
+  const enemies = {
+    grunt:  { name: '普通兵', wave: 1, reward: 200 },
+    shield: { name: '防爆盾兵', wave: 2, reward: 300 },
+    drone:  { name: '无人机', wave: 3, reward: 230 },
+    medic:  { name: '医疗兵', wave: 3, reward: 320 },
+    sniper: { name: '狙击兵', wave: 4, reward: 300 },
+    flamer: { name: '燃烧兵', wave: 4, reward: 280, effect: 'burn', duration: 2, windup: .7 },
+    elite:  { name: '精英兵', wave: 5, reward: 480 },
+    boss:   { name: '巨型首领', wave: 5, reward: 1100 },
+    toxic:  { name: '毒雾兵', wave: 6, reward: 280, effect: 'poison', duration: 4, windup: .8 },
+    frost:  { name: '冰霜兵', wave: 7, reward: 280, effect: 'slow', duration: 2.5, windup: .9 }
+  };
   const weapons = {
     pistol: { name: '手枪', price: 0, mag: 15, damage: 26, interval: .235, load: 1.1, desc: '稳定点射' },
     rifle: { name: '步枪', price: 1200, mag: 30, damage: 32, interval: .113, load: 1.55, desc: '中距连射 · 30 发' },
@@ -131,8 +146,10 @@
   function actor(s, pos, kind, team, hp) {
     return { id: s.nextId++, x: pos.x, y: pos.y, a: pos.a || 0,
       kind: kind, team: team, hp: hp, maxHp: hp, armor: 0, dead: false,
-      radius: kind === 'boss' ? .33 : .18, flash: 0, shot: 0, charge: 0,
-      cd: 1.5 + rand(s) * 1.6, think: 0, target: null, shield: kind === 'shield' ? 95 : 0 };
+      radius: kind === 'boss' ? .33 : kind === 'elite' ? .235 : .18, flash: 0, shot: 0, charge: 0,
+      healFx: 0, healTarget: null,
+      cd: 1.5 + rand(s) * 1.6, think: 0, target: null, shield: kind === 'shield' ? 95 : 0,
+      burn: 0, slow: 0, poison: 0, dotRemainder: 0 };
   }
   function freeCells(s) {
     const m = s.map, cells = [], field = flow(s, cell(m, m.spawn));
@@ -161,20 +178,44 @@
     p.weapon = '';
     ids.forEach(id => give(p, id));
   }
+  function canBuy(s) {
+    return s.phase === 'buy' && (s.mode === 'survival' || s.timer > 0) && !s.player.dead;
+  }
+  function frozen(s) {
+    return s.mode === 'survival' && s.phase === 'buy';
+  }
+  // Only a manual close can start the next survival countdown. A tab change never advances time.
+  function closeShop(s) {
+    if (!frozen(s) || s.player.dead) return false;
+    s.phase = 'countdown';
+    s.timer = 3;
+    s.objective = '准备下一波';
+    s.notice = '';
+    s.noticeTime = 0;
+    return true;
+  }
   function items(s) {
     const p = s.player;
-    const closed = p.dead || s.phase === 'end' || (s.mode !== 'survival' && s.phase !== 'buy');
+    const closed = !canBuy(s);
     return Object.keys(shop).filter(id => id !== 'ammo' || s.mode === 'survival').map(id => {
       const item = shop[id], owned = p.owned.indexOf(id) >= 0;
       const full = id === 'armor' ? p.armor >= 50 : id === 'ammo' &&
         p.owned.every(k => p.stock[k].reserve >= weapons[k].mag * 4);
+      const desc = id === 'armor' && s.mode === 'bio' ? '抵挡一次感染爪击' : item.desc;
       return { id: id, name: item.name, price: item.price,
-        desc: owned ? '已拥有' : full ? '已满' : item.desc,
+        desc: owned ? '已拥有' : full ? '已满' : desc,
         disabled: closed || owned || full || p.money < item.price };
     });
   }
   function buy(s, id) {
+    if (!canBuy(s) || typeof id !== 'string') return '当前无法购买';
     const p = s.player, item = items(s).find(e => e.id === id);
+    if (!item && s.mode === 'survival' && !Object.prototype.hasOwnProperty.call(shop, id)) {
+      const before = p.money;
+      const message = window.Growth.buy(s, id);
+      if (p.money < before) sound('buy');
+      return notice(s, message);
+    }
     if (!item || item.disabled) return '当前无法购买';
     p.money -= item.price;
     if (id === 'armor') p.armor = 50;
@@ -197,11 +238,13 @@
       fields: new Map(), queue: new Int32Array(m.w * m.h), dirs: [1, m.w, -1, -m.w],
       nextId: 0, actors: [], time: 0, phase: 'fight', timer: 0, countdown: 0,
       wave: 1, round: 1, score: [0, 0], alive: [0, 0], streak: 0, bomb: null,
+      effects: [], barriers: null,
       progress: 0, action: '', objective: '', notice: '', noticeTime: 0,
       result: '', won: false, buff: 1, canHero: false };
     const p = s.player = Object.assign(actor(s, m.spawn, 'human', 0, 100), {
       cd: 0, reload: 0, hit: 0, jump: 0, vz: 0, money: mode === 'bomb' ? 800 : 0,
-      kills: 0, infections: 0, hurtAngle: 0, hurtAt: -10, healed: 0
+      kills: 0, infections: 0, hurtAngle: 0, hurtAt: -10, healed: 0, critFlash: 0,
+      debuffs: { burn: 0, poison: 0, slow: 0 }
     });
     Object.defineProperties(p, {
       ammo: { enumerable: true, get() { return this.stock[this.weapon].ammo; },
@@ -211,7 +254,7 @@
     });
     loadout(p, ['knife', 'pistol']);
     s.cells = freeCells(s);
-    if (mode === 'survival') wave(s);
+    if (mode === 'survival') { window.Growth.init(s); wave(s); }
     else if (mode === 'bomb') round(s);
     else bio(s);
     recount(s);
@@ -233,25 +276,36 @@
     sound(won ? 'win' : 'lose');
   }
   function clearEffects(s) {
-    s.player.hit = s.player.reload = s.player.jump = s.player.vz = 0;
+    s.player.hit = s.player.reload = s.player.jump = s.player.vz = s.player.critFlash = 0;
     for (const a of s.units) a.flash = a.shot = a.charge = 0;
   }
-  function wave(s) {
-    const p = s.player, n = s.wave, boss = n % 5 === 0;
+  function roster(n) {
     const count = Math.min(n + 4, 19);
-    const hp = { grunt: 50, drone: 36, shield: 72, sniper: 56, boss: 650 };
-    const types = ['grunt', 'grunt', 'grunt', 'grunt'];
-    if (n >= 2) types.unshift('shield');
-    if (n >= 3) types.splice(1, 0, 'drone');
-    if (n >= 4) types.splice(2, 0, 'sniper');
+    const base = ['shield', 'drone', 'sniper', 'grunt', 'grunt', 'grunt', 'grunt']
+      .filter(k => n >= enemies[k].wave);
+    const types = Array.from({ length: count }, (_, i) => base[i % base.length]);
+    if (n % enemies.boss.wave === 0) types[0] = 'boss';
+    for (const key of ['medic', 'flamer', 'elite', 'toxic', 'frost']) {
+      if (n < enemies[key].wave) continue;
+      // 先替换普通兵。第 6、7 波为保留最后一名普通兵，借用一名重复的基础兵。
+      const first = types.indexOf('grunt');
+      const slot = first < types.lastIndexOf('grunt') ? first : types.findIndex((k, i) => types.indexOf(k) !== i);
+      types[slot] = key;
+    }
+    return types;
+  }
+  function wave(s) {
+    const p = s.player, n = s.wave, types = roster(n), boss = types[0] === 'boss';
     const opening = n === 1 ? [{ x: p.x + 6, y: p.y }, { x: p.x + 8, y: p.y - 1 }, { x: p.x + 5, y: p.y + 1 }] : [];
     const cells = s.cells.filter(c => dist(c, p) >= 6 && dist(c, p) <= 18 &&
       opening.every(a => dist(a, c) > 2));
     s.actors = [];
-    for (let i = 0; i < count; i++) {
-      const kind = i === 0 && boss ? 'boss' : types[i % types.length];
+    for (let i = 0; i < types.length; i++) {
+      const kind = types[i];
       const pos = opening[i] || cells.splice(Math.floor(rand(s) * cells.length), 1)[0];
-      const a = actor(s, pos, kind, 1, Math.round(hp[kind] * (1 + .055 * (n - 1))));
+      const stats = window.Growth.enemy(n, kind);
+      const a = actor(s, pos, kind, 1, stats.hp);
+      a.damage = stats.damage;
       a.a = angle(a, p);
       a.cd += n === 1 ? 2 + i * .5 : .6;
       a.cd *= skill(s, a).reaction;
@@ -263,24 +317,26 @@
     s.objective = boss ? '击败巨型首领' : '清除敌人';
     if (n > 1) notice(s, boss ? '巨型首领来袭！' : '第 ' + n + ' 波');
   }
-  function survival(s, dt) {
+  function heal(p, amount) {
+    if (p.dead || p.hp >= p.maxHp || amount <= 0) return;
+    p.healed += amount;
+    const units = Math.floor(p.healed + 1e-8);
+    p.hp = Math.min(p.maxHp, p.hp + units);
+    p.healed = p.hp === p.maxHp ? 0 : Math.max(0, p.healed - units);
+  }
+  function survival(s) {
     const p = s.player;
-    if (p.dead) { finish(s, false, '坚守至第 ' + s.wave + ' 波'); return; }
-    if (s.time - p.hurtAt > 5 && p.hp < p.maxHp) {
-      p.healed += dt * 9;
-      p.hp = Math.min(p.maxHp, p.hp + Math.floor(p.healed));
-      p.healed %= 1;
+    if (p.dead || !s.alive[1]) {
+      p.debuffs.burn = p.debuffs.poison = p.debuffs.slow = p.dotRemainder = 0;
     }
+    if (p.dead) { finish(s, false, '坚守至第 ' + s.wave + ' 波'); return; }
     if (s.phase === 'fight' && !s.alive[1]) {
-      s.phase = 'between';
-      s.timer = 7;
+      s.phase = 'buy';
+      s.timer = 0;
       p.money += 300;
       s.objective = '补给时间';
+      window.Growth.roll(s);
       notice(s, '守住了！奖励 300 金币');
-    } else if (s.phase === 'between' && s.timer <= 0) {
-      s.wave++;
-      wave(s);
-      recount(s);
     }
   }
 
@@ -289,6 +345,7 @@
     s.attack = s.side === 'attack' ? 0 : 1;
     s.defuseSeconds = s.size === 20 ? 6 : s.size === 10 ? 4.5 : 4;
     s.route = Math.floor(rand(s) * 2);
+    s.barriers = [8, m.w - 8];
     s.bomb = null;
     s.progress = 0;
     s.operator = -1;
@@ -298,7 +355,7 @@
       // 出生点前留出中央出发通道，队友沿两侧排布，避免遮挡第一人称视野。
       const points = s.cells.filter(c => {
         const front = (c.x - base.x) * Math.cos(base.a);
-        return front <= 0 || front > 5 || Math.abs(c.y - base.y) >= Math.max(1, front * .85);
+        return front <= 0 || (front < 4.5 && Math.abs(c.y - base.y) >= Math.max(1, front * .85));
       }).sort((u, v) => dist(u, base) - dist(v, base));
       for (let i = 0; i < s.size; i++) {
         if (!i && !team) {
@@ -317,17 +374,30 @@
     }
     s.units = [p].concat(s.actors);
     s.phase = 'buy';
-    s.timer = 15;
+    s.timer = BUY_SECONDS;
     s.notice = '';
     s.result = '';
     s.objective = s.attack ? '防守 A / B' : '主攻 ' + m.sites[s.route].name + ' 点';
     recount(s);
   }
-  function ready(s) {
-    if (s.phase !== 'buy') return;
+  function openBattle(s) {
+    if (s.timer !== 0 || s.phase !== (s.mode === 'survival' ? 'countdown' : 'buy')) return;
     s.phase = 'fight';
-    s.timer = 80;
-    notice(s, s.attack ? '阻止对方安放' : '任一据点均可安放');
+    s.barriers = null;
+    if (s.mode === 'survival') {
+      s.wave++;
+      wave(s);
+      recount(s);
+      return;
+    }
+    s.timer = FIGHT_SECONDS;
+    if (s.mode === 'bio') {
+      s.countdown = 0;
+      infect(s, pendingMother.get(s), true);
+      pendingMother.delete(s);
+      recount(s);
+      s.objective = s.player.team ? '近战感染人类' : '抵御感染';
+    } else notice(s, s.attack ? '阻止对方安放' : '任一据点均可安放');
   }
   function settle(s, team, reason) {
     const win = team === 0;
@@ -370,7 +440,7 @@
       const last = s.actors.find(a => a.id === s.operator);
       if (last && pointAt(s, last)) op = last;
     }
-    if (!op) op = s.actors.find(a => (s.bomb || a.site === s.route || s.timer < 60) && pointAt(s, a));
+    if (!op) op = s.actors.find(a => (s.bomb || a.site === s.route || FIGHT_SECONDS - s.timer > 20) && pointAt(s, a));
     if (!op || s.operator !== op.id) s.progress = 0;
     s.operator = op ? op.id : -1;
     if (!op) return;
@@ -389,17 +459,23 @@
 
   function bio(s) {
     const p = s.player;
-    loadout(p, ['knife', 'pistol', 'sniper', 'rifle']);
+    Object.assign(p, s.map.spawn, { team: 0, kind: 'human', dead: false, hp: 100, maxHp: 100, armor: 0,
+      money: BIO_CREDITS, cd: 0, shot: 0, hit: 0, reload: 0, jump: 0, vz: 0, flash: 0,
+      protectedUntil: 0, hurtAt: -10, hurtAngle: 0 });
+    loadout(p, ['knife', 'pistol']);
+    s.actors = [];
     const cells = s.cells.filter(c => dist(c, p) > 3);
     for (let i = 0; i < 11; i++) {
       const pos = cells.splice(Math.floor(rand(s) * cells.length), 1)[0];
       s.actors.push(actor(s, pos, 'human', 0, 100));
     }
     s.units = [p].concat(s.actors);
-    s.countdown = 5;
-    s.winningTeam = null;
-    s.timer = 95;
-    s.objective = '等待母体出现';
+    // 购买前预抽身份，仅在倒计时结束时向 UI 暴露角色。
+    pendingMother.set(s, s.units[Math.floor(rand(s) * s.units.length)]);
+    Object.assign(s, { phase: 'buy', countdown: BUY_SECONDS, timer: BUY_SECONDS,
+      winningTeam: null, roundWon: null, roundInfections: 0, canHero: false, buff: 1,
+      won: false, result: '', notice: '', noticeTime: 0, objective: '等待母体出现' });
+    recount(s);
   }
   function infect(s, a, mother) {
     a.team = 2;
@@ -414,29 +490,35 @@
     if (a === s.player) {
       loadout(a, ['claw']);
       notice(s, mother ? '你是母体！初始减伤 1.5 秒' : '已感染！用利爪感染至少 1 人', 2.6);
-    } else if (mother) notice(s, '母体出现！坚持 90 秒', 2.4);
+    } else if (mother) notice(s, '母体出现！坚持 180 秒', 2.4);
     sound('infect');
   }
-  function infection(s, input, dt) {
-    const p = s.player;
-    if (s.countdown > 0) {
-      s.countdown = Math.max(0, s.countdown - dt);
-      if (s.countdown > 1e-8) return;
-      s.countdown = 0;
-      infect(s, s.units[Math.floor(rand(s) * s.units.length)], true);
-      recount(s);
+  function settleBio(s) {
+    const p = s.player, humansWin = s.alive[0] > 0;
+    s.winningTeam = humansWin ? 0 : 2;
+    const noCredit = !humansWin && p.kind === 'zombie' && !s.roundInfections;
+    s.roundWon = !noCredit && s.winningTeam === p.team;
+    s.score[s.roundWon ? 0 : 1]++;
+    s.won = s.roundWon;
+    s.canHero = false;
+    s.result = noCredit ? '感染方获胜 · 你未感染其他人' : humansWin ? '人类守住了阵地' : '全员感染';
+    if (s.round >= 3) {
+      const won = s.score[0] >= 2;
+      return finish(s, won, '三回合 ' + s.score[0] + ' 胜 ' + s.score[1] + ' 负 · ' + s.result);
     }
+    s.phase = 'between';
+    s.timer = 4;
+    s.objective = s.roundWon ? '回合胜利' : '回合失利';
+    clearEffects(s);
+    notice(s, s.result, 4);
+    sound(s.roundWon ? 'win' : 'lose');
+  }
+  function infection(s, input) {
+    const p = s.player;
     s.buff = 1 + Math.max(0, 11 - s.alive[0]) * .14;
     s.canHero = !p.team && !p.dead && s.alive[0] <= 3 && p.kind !== 'hero';
-    if (!s.alive[0] || !s.alive[1] || s.timer <= 0) {
-      const humansWin = s.alive[0] > 0;
-      s.winningTeam = humansWin ? 0 : 2;
-      if (!humansWin && p.kind === 'zombie' && !p.infections) {
-        return finish(s, false, '感染方获胜 · 你未感染其他人');
-      }
-      return finish(s, s.winningTeam === p.team, humansWin ? '人类守住了阵地' : '全员感染');
-    }
-    s.objective = p.team ? '近战感染 · 已感染 ' + p.infections : '抵御感染';
+    if (!s.alive[0] || !s.alive[1] || s.timer <= 0) return settleBio(s);
+    s.objective = p.team ? '近战感染 · 已感染 ' + s.roundInfections : '抵御感染';
     if (s.canHero && input.hero) {
       p.kind = 'hero';
       p.hp = p.maxHp = 200;
@@ -455,7 +537,7 @@
       if (a.dead || a.team === p.team) continue;
       const x = a.x - p.x, y = a.y - p.y, ahead = x * dx + y * dy;
       if (ahead <= 0) continue;
-      const width = (a.kind === 'boss' ? .54 : .3) + ahead * (gun ? .041 : .52);
+      const width = (a.kind === 'boss' ? .54 : a.kind === 'elite' ? .39 : .3) + ahead * (gun ? .041 : .52);
       const off = Math.abs(y * dx - x * dy), range = Math.hypot(x, y);
       if (off > width || range > best || !visible(s.map, p, a)) continue;
       best = range;
@@ -464,35 +546,41 @@
     return target;
   }
   function credit(s, a) {
-    const rewards = { grunt: 200, drone: 230, shield: 300, sniper: 300, boss: 1100 };
     const p = s.player;
     p.kills++;
     sound('kill');
     if (s.mode === 'survival') {
-      p.money += rewards[a.kind];
-      notice(s, '+' + rewards[a.kind] + ' 金币', .8);
+      const reward = enemies[a.kind].reward;
+      p.money += reward;
+      notice(s, '+' + reward + ' 金币', .8);
     } else if (s.mode === 'bomb') p.money = Math.min(9000, p.money + 200);
   }
-  function strike(s, attacker, a, damage) {
+  function strike(s, attacker, a, damage, secondary) {
     if (a.dead || a.team === attacker.team) return;
     const p = s.player;
-    if (attacker === p) { p.hit = .15; sound('hit'); }
+    if (attacker === p && !secondary) { p.hit = .15; sound('hit'); }
     if (a === p) {
       p.hurtAngle = angle(p, attacker);
       p.hurtAt = s.time;
-      p.healed = 0;
       sound('hurt');
+    }
+    if (attacker.team === 2 && a.armor > 0) {
+      a.armor = 0;
+      a.flash = .12;
+      if (a === p) notice(s, '护甲抵挡了本次感染');
+      return;
     }
     if (attacker.team === 2 && (a.kind !== 'hero' || damage >= a.hp)) {
       infect(s, a, false);
       if (attacker === p) {
         p.infections++;
+        s.roundInfections++;
         credit(s, a);
       }
       return;
     }
     if (a.kind === 'mother' && a.protectedUntil - s.time > 1e-8) damage = Math.round(damage * .35);
-    if (a.shield && Math.cos(angle(a, attacker) - a.a) > .36 && attacker.weapon !== 'sniper') {
+    if (!secondary && a.shield && Math.cos(angle(a, attacker) - a.a) > .36 && attacker.weapon !== 'sniper') {
       const blocked = Math.min(a.shield, Math.round(.83 * damage));
       a.shield -= blocked;
       damage -= blocked;
@@ -509,7 +597,49 @@
     if (attacker === p) credit(s, a);
     if (a === p && s.mode === 'bomb') notice(s, '已阵亡 · 8 倍速观战', 8);
   }
-  function fire(s) {
+  // 溅射与持续伤害只进入扣血和奖励流程，不再次触发暴击、吸血和异常状态。
+  function upgradedHit(s, a, base, stats) {
+    const p = s.player, before = a.hp;
+    const crit = stats.crit > 0 && rand(s) < stats.crit;
+    const damage = Math.round(base * stats.damage * (crit ? 2 : 1));
+    if (crit) p.critFlash = .25;
+    strike(s, p, a, damage);
+    heal(p, (before - a.hp) * stats.leech);
+    if (!a.dead) {
+      if (stats.burn) a.burn = 2;
+      if (stats.poison) a.poison = 4;
+      if (stats.slow) a.slow = 2;
+    }
+    if (!stats.blast) return;
+    s.effects.push({ x: a.x, y: a.y, kind: 'blast', life: .32 });
+    for (const b of s.actors) {
+      if (b === a || b.dead || dist(a, b) > 2.6 || !visible(s.map, a, b)) continue;
+      strike(s, p, b, Math.round(damage * stats.blast), true);
+    }
+  }
+  function statuses(s, stats, dt) {
+    const p = s.player;
+    p.critFlash = Math.max(0, p.critFlash - dt);
+    for (let i = s.effects.length - 1; i >= 0; i--) {
+      const fx = s.effects[i];
+      fx.life -= dt;
+      if (fx.life <= 1e-8) s.effects.splice(i, 1);
+    }
+    heal(p, dt * (stats.regen + (s.time - p.hurtAt > 5 ? 9 : 0)));
+    for (const a of s.actors) {
+      if (a.dead || !(a.burn || a.poison || a.slow)) continue;
+      a.dotRemainder += stats.burn * Math.min(a.burn, dt) + stats.poison * Math.min(a.poison, dt);
+      a.burn = a.burn > dt + 1e-8 ? a.burn - dt : 0;
+      a.poison = a.poison > dt + 1e-8 ? a.poison - dt : 0;
+      a.slow = a.slow > dt + 1e-8 ? a.slow - dt : 0;
+      const damage = Math.floor(a.dotRemainder + 1e-8);
+      if (damage > 0) {
+        a.dotRemainder = Math.max(0, a.dotRemainder - damage);
+        strike(s, p, a, damage, true);
+      }
+    }
+  }
+  function fire(s, stats) {
     const p = s.player, w = weapons[p.weapon];
     if (p.cd > 0 || p.reload) return;
     if (w.mag && p.ammo <= 0) {
@@ -519,22 +649,29 @@
     }
     if (w.mag) p.ammo--;
     p.shot = .105;
-    p.cd = w.interval;
+    p.cd = stats ? w.interval / stats.haste : w.interval;
     sound(p.weapon);
     const a = acquire(s, p);
-    if (a) strike(s, p, a, Math.round(w.damage * (p.team === 2 ? 1 : s.buff)));
+    if (!a) return;
+    if (stats) upgradedHit(s, a, w.damage, stats);
+    else strike(s, p, a, Math.round(w.damage * (p.team === 2 ? 1 : s.buff)));
   }
-  function control(s, input, dt) {
+  function control(s, input, dt, stats) {
     const p = s.player;
     if (p.dead) return;
     p.a = wrap(p.a + (input.turn || 0));
     if (input.switchTo) equip(p, input.switchTo);
-    if (s.phase === 'buy') return;
     const melee = !weapons[p.weapon].mag;
     const speed = p.team === 2 ? 3.75 : input.aim && !melee ? 1.75 : melee ? 3.55 : 3.05;
-    const f = input.forward || 0, r = input.right || 0, stride = dt * speed / Math.max(1, Math.hypot(f, r));
+    const f = input.forward || 0, r = input.right || 0;
+    const slow = p.debuffs.slow > 0 ? .75 : 1;
+    const stride = dt * speed * slow * (stats ? stats.speed : 1) / Math.max(1, Math.hypot(f, r));
     const dx = Math.cos(p.a), dy = Math.sin(p.a);
     move(s.map, p, stride * (dx * f - dy * r), stride * (dy * f + dx * r));
+    if (s.barriers) {
+      if (p.team === s.attack) p.x = Math.min(p.x, s.barriers[0] - p.radius);
+      else p.x = Math.max(p.x, s.barriers[1] + p.radius);
+    }
     if (input.jump && !p.jump) p.vz = 2.6;
     p.vz -= 9 * dt;
     p.jump = Math.max(0, p.jump + p.vz * dt);
@@ -542,7 +679,7 @@
     if (input.reload) reload(p);
     if (p.reload) {
       const w = weapons[p.weapon];
-      p.reload += dt / w.load;
+      p.reload += dt * (stats ? stats.reload : 1) / w.load;
       if (p.reload >= 1) {
         const amount = Math.min(w.mag - p.ammo, p.reserve);
         p.ammo += amount;
@@ -550,16 +687,52 @@
         p.reload = 0;
       }
     }
-    if (input.fire && s.phase === 'fight' && !s.countdown) fire(s);
+    if (input.fire && s.phase === 'fight') fire(s, stats);
   }
 
-  function soldier(s, a, dt) {
+  // 玩家持续伤害独立于敌人身上的强化状态。直接伤害先扣护甲，尾伤扣生命。
+  function afflictions(s, dt) {
+    const p = s.player, debuffs = p.debuffs;
+    if (!(debuffs.burn || debuffs.poison || debuffs.slow)) return;
+    // 最后一名敌人本帧倒下时立即清场，不能同帧被尾伤反杀。
+    if (!s.actors.some(a => !a.dead)) return;
+    p.dotRemainder += 4 * Math.min(dt, debuffs.burn) + 2 * Math.min(dt, debuffs.poison);
+    for (const key of ['burn', 'poison', 'slow']) {
+      debuffs[key] = debuffs[key] > dt + 1e-8 ? debuffs[key] - dt : 0;
+    }
+    const damage = Math.floor(p.dotRemainder + 1e-8);
+    p.dotRemainder = debuffs.burn || debuffs.poison ? Math.max(0, p.dotRemainder - damage) : 0;
+    if (!damage) return;
+    p.hurtAt = s.time;
+    p.hp = Math.max(0, p.hp - damage);
+    if (!p.hp) p.dead = true;
+  }
+  function treat(s, medic) {
+    let patient = null;
+    for (const a of s.actors) {
+      if (a.dead || a === medic || a.team !== medic.team || a.hp >= a.maxHp) continue;
+      if (dist(medic, a) > 5 || !visible(s.map, medic, a)) continue;
+      if (!patient || a.hp / a.maxHp < patient.hp / patient.maxHp) patient = a;
+    }
+    if (!patient) return false;
+    const amount = Math.max(12, Math.min(36, Math.round(patient.maxHp * .18)));
+    patient.hp = Math.min(patient.maxHp, patient.hp + amount);
+    medic.a = angle(medic, patient);
+    medic.healTarget = patient.id;
+    medic.healFx = patient.healFx = .6;
+    medic.cd = 3.2;
+    return true;
+  }
+  function soldier(s, a, dt, stats) {
     const p = s.player, d = dist(a, p), ai = skill(s, a);
+    if (a.kind === 'medic' && a.cd <= 0 && treat(s, a)) return;
+    const spec = enemies[a.kind];
     const boss = a.kind === 'boss', drone = a.kind === 'drone', sniper = a.kind === 'sniper';
     const stop = sniper ? 14 : drone ? 4 : boss || a.kind === 'shield' ? 1.25 : 3.3;
-    const speed = (drone ? 2.1 : sniper ? .8 : boss ? 1.25 : 1.12) * ai.speed;
+    const pace = a.slow > 0 ? 1 - stats.slow : 1;
+    const speed = (drone ? 2.1 : sniper ? .8 : boss ? 1.25 : 1.12) * ai.speed * pace;
     const seen = visible(s.map, a, p), facing = a.a;
-    if (!seen || d > stop) walk(s, a, p, speed * dt);
+    if (!seen || (d > stop && !a.charge)) walk(s, a, p, speed * dt);
     if (!seen) { a.charge = 0; return; }
     a.a = angle(a, p);
     if (a.shield) {
@@ -569,19 +742,23 @@
       if (Math.abs(delta) > .48) return;
     }
     if (drone && d < 6) {
-      const drift = Math.sin(s.time * 2 + a.id) * 1.75 * dt;
+      const drift = Math.sin(s.time * 2 + a.id) * 1.75 * dt * pace;
       move(s.map, a, -Math.sin(a.a) * drift, Math.cos(a.a) * drift);
     }
-    if (d > (sniper ? 18 : 9) || a.cd > 0) return;
-    if (sniper) {
-      if (a.charge <= 0) { a.charge = ai.reaction; return; }
-      a.charge = Math.max(0, a.charge - dt);
+    if (d > (sniper ? 18 : 9)) { a.charge = 0; return; }
+    if (a.cd > 0) return;
+    if (sniper || spec.windup) {
+      if (a.charge <= 0) { a.charge = sniper ? ai.reaction : spec.windup; return; }
+      a.charge = a.charge > dt + 1e-8 ? a.charge - dt : 0;
       if (a.charge > 0) return;
     }
     a.shot = .14;
     a.cd = ((boss ? 1.12 : sniper ? 3.3 : 2.4) + rand(s) * .85) * ai.interval;
     const chance = (sniper ? .92 : d < 2 ? .88 : .62) * (p.jump > .18 ? .36 : 1);
-    if (rand(s) < Math.min(.97, chance * ai.accuracy)) strike(s, a, p, sniper ? 23 : boss ? 16 : drone ? 6 : 8);
+    if (rand(s) < Math.min(.97, chance * ai.accuracy)) {
+      strike(s, a, p, a.damage);
+      if (!p.dead && spec.effect) p.debuffs[spec.effect] = spec.duration;
+    }
   }
   // 低频索敌，开火前再核验一次遮挡。目标用数组下标存储，避免循环引用。
   function track(s, a, dt, ai) {
@@ -602,7 +779,7 @@
     return a.target === null ? null : s.units[a.target];
   }
   function tactic(s, a, dt) {
-    if (!s.bomb && a.team === s.attack && a.site !== s.route && s.timer < 68) a.site = s.route;
+    if (!s.bomb && a.team === s.attack && a.site !== s.route && FIGHT_SECONDS - s.timer > 12) a.site = s.route;
     const goal = s.bomb || s.map.sites[a.site];
     const ai = skill(s, a), target = track(s, a, dt, ai), d = target ? dist(a, target) : Infinity;
     if (s.operator === a.id) return;
@@ -610,7 +787,7 @@
     const hold = rush ? .73 + a.id % 4 * .31 : 1.3 + a.id % 3 * .7;
     if (dist(a, goal) > hold || !visible(s.map, a, goal)) {
       walk(s, a, goal, dt * (rush ? 1.94 : 2.1) * ai.speed);
-    } else if (!target && !s.bomb && a.team !== s.attack && s.timer < 75) {
+    } else if (!target && !s.bomb && a.team !== s.attack && FIGHT_SECONDS - s.timer > 5) {
       const other = s.map.sites[1 - a.site];
       if (s.units.some(b => !b.dead && b.team !== a.team && dist(b, other) < 6.5)) a.site = 1 - a.site;
     }
@@ -672,37 +849,50 @@
     s.timer = s.timer - dt < 1e-8 ? 0 : s.timer - dt;
     s.noticeTime -= dt;
     if (s.noticeTime <= 0) s.notice = '';
-    if (s.phase === 'between' && s.mode === 'bomb') {
-      if (s.timer <= 0) { s.round++; round(s); }
+    if (s.phase === 'between') {
+      if (s.timer <= 0) {
+        s.round++;
+        if (s.mode === 'bomb') round(s);
+        else bio(s);
+      }
       return;
     }
     for (const a of s.units) {
       a.flash = Math.max(0, a.flash - dt);
       a.shot = Math.max(0, a.shot - dt);
+      if (a.healFx > 0) {
+        a.healFx = a.healFx > dt + 1e-8 ? a.healFx - dt : 0;
+        if (!a.healFx) a.healTarget = null;
+      }
       a.cd = Math.max(0, a.cd - dt);
     }
     s.player.hit = Math.max(0, s.player.hit - dt);
-    control(s, input, dt);
-    if (s.phase === 'buy') {
-      if (s.timer <= 0) ready(s);
+    const stats = s.mode === 'survival' ? window.Growth.stats(s) : null;
+    if (stats) statuses(s, stats, dt);
+    control(s, input, dt, stats);
+    if (s.phase === 'buy' || s.phase === 'countdown') {
+      if (s.mode === 'bio') s.countdown = s.timer;
+      if (s.timer === 0) openBattle(s);
       return;
     }
     if (s.phase === 'fight' && !s.countdown) {
+      if (stats) afflictions(s, dt);
       for (const a of s.actors) {
+        if (stats && s.player.dead) break;
         if (a.dead) continue;
-        if (s.mode === 'survival') soldier(s, a, dt);
+        if (s.mode === 'survival') soldier(s, a, dt, stats);
         else if (s.mode === 'bomb') tactic(s, a, dt);
         else contagion(s, a, dt);
       }
       separate(s, dt);
     }
     recount(s);
-    if (s.mode === 'survival') survival(s, dt);
+    if (s.mode === 'survival') survival(s);
     else if (s.mode === 'bomb') detonate(s, input, dt);
-    else infection(s, input, dt);
+    else infection(s, input);
   }
   function step(s, input, dt) {
-    if (s.phase === 'end' || !(dt > 0) || !Number.isFinite(dt)) return;
+    if (s.phase === 'end' || frozen(s) || !(dt > 0) || !Number.isFinite(dt)) return;
     const fast = s.player.dead && s.phase === 'fight';
     const elapsed = dt * (fast ? 8 : 1), steps = Math.ceil(elapsed * 60);
     const first = input || {};
@@ -710,10 +900,11 @@
       aim: first.aim, use: first.use } : first;
     for (let i = 0; i < steps && s.phase !== 'end'; i++) {
       tick(s, i ? held : first, elapsed / steps);
-      if (fast && s.phase !== 'fight') break;
+      if (frozen(s) || (fast && s.phase !== 'fight')) break;
     }
   }
-  const Sim = window.Sim = { create: create, step: step, buy: buy, items: items, ready: ready,
+  const Sim = window.Sim = { create: create, step: step, buy: buy, items: items,
+    closeShop: closeShop, frozen: frozen, canBuy: canBuy,
     target: s => s.player.dead ? null : acquire(s, s.player),
-    weapons: weapons, onSound: null };
+    weapons: weapons, enemies: enemies, onSound: null };
 }());

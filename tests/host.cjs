@@ -62,7 +62,20 @@ async function main() {
     const state=()=>frame.evaluate(()=>JSON.parse(window.render_game_to_text()));
     await frame.waitForFunction(()=>typeof window.render_game_to_text==='function');
     assert.equal((await state()).screen,'home');
+    await frame.locator('#settings').tap();
+    assert.equal((await state()).screen,'settings');
+    assert.equal(await frame.locator('[data-move]').count(),9);
+    await frame.locator('[data-setting=flip]').tap();
+    await page.screenshot({path:path.join(out,'host-controls.png')});
+    await frame.locator('[data-setting=cancel]').tap();
+    assert.equal((await state()).screen,'home');
     await frame.locator('[data-mode="survival"]').tap();
+    await frame.locator('[data-cmd="intel"]').tap();
+    assert.equal(await frame.locator('button[data-enemy]').count(),10);
+    await frame.locator('[data-enemy="frost"]').tap();
+    assert.match(await frame.locator('#intelTip').innerText(),/25%/);
+    await page.screenshot({path:path.join(out,'host-intel.png')});
+    await frame.locator('header [data-cmd=back]').tap();
     await frame.locator('[data-cmd="start"]').tap();
     await frame.waitForFunction(()=>JSON.parse(window.render_game_to_text()).steps>5);
     await page.screenshot({path:path.join(out,'host-fight.png')});
@@ -70,9 +83,31 @@ async function main() {
     assert.equal((await state()).screen,'pause');
     await frame.locator('[data-cmd=home]').tap();
     assert.equal((await state()).screen,'home');
+    for (const mode of ['bomb','bio']) {
+      await frame.locator('[data-mode='+mode+']').tap();
+      if (mode==='bomb') {
+        await frame.locator('[data-value="20"]').tap();
+        await frame.locator('[data-value="isle"]').tap();
+      }
+      await frame.locator('[data-cmd="start"]').tap();
+      await frame.waitForFunction(()=>JSON.parse(window.render_game_to_text()).steps>5);
+      const started=await state();
+      assert.equal(started.phase,'buy');assert.equal(started.mode,mode);
+      assert.deepEqual(started.alive,mode==='bomb'?[20,20]:[12,0]);
+      assert.equal(Boolean(started.barriers),mode==='bomb');
+      await page.screenshot({path:path.join(out,'host-'+mode+'.png')});
+      await frame.locator('#special').tap();
+      assert.equal((await state()).screen,'shop');
+      await frame.locator('[data-good=armor]').tap();
+      assert.equal((await state()).player.armor,50);
+      await frame.locator('.shopFoot [data-cmd=back]').tap();
+      await frame.locator('#pause').tap();
+      await frame.locator('[data-cmd=home]').tap();
+      assert.equal((await state()).screen,'home');
+    }
     assert.deepEqual(errors,[]);
     if(blocked.size) console.log('External simulator requests blocked:',[...blocked]);
-    console.log('SDK ZIP load, start, combat, pause, return to lobby passed.');
+    console.log('SDK ZIP load, controls, field guide, all three modes, 20v20, barrier, shopping, pause and lobby passed.');
   } finally {
     if(browser) await browser.close();
     server.closeAllConnections();server.close();

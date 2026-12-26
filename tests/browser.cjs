@@ -16,7 +16,7 @@ const center=async (p,selector)=>{
   assert(b && b.width>0 && b.height>0,selector+' must be visible');
   return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};
 };
-async function open(browser,width,height,mobile,host) {
+async function open(browser,width,height,mobile,host,mockRanks=false) {
   const p=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile});
   p.setDefaultTimeout(5000);
   p.on('pageerror',e=>failures.push(String(e)));
@@ -25,6 +25,24 @@ async function open(browser,width,height,mobile,host) {
     window.xhs={launchOptions:{miniToolEnv:{}},miniTool:{
       async getLaunchOptions(){return {miniToolEnv:{buildVersion:9550000}};},
       async getWindowInfo(){return {safeArea:{top:22},menuButtons:{capsule:{bottom:47,width:110,height:36}}};}
+    }};
+  });
+  if(mockRanks) await p.addInitScript(()=>{
+    const records=Array.from({length:9},(_,i)=>({
+      wave:2+i,kills:5+6*i,map:i%2?'dock':'town',difficulty:'normal',score:150+160*i
+    }));
+    const calls=window.mockBoard={reads:0,cache:'',scores:[],writes:0};
+    window.xhs={launchOptions:{miniToolEnv:{buildVersion:9510000}},miniTool:{
+      async getStorage({key}) {return {errMsg:'getStorage:ok',data:key==='cat_strike.survival.v1'?JSON.stringify(records):''};},
+      async setStorage({data}) {calls.writes++;calls.cache=data;return {errMsg:'setStorage:ok'};},
+      async getRankList({board}){
+        calls.reads++;
+        if(board===1) throw {errCode:1005};
+        return {data:Array.from({length:12},(_,i)=>({rank:i+1,score:200-i*10,
+          nickname:i===0?'<b>用文本显示</b>':i===1?null:'测试队员'+(i+1)}))};
+      },
+      async getMyRank(){return calls.scores.length?{status:'EXACT',rank:13,score:calls.scores[0].score}:{status:'NO_SCORE'};},
+      async submitScore({board,score}) {calls.scores.push({board,score});return {score};}
     }};
   });
   await p.goto(entry);
@@ -43,6 +61,10 @@ async function assertFit(p) {
 async function desktop(browser) {
   const p=await open(browser,1280,720,false,false);
   await snap(p,'lobby');
+  await p.locator('#trophy').click();
+  assert.match(await p.locator('.rankFoot').innerText(),/仅本次打开/);
+  assert.equal(await p.locator('[data-rank=online]').count(),0);
+  await p.keyboard.press('Escape');
   await p.locator('.sound').click();
   assert.equal(await p.locator('.sound').getAttribute('data-ui'),'mute');
   await p.locator('.sound').click();
@@ -50,6 +72,13 @@ async function desktop(browser) {
   await p.keyboard.press('Escape');
   await p.locator('[data-mode=survival]').click();
   await assertFit(p);
+  await p.locator('[data-cmd=intel]').click();
+  assert.equal(await p.locator('[data-enemy]').count(),10);
+  assert.equal(await p.locator('[data-enemy] canvas').count(),10);
+  await snap(p,'enemies');await assertFit(p);
+  await p.locator('[data-enemy=medic]').click();
+  assert.match(await p.locator('#intelTip').innerText(),/绿色十字/);
+  await p.keyboard.press('Escape');
   assert.equal((await state(p)).config.difficulty,'normal');
   await p.locator('[data-value=easy]').click();
   await p.locator('[data-cmd=start]').click();
@@ -62,13 +91,9 @@ async function desktop(browser) {
   assert(kill.player.ammo<=13 && kill.player.money>=200);
   await p.keyboard.press('r');
   await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.ammo===15);
-  await p.keyboard.press('b'); await assertFit(p);
-  await p.locator('[data-good=ammo]').click();
-  const purchased=await state(p);
-  assert.equal(purchased.player.money,kill.player.money-150);
-  assert.equal(purchased.player.reserve,60);
-  await snap(p,'store');
   await p.keyboard.press('b');
+  assert.equal((await state(p)).screen,'battle');
+  assert(await p.locator('#buy').isDisabled());
   await p.keyboard.press('q');await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.weapon==='knife');
   await p.keyboard.press('1');await p.keyboard.press('Space');
   await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.jump>0);
@@ -83,7 +108,7 @@ async function desktop(browser) {
   assert.equal((await state(p)).screen,'pause');
   await p.locator('[data-cmd=home]').click();
   await p.close();
-  console.log('Desktop — aim, fire, credit, reload, ammo shop, movement, switch, jump, pause and help passed.');
+  console.log('Desktop — aim, fire, credit, reload, shop lock, movement, switch, jump, pause and help passed.');
 }
 async function touchBattle(browser,width,height,host) {
   const p=await open(browser,width,height,true,host);
@@ -113,6 +138,130 @@ async function touchBattle(browser,width,height,host) {
   await tap('[data-cmd=home]');await p.close();
   console.log('Touch —',width,height,'dual pointers, drag, jump, zoom, reload, switch, rotation and pause passed.');
 }
+async function shopping(browser) {
+  const p=await open(browser,844,390,true,true);
+  const tap=q=>p.locator(q).tap();
+  await tap('[data-mode=survival]');await tap('[data-value=easy]');await tap('[data-cmd=start]');
+  // A small keyboard player rotates until the reticle has a hit. All shots and rewards go through gameplay.
+  await p.evaluate(()=>{
+    const pressed=new Set();
+    function key(code,want) {
+      if(pressed.has(code)===want) return;
+      if(want) pressed.add(code); else pressed.delete(code);
+      window.dispatchEvent(new KeyboardEvent(want?'keydown':'keyup',{code,bubbles:true}));
+    }
+    function guard() {
+      const s=JSON.parse(render_game_to_text());
+      key('ArrowRight',s.phase==='fight' && !s.target);
+      key('KeyJ',s.phase==='fight' && s.target);
+      if(s.phase==='fight') requestAnimationFrame(guard);
+    }
+    guard();
+  });
+  await p.waitForSelector('[data-good=refresh]',{timeout:42000});
+  const arrival=await state(p);
+  assert.equal(arrival.phase,'buy');assert.equal(arrival.player.kills,5);
+  assert.equal(arrival.player.money,1300);assert.equal(arrival.timer,0);
+  assert.equal(await p.locator('#shopTimer').count(),0);
+  assert(await p.locator('.frozen').isVisible());
+  await assertFit(p);await snap(p,'store');
+  const offers=()=>p.locator('#goods button').evaluateAll(list=>list.map(b=>b.dataset.good));
+  const first=await offers();assert.equal(new Set(first).size,6);
+  await p.keyboard.down('w');
+  await p.waitForTimeout(10500);
+  await p.keyboard.up('w');
+  const still=await state(p);
+  assert.equal(still.screen,'shop');assert.equal(still.steps,arrival.steps);
+  assert.equal(still.time,arrival.time);assert.deepEqual(still.player,arrival.player);
+  await tap('[data-good=refresh]');
+  assert.equal((await state(p)).player.money,1200);
+  const changed=await offers();assert.notDeepEqual(first.slice().sort(),changed.slice().sort());
+  await tap('[data-good='+changed[0]+']');
+  const paid=await state(p);
+  assert.equal(paid.levels[changed[0]],1);
+  assert(await p.locator('[data-good='+changed[0]+']').isDisabled());
+  await tap('[data-shelf=build]');await assertFit(p);
+  assert.equal(await p.locator('.perk.active').count(),1);
+  await snap(p,'inventory');
+  await tap('[data-shelf=weapons]');await assertFit(p);await snap(p,'gear');
+  await tap('[data-good=armor]');
+  assert.equal((await state(p)).player.armor,50);
+  await tap('[data-shelf=growth]');
+  assert.deepEqual(await offers(),changed);
+  assert.equal((await state(p)).steps,arrival.steps);
+  await tap('.shopFoot [data-cmd=back]');
+  await p.keyboard.press('b');
+  assert.equal((await state(p)).phase,'countdown');
+  for(const n of [3,2,1]) {
+    await p.waitForFunction(n=>document.getElementById('waveSeconds').textContent===String(n),n);
+    const wait=await state(p);
+    assert.equal(wait.screen,'battle');assert.equal(wait.alive[1],0);
+    assert(await p.locator('#waveLaunch').isVisible());
+    if(n===3) await snap(p,'countdown');
+  }
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).wave===2);
+  const next=await state(p);
+  assert.equal(next.screen,'battle');assert.equal(next.phase,'fight');
+  assert(next.time-arrival.time>=2.999 && next.time-arrival.time<3.4);
+  assert(await p.locator('#waveLaunch').isHidden());
+  assert.equal(next.levels[changed[0]],1);assert.equal(next.player.money,paid.player.money-500);
+  await p.keyboard.press('b');assert.equal((await state(p)).screen,'battle');
+  await tap('#pause');await tap('[data-cmd=build]');await assertFit(p);await snap(p,'growth');
+  assert.equal(await p.locator('.perk.active').count(),1);
+  await tap('header [data-cmd=back]');await tap('[data-cmd=home]');
+  await tap('[data-mode=survival]');await tap('[data-cmd=start]');
+  assert.equal((await state(p)).levels[changed[0]],0);
+  await p.close();
+  console.log('Survival — cleared five enemies, 10.5s frozen shop, six cards, refresh, buy, manual close, 3-2-1 and reset passed.');
+}
+async function leaderboard(browser) {
+  const p=await open(browser,390,844,true,false,true);
+  const tap=q=>p.locator(q).tap();
+  const calls=()=>p.evaluate(()=>window.mockBoard);
+  const close=()=>tap('header [data-cmd=back]');
+  await tap('#trophy');await assertFit(p);await snap(p,'ranks-portrait');
+  assert.equal(await p.locator('.rankLine:not(.titles)').count(),5);
+  await tap('[data-rank=next]');assert.equal(await p.locator('.rankLine:not(.titles)').count(),4);
+  await tap('[data-rank=prev]');assert.equal((await calls()).reads,0);
+  await tap('[data-rank=hard]');await p.waitForSelector('.noScores');
+  await close();assert.equal((await state(p)).screen,'home');
+  await tap('[data-mode=survival]');await tap('[data-value=hard]');
+  await tap('#panel [data-cmd=ranks]');await close();
+  assert.equal((await state(p)).screen,'setup');
+  assert.equal((await state(p)).config.difficulty,'hard');
+  await tap('[data-cmd=start]');
+  await p.keyboard.down('j');
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.kills>0);
+  await p.keyboard.up('j');
+  await p.waitForSelector('.scoreStrip',{timeout:36000});
+  await assertFit(p);await snap(p,'end');
+  const points=Number(await p.locator('.scoreStrip b').textContent());
+  assert(points>=10);
+  await tap('#panel [data-cmd=ranks]');assert.equal(await p.locator('.recent').count(),1);
+  assert.equal((await calls()).writes,1);assert.equal((await calls()).scores.length,0);
+  await tap('[data-rank=online]');await p.waitForSelector('[data-rank=submit]');
+  await assertFit(p);await snap(p,'ranks-public-test');
+  assert.equal(await p.locator('.global b').count(),0);
+  assert.match(await p.locator('.global').innerText(),/匿名玩家/);
+  await tap('[data-rank=normal]');assert.equal(await p.locator('[data-rank=submit]').count(),0);
+  await tap('[data-rank=hard]');await p.waitForSelector('[data-rank=submit]');
+  assert.equal((await calls()).scores.length,0);
+  await tap('[data-rank=submit]');await p.getByText(/提交成功/).waitFor();
+  assert.deepEqual((await calls()).scores,[{board:3,score:points}]);
+  assert.match(await p.locator('.rankFoot').innerText(),/13/);
+  await close();await tap('#panel [data-cmd=ranks]');await tap('[data-rank=online]');
+  await p.getByText(/提交成功/).waitFor();
+  assert.equal(await p.locator('[data-rank=submit]').count(),0);
+  assert.equal((await calls()).writes,1);
+  await tap('[data-rank=easy]');await p.waitForSelector('[data-rank=online]',{state:'detached'});
+  assert.match(await p.locator('.rankFoot').innerText(),/未授权/);
+  assert.doesNotMatch((await calls()).cache,/昵称|测试队员|用文本显示/);
+  await close();await tap('[data-cmd=home]');
+  await p.setViewportSize({width:844,height:390});await tap('#trophy');
+  await tap('[data-rank=normal]');await assertFit(p);await snap(p,'ranks');
+  await p.close();
+  console.log('Ranking — natural end, persistence, pagination, opt-in, exactly once and denied host fallback passed using local mocks.');
+}
 async function matrix(browser) {
   const p=await open(browser,844,390,true,true);
   const tap=q=>p.locator(q).tap();
@@ -120,21 +269,49 @@ async function matrix(browser) {
     await tap('[data-mode=bomb]');
     for(const n of [level,size,side,id]) await tap('[data-value="'+n+'"]');
     await assertFit(p);await snap(p,'config-'+size);
-    await tap('[data-cmd=start]');await assertFit(p);
+    await tap('[data-cmd=start]');
     const init=await state(p);
     assert.equal(init.difficulty,level);assert.deepEqual(init.alive,[size,size]);assert.equal(init.phase,'buy');
+    assert.equal(init.screen,'battle');
+    assert(init.timer>8 && init.timer<=10);
+    assert.equal(init.barriers[0],8);
+    await snap(p,'gate-'+size);
+    if(size===5) {
+      await p.keyboard.down('w');await p.keyboard.press('Enter');await p.keyboard.press('Space');
+      await p.waitForFunction(()=>JSON.parse(render_game_to_text()).time>2);
+      await p.keyboard.up('w');
+      const held=await state(p);
+      assert.equal(held.phase,'buy');
+      assert(held.player.x>7.7 && held.player.x<8);
+    }
+    await tap('#special');await assertFit(p);
     await tap('[data-good=armor]');await snap(p,'buy-'+size);
-    await tap('[data-cmd=ready]');await p.waitForTimeout(240);
+    await tap('.shopFoot [data-cmd=back]');
+    assert.equal((await state(p)).phase,'buy');
+    await tap('#buy');
+    await p.waitForFunction(()=>JSON.parse(render_game_to_text()).phase==='fight',null,{timeout:18000});
     const fight=await state(p);
-    assert.equal(fight.phase,'fight');assert.equal(fight.player.armor,50);assert.equal(fight.player.money,300);
+    assert.equal(fight.screen,'battle');assert.equal(fight.player.armor,50);assert.equal(fight.player.money,300);
+    assert.equal(fight.barriers,null);assert(fight.timer>175 && fight.timer<=180);
+    assert(await p.locator('#buy').isDisabled());
+    await snap(p,'bomb-'+size);
     await tap('#pause');await tap('[data-cmd=home]');
   }
   await tap('[data-mode=bio]');await tap('[data-value=town]');await tap('[data-value=normal]');await tap('[data-cmd=start]');
   assert.deepEqual((await state(p)).alive,[12,0]);
-  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).alive[1]>0,null,{timeout:12000});
+  assert.equal((await state(p)).barriers,null);
+  await p.keyboard.down('w');
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.x>8.1);
+  await p.keyboard.up('w');
+  await tap('#buy');await tap('[data-good=mg]');await tap('[data-good=armor]');await assertFit(p);
+  assert.equal((await state(p)).player.weapon,'mg');
+  await snap(p,'bio-shop');
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).alive[1]>0,null,{timeout:18000});
+  const bio=await state(p);assert.equal(bio.screen,'battle');assert(bio.timer>175 && bio.timer<=180);
+  assert.equal(bio.alive[1],1);
   await snap(p,'bio');await tap('#pause');await tap('[data-cmd=home]');
   await p.close();
-  console.log('Teams — difficulty matrix, 5v5/10v10/20v20, both sides, purchase and random mother passed.');
+  console.log('Teams — 5v5/10v10/20v20, barriers, 10s buying, free bio movement, 180s clock and random mother passed.');
 }
 async function geometry(browser) {
   const p=await open(browser,390,844,true,true);
@@ -144,6 +321,16 @@ async function geometry(browser) {
     await p.waitForTimeout(50);
     await snap(p,'size-'+dims[0]);
     await assertFit(p);
+    await p.locator('header [data-cmd=back]').tap();
+    await p.locator('[data-mode=survival]').tap();
+    await assertFit(p);
+    const heights=await p.locator('.setup .row:last-child .big').evaluateAll(buttons=>buttons.map(b=>b.offsetHeight));
+    assert(Math.max(...heights)-Math.min(...heights)<3,'unwanted label wrap at '+dims);
+    if(dims[0]===390) await snap(p,'portrait-setup');
+    await p.locator('[data-cmd=intel]').tap();await assertFit(p);
+    await p.locator('[data-enemy=toxic]').tap();
+    assert.match(await p.locator('#intelTip').innerText(),/中毒 4 秒/);
+    await p.locator('header [data-cmd=back]').tap();
     await p.locator('header [data-cmd=back]').tap();
   }
   await p.locator('[data-mode=survival]').tap();await p.locator('[data-cmd=start]').tap();
@@ -163,7 +350,7 @@ async function run() {
   const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
   try {
     await desktop(b);await touchBattle(b,844,390,true);await touchBattle(b,390,844,false);
-    await matrix(b);await geometry(b);
+    await shopping(b);await leaderboard(b);await matrix(b);await geometry(b);
     assert.deepEqual(failures,[]);
   } finally {await b.close();}
 }

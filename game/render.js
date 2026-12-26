@@ -115,6 +115,76 @@
       }
     }
   }
+
+  // 光幕一格高，低于或等于所有墙面。按与墙体相同的相机射线检查遮挡。
+  const field = document.createElement('canvas'), fieldCtx = field.getContext('2d');
+  const gateTile = new Uint32Array(64 * 64);
+  let gateImage, gatePixels, gateStep = -1;
+  function hasGates(s) {
+    return s.mode === 'bomb' && s.phase === 'buy' && s.barriers && s.barriers.length === 2;
+  }
+  function updateGateTile(time) {
+    const tick = Math.floor(time * 16);
+    if (tick === gateStep) return;
+    gateStep = tick;
+    for (let y=0; y<64; y++) for (let x=0; x<64; x++) {
+      const edge = Math.min(y,63-y), col = Math.abs(32-x);
+      const line = (y + tick * 2) & 63;
+      // 青色玻璃、细网、双箭头和向上扫描的光带，颜色使用 ABGR 排列。
+      let rgb = 0x83cd7700;
+      if (!(x%16) || !(y%16)) rgb = 0xb0ffde10;
+      if (!(x%32) && !(y%16)) rgb = 0xcffffef1;
+      if (line < 5) rgb = line < 2 ? 0xb9fff089 : 0x99ffe70f;
+      const chevron = y - (col >> 1) + ((tick >> 1) & 3);
+      if (col<=12 && ((chevron>=21 && chevron<=26) || (chevron>=31 && chevron<=36))) {
+        rgb = (chevron%10) === 6 ? 0xe0ac6700 : 0xcafffec2;
+      }
+      if (edge < 8) rgb = ((199-edge*18)<<24) | 0xffdc21;
+      if (edge < 2) rgb = 0xf3ffffcd;
+      if (edge===3 && ((x+tick)%16)<10) rgb = 0xfbb36008;
+      if (x===0 || x===63) rgb = 0xacfbe617;
+      gateTile[y*64+x]=rgb;
+    }
+  }
+  function gates(s) {
+    if (!gateImage || field.width!==W || field.height!==H) {
+      field.width=W; field.height=H;
+      gateImage=fieldCtx.createImageData(W,H);
+      gatePixels=new Uint32Array(gateImage.data.buffer);
+    }
+    updateGateTile(s.time);
+    // 两道透光平面分别合成，透过第一道仍可看到另一道未被建筑挡住的区域。
+    const [a,b]=s.barriers;
+    const front=Math.abs(a-tx)<Math.abs(b-tx);
+    drawGate(s.map,front?b:a);
+    drawGate(s.map,front?a:b);
+  }
+  function drawGate(m,cut) {
+    let visible=false;
+    for (let x=0; x<W; x++) {
+      const lateral=(x-mid+.5)/focal;
+      const rx=dx-lateral*dy;
+      if (Math.abs(rx)<1e-6) continue;
+      const d=(cut-tx)/rx;
+      if (d<=.001 || d>=depth[x]-.0001) continue;
+      const hit=ty+d*(dy+lateral*dx);
+      // 跳过恰在实墙边缘或穿过箱子的幕段，防止斜视时出现亮边。
+      const row=m.grid[Math.floor(hit)];
+      if (!row || row[cut-1] || row[cut]) continue;
+      if (!visible) {gatePixels.fill(0);visible=true;}
+      const scale=focal/d, top=horizon-(1-eye)*scale;
+      const start=Math.max(0,Math.floor(top)), stop=Math.min(H,Math.ceil(top+scale));
+      const u=(Math.floor(hit*64)+24)&63, stride=64/scale;
+      for (let y=start,j=y*W+x; y<stop; y++,j+=W) {
+        const v=clamp(Math.floor((y-top)*stride),0,63);
+        gatePixels[j]=gateTile[(v<<6)+u];
+      }
+    }
+    if (visible) {
+      fieldCtx.putImageData(gateImage,0,0);
+      c.drawImage(field,0,0);
+    }
+  }
   function project(x, y, z) {
     const a = x - tx, b = y - ty, d = a * dx + b * dy;
     if (d < .09) return null;
@@ -132,8 +202,97 @@
     rect(x - n / 2, y - n * 1.6, n, n * 3, '#ffed78');
     rect(x - n / 2, y - n / 2, n, n, '#fff');
   }
+  // 三类状态分别占用左身、脚下和右肩。沿用角色被墙遮挡后的裁剪区。
+  function statusFX(a,left,top,side,time) {
+    const u=clamp(Math.floor(side/36),1,4), tick=Math.floor(time*14)+(a.id||0);
+    if (a.burn>0) {
+      for (let i=0;i<4;i++) {
+        const f=(tick+i*5)%13, x=left+side*(.12+(i%3)*.078);
+        const y=top+side*(.86-f*.034), n=f>7 ? u : u*2;
+        rect(x-n-u,y-n,n*2+u,n*2,'#bb3821');
+        rect(x-n,y-n*2,n*2,n*3,'#ff6726');
+        rect(x-n/2,y-n,n,n*2,'#ffef60');
+        if (f<7) rect(x,y-n*3,n,n,'#ff8433');
+      }
+    }
+    if (a.slow>0) {
+      for(let i=0;i<3;i++) {
+        const x=left+side*(.36+i*.16), y=top+side*.91;
+        const h=(4+(tick+i*4)%4)*u;
+        rect(x-2*u,y-h,4*u,h+u,'#1252a1');
+        rect(x-u,y-h-u,2*u,h+u,'#43e5ff');
+        rect(x-u,y-h-2*u,u,h*.65,'#e0ffff');
+        rect(x-2*u,y-u,4*u,u,'#2377eb');
+      }
+      rect(left+side*.32,top+side*.92,side*.42,u,'#65f8ff');
+    }
+    if (a.poison>0) {
+      for(let i=0;i<3;i++) {
+        const t=(tick+i*5)%16, x=left+side*(.8+(i%2)*.09), y=top+side*(.65-t*.037);
+        const n=t>10 ? u : 2*u;
+        rect(x-u,y-n-u,2*u,n*2+2*u,'#572392');
+        rect(x-n-u,y-u,n*2+2*u,2*u,'#572392');
+        rect(x-n,y-n,n*2,n*2,'#793fbc');
+        rect(x-u,y-n,2*u,n*2,'#94e63c');
+        rect(x-n,y-u,n*2,2*u,'#b3ff57');
+        rect(x-u,y-u,u,u,'#ffffff');
+      }
+    }
+  }
+  function eliteBadge(ctx,x,y,r) {
+    x=Math.round(x);y=Math.round(y);
+    for(let i=-r;i<=r;i++) {
+      const n=r-Math.abs(i);
+      ctx.fillStyle='#291833';ctx.fillRect(x-n-1,y+i,2*n+3,1);
+      if(n>0) {
+        ctx.fillStyle=i>0?'#ff9a1b':'#ffe346';
+        ctx.fillRect(x-n+1,y+i,2*n-1,1);
+      }
+    }
+    ctx.fillStyle='#fffdec';ctx.fillRect(x-1,y-2,3,4);
+    ctx.fillRect(x-2,y-1,5,2);
+  }
+  function healCross(x,y,u,color) {
+    const h=2*u;
+    rect(x-u-1,y-h-u-1,h+2,h*3+2,'#0b523e');
+    rect(x-h-u-1,y-u-1,h*3+2,h+2,'#0b523e');
+    rect(x-u,y-h-u,h,h*3,color);rect(x-h-u,y-u,h*3,h,color);
+    rect(x-u,y-u,h,h,'#f7ffe7');
+  }
+  function healFX(a,v,top,side) {
+    const t=clamp(1-a.healFx/.6,0,1), u=clamp(Math.round(side/35),1,3);
+    const casting=a.healTarget!=null;
+    const x=side*(.3-.1*t), y=top+side*(.46-.44*t);
+    healCross(v.x-x,y,u,casting?'#00ffd0':'#78ff75');
+    healCross(v.x+x,y-side*.19,Math.max(1,u-1),'#88ffb0');
+    const offset=a.kind==='elite'||a.charge>0 ? .29*side : 0;
+    healCross(v.x+offset,Math.max(5,top-10-side*.18*t),u,casting?'#00ffd0':'#78ff75');
+  }
+  const warning={
+    flamer:['#ff710e','#ffe453'],toxic:['#a24cfa','#bdff32'],frost:['#218cfd','#7cffff']
+  };
+  function elementFX(a,v,y,top,side,time) {
+    const [base,shine]=warning[a.kind];
+    const x=v.x-side*.31, cy=top+side*.73;
+    const power=clamp(1-a.charge/Sim.enemies[a.kind].windup,0,1);
+    const u=clamp(Math.floor(side/33),1,4), n=u*(a.shot>0?4:1+1.4*power);
+    // 蓄力时向枪口收拢，开火时散开。颜色与敌人及玩家状态栏相呼应。
+    const radius=clamp(side*.18,5,22)*(a.shot>0?1.2:1-power*.68);
+    for(let i=0;i<6;i++) {
+      const angle=time*6+i*tau/6;
+      rect(x+Math.cos(angle)*radius-u,cy+Math.sin(angle)*radius-u,u*2,u*2,i%2?base:shine);
+    }
+    rect(x-n*2,cy-n,n*4,n*2,base);rect(x-n,cy-n*2,n*2,n*4,base);
+    rect(x-n,cy-n,n*2,n*2,shine);rect(x-u,cy-u,u*2,u*2,'#ffffff');
+    if(a.charge<=0) return;
+    const h=Math.max(2,Math.floor(y-17));
+    rect(v.x-6,h,13,14,'#151c31');
+    rect(v.x-5,h+1,11,12,power>.7 && Math.floor(time*15)%2?shine:base);
+    rect(v.x-1,h+2,3,6,'#14182b');rect(v.x-1,h+9,3,2,'#14182b');
+    rect(v.x-6,h+12,Math.round(13*power),2,shine);
+  }
   function drawActor(a, v, time, viewer) {
-    const fixed = a.kind === 'boss' ? 1.5 : a.kind === 'mother' ? 1.09 : .89;
+    const fixed = a.kind === 'elite' ? .89*1.3 : a.kind === 'boss' ? 1.5 : a.kind === 'mother' ? 1.09 : .89;
     const side = Math.min(H * 2.1, Math.max(3, Math.round(v.scale * fixed)));
     const left = v.x - Math.floor(side / 2), right = left + side;
     if (right < 0 || left >= W) return;
@@ -163,8 +322,15 @@
         c.drawImage(sprite, left, top, side, side);
         c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
       }
-      if (a.shot > 0 && a.team !== 2) star(v.x - side * .29, top + side * .68, side * .11);
+      if (side>=12 && (a.burn>0 || a.slow>0 || a.poison>0)) statusFX(a,left,top,side,time);
       const y = top + (drone ? Math.round(side * .14) : 0) - 5;
+      if (a.healFx>0) healFX(a,v,top,side);
+      if (warning[a.kind] && (a.charge>0 || a.shot>0)) elementFX(a,v,y,top,side,time);
+      else if (a.shot > 0 && a.team !== 2) star(v.x - side * .29, top + side * .68, side * .11);
+      if (a.kind==='elite') {
+        const r=clamp(Math.round(side*.12),5,9);
+        eliteBadge(c,v.x,Math.max(r+1,y-r-3),r);
+      }
       if (side >= 12) {
         const w = clamp(Math.round(side * .6), 10, 54);
         rect(v.x - w / 2 - 1, y - 1, w + 2, 4, '#122038');
@@ -177,7 +343,7 @@
       }
       c.restore();
     }
-    if (a.charge > 0 && depth[v.x] > v.d) {
+    if (a.kind==='sniper' && a.charge > 0 && depth[v.x] > v.d) {
       const ex = v.x - side * .26, ey = top + side * .65;
       c.strokeStyle = 'rgba(252,36,56,' + (.95 - .5 * a.charge) + ')';
       c.lineWidth = 1; c.beginPath(); c.moveTo(ex,ey); c.lineTo(mid, H); c.stroke();
@@ -185,6 +351,34 @@
     }
   }
 
+  const rays = Array.from({length:20},(_,i)=>[Math.cos(i*tau/20),Math.sin(i*tau/20)]);
+  function blastFX(effect,v) {
+    const t=clamp(1-effect.life/.32,0,1);
+    const radius=clamp(v.scale*.86,9,H*.53);
+    const size=clamp(Math.ceil(v.scale*.055*(1-t)),1,7);
+    const span=Math.ceil(radius*1.17+size*3);
+    let x=Math.max(0,v.x-span), end=Math.min(W,v.x+span);
+    // 逐列合并可见区，爆炸中心被遮挡时仍保留墙边露出的部分。
+    c.save();c.beginPath();
+    while(x<end) {
+      if(depth[x]<=v.d) {x++;continue;}
+      const first=x++;
+      while(x<end && depth[x]>v.d) x++;
+      c.rect(first,0,x-first,H);
+    }
+    c.clip();
+    c.globalAlpha=clamp((1-t)*2.5,0,1);
+    if(t<.34) star(v.x,v.y,radius*(.15+t*.42));
+    const r=radius*(.18+.82*(2*t-t*t));
+    for(let i=0;i<rays.length;i++) {
+      const a=rays[i], offset=r*(i%2 ? 1 : .91);
+      const px=v.x+offset*a[0], py=v.y+offset*a[1]-.1*radius*t;
+      rect(px-size,py-size,size*2,size*2,'#f4571f');
+      rect(px-size,py-size,size,size,i%3 ? '#fff9a2' : '#ffbe29');
+      if(i%4===0) star(px,py,size);
+    }
+    c.restore();
+  }
   function bursts(s) {
     if (lastId !== s.map.id || lastTime > s.time || lastWave !== s.wave || lastRound !== s.round) {
       particles = []; marks.clear();
@@ -274,6 +468,16 @@
       for (let i=4;i<=8;i++) for (const a of [-1,1]) for (const b of [-1,1])
         rect(mid+a*i,horizon+b*i,2,2,'#ff5239');
     }
+    if(p.critFlash>0) {
+      const offset=Math.round(8+6*clamp(p.critFlash/.25,0,1));
+      for(const a of [-1,1]) for(const b of [-1,1]) {
+        const x=mid+a*offset, y=horizon+b*offset;
+        rect(x-(a>0?5:1),y-1,7,3,'#8f3325');
+        rect(x-1,y-(b>0?5:1),3,7,'#8f3325');
+        rect(x-(a>0?5:0),y,6,1,'#ffdf36'); rect(x,y-(b>0?5:0),1,6,'#ffdf36');
+        rect(x-1,y-1,2,2,'#fffede');
+      }
+    }
     if (p.flash > 0) {
       const angle = p.hurtAngle - p.a;
       c.lineWidth = 4; c.strokeStyle = '#ff5239'; c.beginPath();
@@ -291,14 +495,29 @@
     const viewer = p.dead ? (s.actors.find(a=>!a.dead && a.team===p.team) || p) : p;
     const zoom = aim && !p.dead && !p.reload && Sim.weapons[p.weapon].mag ? (p.weapon==='sniper' ? 2.75 : 1.43) : 1;
     scene(s.map,viewer,zoom,s.mode);
-    const queue = [];
+    const queue = [], far = [], buying=hasGates(s);
     for (const a of s.actors) {
       if (a.dead || a === viewer) continue;
       const v = project(a.x,a.y,0);
-      if (v && v.x > -v.scale && v.x < W + v.scale) queue.push([a,v]);
+      if (!v || v.x<=-v.scale || v.x>=W+v.scale) continue;
+      if (buying && s.barriers.some(cut => (a.x-cut)*(viewer.x-cut)<0)) far.push([a,v]);
+      else queue.push([a,v]);
+    }
+    if (buying) {
+      far.sort((a,b)=> b[1].d-a[1].d);
+      for (const pair of far) drawActor(pair[0],pair[1],s.time,viewer);
+      gates(s);
+    }
+    if(s.mode==='survival' && s.effects) for(const e of s.effects) {
+      if(e.kind!=='blast'||e.life<=0) continue;
+      const v=project(e.x,e.y,.44);
+      if(v && v.x>-v.scale && v.x<W+v.scale) queue.push([e,v]);
     }
     queue.sort((a,b)=> b[1].d-a[1].d);
-    for (const pair of queue) drawActor(pair[0],pair[1],s.time,viewer);
+    for (const pair of queue) {
+      if(pair[0].kind==='blast') blastFX(pair[0],pair[1]);
+      else drawActor(pair[0],pair[1],s.time,viewer);
+    }
     bursts(s);
     if (s.mode === 'bomb') beacons(s);
     if (!p.dead) gunAndSight(s,zoom>1,moving);
@@ -315,6 +534,13 @@
       if (m.grid[y][x]) ctx.fillRect(Math.floor(x*k),Math.floor(y*k),Math.ceil(k),Math.ceil(k));
     }
     if (s.mode === 'bomb') {
+      if (hasGates(s)) for (const cut of s.barriers) {
+        const x=Math.round(cut*k), len=Math.round((m.h-2)*k);
+        ctx.fillStyle='#052b5d'; ctx.fillRect(x-2,k,5,len);
+        ctx.fillStyle='#00e8ff'; ctx.fillRect(x-1,k,3,len);
+        ctx.fillStyle='#f4ffff';
+        for (let i=Math.floor(s.time*18)%9; i<=len-3; i+=9) ctx.fillRect(x-1,i+k,3,3);
+      }
       ctx.font = '20px Fusion, sans-serif'; ctx.textAlign = 'center';
       for (const site of m.sites) {
         ctx.fillStyle = s.bomb && s.bomb.name === site.name ? '#ff634d' : '#ffde47';
@@ -323,6 +549,7 @@
     }
     for (const a of s.actors) {
       if (a.dead) continue;
+      if (a.kind==='elite') {eliteBadge(ctx,a.x*k,a.y*k,6);continue;}
       const r = a.kind === 'boss' || a.kind === 'mother' ? 5 : 3;
       ctx.fillStyle = a.team===p.team ? '#53eaff' : (a.team===2 ? '#a5fe46' : '#ff6459');
       ctx.fillRect(a.x*k-r,a.y*k-r,r*2,r*2);

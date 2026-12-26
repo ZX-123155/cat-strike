@@ -136,10 +136,124 @@
     r(orange,x+1,y+9,7,10); r(gold,x+2,y+9,4,10);
     r(white,x+2,y+10,2,8); r(sun,x+1,y+20,7);
   }
+  // 生存专精。保持 32 格轮廓，缩到手机上的商店按钮时仍能区分形状。
+  const upgrades={
+    speed({r,b,l,p}) {
+      p(ink,[2,21,11,6,20,8,21,15,30,19,31,27,3,27]);
+      p(navy,[4,21,12,9,18,10,19,17,28,20,29,24,5,24]);
+      p(teal,[6,20,13,10,18,11,18,17,26,20,26,22,6,22]);
+      r(white,5,23,24,2); r(ice,22,20,6,2);
+      l(ink,14,15,19,13,2); l(ink,16,18,20,16,2);
+      p(ink,[0,3,13,6,15,11,11,18,5,18,2,13,3,11,0,8]);
+      p(white,[2,6,11,8,13,11,10,16,6,16,4,12,8,13,3,10]);
+      r(ice,7,14,4,2); r(gold,20,5,7,2); r(orange,23,9,7,2);
+    },
+    crit({r,b,l,p}) {
+      b(ink,1,5,26,26,8); b(rose,3,7,22,22,7); b(red,3,7,21,20,6);
+      b(white,6,10,16,16,5); b(red,9,13,10,10,3); b(white,12,16,4,4);
+      l(ink,12,16,24,4,5); p(ink,[19,8,27,0,27,5,32,5,25,13,20,13]);
+      l(gold,14,16,24,6,2); p(orange,[21,8,25,4,25,7,29,7,24,11,21,11]);
+      l(sun,16,14,24,6); r(white,7,10,3,2);
+    },
+    regen({r,b}) {
+      b(ink,8,1,16,9,2);r(steel,10,3,12,4);r(ice,11,3,9,2);
+      b(ink,4,8,24,23,5);b(jade,6,10,20,19,4);b(grass,6,10,19,16,4);
+      b(lime,7,10,17,5,2);r(mint,10,11,10,2);r(white,8,14,2,3);
+      r(jade,13,14,6,13);r(jade,10,17,12,6);
+      r(white,14,14,4,12);r(white,10,18,12,4);
+      r(lime,26,3,6,2);r(lime,28,1,2,6);
+    },
+    health({r,b,p}) {
+      p(ink,[1,9,6,4,12,4,16,8,20,4,26,4,31,9,31,16,17,30,15,30,1,16]);
+      p(rose,[3,10,7,6,12,6,16,10,20,6,25,6,29,10,29,15,16,28,3,15]);
+      p(red,[3,10,7,6,12,6,16,10,20,6,25,6,28,9,26,15,14,24,3,14]);
+      r(pink,6,8,6,4);r(white,7,8,4,2);r(white,5,10,2,3);
+      b(ink,18,15,14,14,4);b(orange,20,17,10,10,3);
+      r(white,24,18,2,8);r(white,21,21,8,2);
+    },
+    damage({r,b,l}) {
+      // 飞拳，前端指节与护腕分色。
+      b(ink,2,12,13,15,2); b(steel,4,14,10,11); r(white,5,15,3,8);
+      b(ink,8,5,22,21,6);b(rose,10,7,18,17,4);b(red,10,7,17,14,4);
+      for(let i=0;i<3;i++){
+        const x=i===1?21:19, y=4+i*6;
+        b(ink,x-2,y,11,9,3);b(rust,x,y+2,7,5);r(orange,x+1,y+2,5,3);r(sun,x+2,y+2,3);
+      }
+      b(ink,10,15,13,10,3);b(orange,12,17,9,6);r(gold,13,17,6,2);
+      l(gold,3,4,6,7,2);r(orange,1,9,4,2);
+    },
+    blast({p,r}) {
+      p(ink,[1,4,12,9,16,0,20,9,31,4,26,14,32,19,23,21,26,31,16,26,6,31,9,21,0,19,6,14]);
+      p(red,[5,8,13,12,16,5,19,12,27,8,23,15,28,18,21,20,23,27,16,23,9,27,11,20,4,18,9,15]);
+      p(gold,[9,12,14,14,16,8,18,14,24,12,20,16,24,18,19,19,20,24,16,21,11,24,13,19,8,18,12,16]);
+      r(white,14,15,5,5);r(orange,2,24,3,3);r(gold,23,2,3,3);
+    },
+    burn({p,b,r}) {
+      p(ink,[3,18,10,7,10,13,15,8,14,0,22,6,25,14,29,10,30,22,24,30,11,31,3,24]);
+      p(red,[5,19,8,14,8,18,17,9,17,4,21,8,24,18,28,15,28,22,23,28,11,29,5,23]);
+      p(orange,[7,21,11,17,12,20,18,10,21,18,21,21,25,19,24,26,20,29,12,29,7,24]);
+      p(gold,[10,22,14,23,17,16,22,24,19,29,13,29]);
+      b(sun,14,23,5,6,2);r(white,15,25,2,3);b(orange,4,4,4,5);r(gold,26,5,2,3);
+    },
+    slow({r,b,l}) {
+      const blue='#1281da', cyan='#67eeff';
+      for(const size of [5,3]) {
+        const a=size===5 ? 13 : 14, col=size===5 ? ink : cyan;
+        for(let n=0;n<6;n++) {
+          const angle=Math.PI*(n/3-.5),x=Math.cos(angle),y=Math.sin(angle);
+          l(col,a,a,a+13*x,a+13*y,size);
+          for(const k of [-1,1]) l(col,a+7*x,a+7*y,a+11*x+k*4*y,a+11*y-k*4*x,size);
+        }
+      }
+      r(white,15,3,1,26);
+      l(blue,4,9,26,21);l(blue,4,21,26,9);
+      b(ink,10,10,12,12,4);b(cyan,12,12,8,8,3);r(white,14,14,4,4);
+    },
+    poison({b,r}) {
+      const purple='#793ecc', lilac='#c789ff';
+      b(ink,2,7,28,20,6); b(ink,8,20,16,11,2);
+      b(purple,4,9,24,16,5); b(lilac,5,9,21,12,5); r(purple,10,21,12,8);
+      for(const x of [7,18]) {b(ink,x,14,7,7,2);r(lime,x+2,16,3,3);}
+      b(ink,14,21,4,4);r(white,8,12,4,2);
+      for(const x of [11,15,19]) r(white,x,26,2,3);
+      b(ink,20,0,8,8,2);b(lime,22,2,4,4);r(white,22,2,2,2);
+      b(ink,10,1,5,5);r(grass,11,2,3,3);
+    },
+    haste({r,p}) {
+      for(let i=0;i<3;i++) {
+        const x=i===1?13:7, y=3+i*9;
+        p(ink,[x,y,x+13,y,x+19,y+4,x+13,y+9,x,y+9]);
+        p(orange,[x+2,y+2,x+12,y+2,x+16,y+4,x+12,y+7,x+2,y+7]);
+        r(gold,x+2,y+2,9,3);r(white,x+4,y+2,6);
+        r(brown,x+3,y+2,1,5);r(rose,x+11,y+2,1,5);
+        r(teal,1,y+3,x-2,2);r(navy,x-5,y+6,4);
+      }
+    },
+    leech({p,b,r}) {
+      p(ink,[2,6,30,6,30,12,25,23,20,12,12,12,7,23,2,12]);
+      r(rose,4,8,24,3);r(red,5,8,21,2);
+      for(const x of [7,25]) {
+        p(ice,[x-3,11,x+3,11,x,19]);r(white,x-2,11,3,3);
+      }
+      p(ink,[16,11,23,22,23,27,19,31,13,31,9,27,9,22]);
+      p(rose,[16,15,21,22,21,26,18,29,14,29,11,26,11,22]);
+      b(red,11,21,8,6,2);r(pink,14,19,4,3);r(white,13,22,2,3);
+      r(pink,12,3,8,2);
+    },
+    reload(d) {
+      const {p,b,r}=d;
+      b(ink,2,2,28,28,8);b(jade,4,4,24,24,7);b(teal,4,4,23,22,6);
+      b(ink,8,8,16,16,5); cartridge(d,11,5);
+      p(ink,[18,9,31,2,31,17,19,12]);p(teal,[21,10,29,6,29,14]);
+      p(ink,[1,15,13,21,1,30]);p(teal,[3,18,10,21,3,26]);
+      r(white,5,10,2,4);r(white,24,17,2,4);
+    }
+  };
   function icon(id) {
     if (icons[id]) return icons[id];
     const c=canvas(32), d=pen(c), {r,b}=d;
-    if (id==='survival'||id==='armor') shieldIcon(d,id==='survival');
+    if (Object.prototype.hasOwnProperty.call(upgrades,id)) upgrades[id](d);
+    else if (id==='survival'||id==='armor') shieldIcon(d,id==='survival');
     else if (id==='bomb') bombIcon(d);
     else if (id==='bio') infected(d,0,false);
     else if (id==='ammo') {
@@ -287,6 +401,116 @@
       b(ink,x,30,6,5); r(friendly?orange:steel,x+1,31,4,2);
     }
   }
+  // 特种兵共用玩具兵的身体比例，靠背包、头盔、面罩和配色区分。
+  const specialistColors={medic:'#11cf97',flamer:'#ff6e1d',elite:gold,toxic:'#b35cfe',frost:'#4de8ff'};
+  function tank(d,x,fill,light,shade) {
+    const {b,r}=d;
+    b(ink,x+2,9,6,6);r(steel,x+3,10,4,2);
+    b(ink,x,12,10,20,3);b(shade,x+2,14,6,16,2);
+    r(fill,x+2,16,5,12);r(light,x+2,16,2,10);
+    for(const y of [17,25]) {r(ink,x+1,y,8,3);r(steel,x+2,y,6);r(white,x+2,y,2);}
+  }
+  function visor(d,lens) {
+    const {b,r,l}=d;
+    b(ink,7,12,26,15,5);b(navy,9,13,22,11,3);
+    b(night,10,15,20,8,2);r(steel,12,14,16);
+    l(lens,12,16,17,18,2);l(lens,21,18,26,16,2);
+    r(white,13,16,2);r(white,25,16,2);
+    b(ink,15,21,10,6);r(steel,17,22,6);
+    for(const x of [17,19,21]) r(navy,x,23,1,2);
+  }
+  function medic(d) {
+    const {b,r}=d, green=specialistColors.medic;
+    b(ink,0,13,40,20,4);b(jade,2,15,36,16,3);b(green,2,15,35,12,2);
+    for(const x of [2,32]) {
+      r(mint,x+1,16,4,2);r(white,x,21,6,2);r(white,x+2,19,2,6);
+    }
+    visor(d,teal);
+    b(ink,6,2,28,15,6);b(ice,8,4,24,10,5);b(white,9,4,20,9,4);
+    b(ink,5,11,30,5,2);r(green,7,12,26,2);r(jade,7,14,26);
+    b(ink,13,1,14,15,3);b(white,14,2,12,13,2);
+    r(jade,15,6,10,4);r(jade,18,3,4,10);
+    r(green,15,6,10,3);r(green,18,3,3,9);
+    for(const x of [2,32]) {r(white,x,21,6,2);r(white,x+2,19,2,6);}
+  }
+  function flamer(d) {
+    const {b,r,p}=d;
+    for(const x of [0,30]) tank(d,x,red,pink,rose);
+    visor(d,sun);
+    b(ink,7,4,26,12,5);b(rose,9,6,22,8,3);b(red,9,6,20,6,3);
+    r(pink,12,7,10,2);r(ink,8,12,24,3);r(orange,10,12,20,2);
+    p(ink,[12,11,14,4,16,6,20,0,24,5,26,3,28,11,25,15,15,15]);
+    p(orange,[14,11,15,8,17,9,20,3,24,9,25,7,26,11,24,14,16,14]);
+    p(sun,[17,12,20,7,23,12,22,14,18,14]);
+    for(const x of [8,26]) {
+      b(ink,x,20,6,7);r(red,x+1,21,4,4);r(gold,x+1,21,4);
+    }
+    r(orange,17,23,6,2);r(ink,19,23,2,2);
+  }
+  function elite(d) {
+    const {b,r,p,l}=d;
+    visor(d,red);
+    b(ink,6,3,28,14,6);b(rust,8,5,24,10,4);b(gold,9,5,20,8,4);
+    r(sun,13,5,12,2);r(ink,9,12,22,3);r(orange,11,12,18);
+    p(ink,[4,3,15,8,20,2,25,8,36,3,34,13,23,16,20,19,17,16,6,13]);
+    p(orange,[6,6,16,10,20,5,24,10,34,6,32,12,22,14,20,17,18,14,8,12]);
+    l(sun,7,7,16,11,2);l(sun,22,11,31,7,2);
+    p(ink,[20,4,25,10,20,16,15,10]);p(gold,[20,6,23,10,20,14,17,10]);
+    r(white,19,8,2,3);
+    for(const x of [3,26]) {
+      b(ink,x,18,11,14,3);b(rust,x+1,20,9,10,2);b(gold,x+2,20,7,8);
+      r(sun,x+2,21,6,2);r(white,x+3,20,3);
+      r(brown,x+2,25,7,2);r(orange,x+4,25,3,3);
+    }
+    l(gold,12,17,17,19,2);l(gold,21,19,26,17,2);
+    r(red,17,23,6,2);
+  }
+  function toxic(d) {
+    const {b,r}=d, purple='#623792',orchid=specialistColors.toxic;
+    for(const x of [0,30]) tank(d,x,lime,mint,grass);
+    b(ink,6,3,28,25,7);b(purple,8,5,24,20,6);b(orchid,9,5,20,12,5);
+    r('#e5b8ff',14,6,9,2);r(white,13,7,3);
+    b(ink,9,12,22,14,5);
+    for(const x of [9,21]) {
+      b(ink,x,11,10,11,3);b(steel,x+1,12,8,8,2);b(jade,x+2,13,6,6);
+      b(lime,x+2,13,5,5);r(jade,x+4,14,2,3);r(white,x+3,13,2,2);
+      b(ink,x+1,20,8,7,2);r(orchid,x+2,21,6,4);r(purple,x+3,22,4,2);
+    }
+    b(ink,15,18,10,10,3);b(navy,16,19,8,8,2);
+    for(const y of [20,22,24]) r(lime,18,y,4);
+    b(ink,28,1,5,5);r(lime,29,2,3,3);r(white,29,2,1);
+    b(lime,33,5,3,3);
+  }
+  function frost(d) {
+    const {p,b,r,l}=d, blue='#207de3',cyan=specialistColors.frost;
+    visor(d,cyan);
+    b(ink,7,5,26,12,4);b(blue,9,7,22,8,3);
+    for(const x of [6,19,32]) {
+      const y=x===19?0:3, offset=x===19?0:x<19?-4:4;
+      p(ink,[x+offset,y,x+7,11,x+4,16,x-4,16,x-5,11]);
+      p(cyan,[x+offset,y+3,x+5,11,x+3,14,x-3,14,x-3,11]);
+      p(blue,[x+offset,y+3,x+5,11,x+3,14,x,14]);
+      l(white,x+offset, y+4,x-2,11);
+    }
+    r(ice,9,12,22,2);r(blue,9,14,22);
+    for(const x of [2,27]) {
+      p(ink,[x+3,16,x+10,22,x+11,31,x,31,x,24]);
+      p(blue,[x+3,19,x+8,23,x+9,29,x+2,29,x+2,24]);
+      p(cyan,[x+3,19,x+7,23,x+5,28,x+2,25]);
+      l(white,x+3,20,x+3,24);
+    }
+    for(const x of [16,19,22]) r(cyan,x,22,2,4);
+  }
+  const specialists={medic,flamer,elite,toxic,frost};
+  function specialist(d,kind) {
+    const {r,b}=d,col=specialistColors[kind];
+    specialists[kind](d);
+    carriedGun(d,false,false);
+    r(col,15,29,10,2);r(white,17,29,4);
+    for (const x of [10,24]) r(col,x+1,31,4,2);
+    b(ink,3,26,8,8,2);b(col,4,27,6,6);r(ink,5,29,4,2);
+    if(kind==='medic') {r(white,5,29,4,2);r(white,6,28,2,4);}
+  }
   function mech(d) {
     const {b,r,l}=d;
     for (const x of [1,28]) {
@@ -333,7 +557,7 @@
     if (sprites[key]) return sprites[key];
     const c=canvas(40), g=c.getContext('2d'), d=pen(c), {b,r,l}=d;
     const bio=kind==='zombie'||kind==='mother', ally=team===0, big=kind==='boss';
-    const color=bio?grass:ally?navy:red;
+    const color=bio?grass:ally?navy:specialistColors[kind]||red;
     const lift=f%2;
     if (kind==='drone') {
       g.translate(0,[2,3,4,3][f]); copter(d,f);
@@ -347,6 +571,7 @@
     g.translate(0,lift);
     b(ink,7,23,26,12,3); b(color,9,24,22,9,2); r(night,13,26,14,8);
     if (big) mech(d);
+    else if (specialists[kind]) specialist(d,kind);
     else if (bio) {
       g.save(); g.translate(4,0); infected(d,0,kind==='mother'); g.restore();
       for (let i=0; i<2; i++) {
