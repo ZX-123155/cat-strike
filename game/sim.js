@@ -1195,7 +1195,9 @@
     }
     a.scan = null;
     report(s, a, p);
-    if (d > stop && !a.charge) advance(s, a, p, speed * dt, p.id);
+    // 收尾搜索使用直达路线。刚恢复视线时沿用它，避免在同一个墙角逐帧切到相反的侧翼路线。
+    const direct = s.alive[1] === 1 || (s.alive[1] === 2 && !a.waypoint);
+    if (d > stop && !a.charge) advance(s, a, p, speed * dt, direct ? null : p.id);
     else a.waypoint = null;
     a.a = angle(a, p);
     if (a.shield) {

@@ -7,7 +7,7 @@
 | 文件 | 负责的接口与约定 |
 | --- | --- |
 | `maps.js` | `Maps[id]` 提供地图、出生点、目标点及 `grid[y][x]`，零为空地，正数为墙。坐标向东为正 x，向南为正 y，朝东为 0，顺时针正弧度。`Textures` 按场景按需生成和复用贴图。 |
-| `ui-art.js`、`art.js` | `UIArt.populate(root)` 绘制界面图标。`Art.sprite(kind,frame,team,direction)` 提供角色，`Art.weapon(id,phase,recoil,aim)` 提供持枪图层，`Art.icon(id)` 提供物品及状态图标。 |
+| `ui-art.js`、`art.js` | `UIArt.populate(root)` 绘制界面图标。`Art.sprite(kind,frame,team,direction)` 提供角色，`Art.weapon(id,phase,recoil,aim,ammo)` 提供持枪图层，`Art.icon(id)` 提供物品及状态图标。 |
 | `growth.js` | `Growth.enemy(wave,kind)` 计算各波生命与攻击。`items`、`refreshCost`、`stats`、`levels`、`details` 读取本局商品与加成。以独立随机序列生成货架。 |
 | `sim.js` | `Sim.create(mode,mapId,size,side,seed,difficulty)` 创建状态。`Sim.step(s,input,dt)` 推进秒数，按最长 1/60 秒拆步。`Sim.target(s)` 沿准星中心线找目标，不消耗弹道随机数。`Sim.aimAt(s,a,zone)` 求目标部位的俯仰坡度。`Sim.spread(s.player)` 返回当前散布半角的正切。 |
 | `render.js` | `View.draw(s,width,height,aim,moving,quality)` 通过 Canvas 2D 射线投射绘制地面、墙体、角色与武器。`View.map(s)` 和 `View.preview(canvas,id,mode)` 绘制雷达与选图缩略图。 |

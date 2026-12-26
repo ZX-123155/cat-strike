@@ -6,6 +6,8 @@
 
 ![猫猫突击队的港口大厅](preview/lobby.png)
 
+当前下载包是 **1.2.1**，修正生存收尾时最后一名敌人在墙角反复折返的问题。需要复现上一版时可使用 [1.2.0 离线包](https://raw.githubusercontent.com/ZX-123155/xhs-cat-strike/1039d8220c474ff95c22dddd08691090ee0a1f57/dist/xhs-cat-strike.zip)。
+
 ## 开始玩
 
 下载上方 ZIP，完整解压后双击根目录的 `index.html`。源码目录可以直接打开 `game/index.html`，无需搭建服务器。手机竖屏打开时，大厅保持竖屏，战斗和设置自动横向显示。游戏内的 **?** 可查看操作。
@@ -43,7 +45,11 @@
 | --- | --- |
 | ![英雄觉醒](preview/awakening.png) | ![压制与生命提示](preview/suppression.png) |
 
-![榴弹与剑气在固定靶位下的战斗画面](preview/hero-fps.png)
+| 泡泡水族馆 · 榴弹枪 | 橘子球场 · 星辉重剑 |
+| --- | --- |
+| ![触屏发射榴弹](preview/natural-launcher.png) | ![触屏挥剑](preview/natural-blade.png) |
+
+[榴弹与剑气在固定靶位下的战斗画面](preview/hero-fps.png)
 
 ## 瞄准与地图
 

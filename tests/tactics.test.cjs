@@ -188,6 +188,23 @@ test('遮挡开局没有现成目标时，人类也会巡查、绕过遮挡并�
   }
 });
 
+test('暮光街市只剩侧翼毒雾兵时，不会因墙角视线切换一直打断蓄力', () => {
+  // 1.2.0 瞄头补给策略种子 3803520906，第 8 波末段。两格之间仅有一条很窄的斜射线。
+  const s = Sim.create('survival', 'market', 5, 'attack', 3803520906, 'normal');
+  step(s);
+  const a = s.actors[2];
+  for (const b of s.actors) if (b !== a) b.dead = true;
+  s.alive[1] = 1;
+  Object.assign(s.player, { x: 1.19, y: 19.8198 });
+  Object.assign(a, { id: 63, x: 6.5, y: 16.7203, kind: 'toxic', lane: 1, cd: 0,
+    routeKey: null, waypoint: null, trail: null, contact: null });
+  step(s, .6);
+  assert.equal(a.roundsFired, 0, '仍须完成 0.8 秒蓄力');
+  step(s, 2);
+  assert.ok(a.roundsFired > 0, '敌人在墙角来回折返，没有出手');
+  assert.equal(a.target, 0);
+});
+
 test('生存残局的狙击兵会查完远端报点，再检查视线外的拐角', () => {
   const { s, a, p } = arena('survival', 1, 'easy');
   a.kind = 'sniper';
