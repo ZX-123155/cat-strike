@@ -32,7 +32,7 @@ function arena(id,stage=1,level='normal'){
   s.map={...map,grid:map.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===map.w-1||y===map.h-1)))};
   s.fields.clear();
   Object.assign(p,{x:9.5,y:7.5,a:Math.PI,pitch:0,hp:100,maxHp:100});
-  Object.assign(a,{x:4.5,y:7.5,a:0,cd:0,hp:stage===2?452:905});
+  Object.assign(a,{x:4.5,y:7.5,a:0,cd:0,hp:stage===2?Math.floor(a.maxHp/2):a.maxHp});
   if(stage===2){assert(B.phase(s,a));a.cd=0;}
   return {s,a,p};
 }
@@ -90,6 +90,8 @@ test('六图四档前十五波均只有首领波生成一名，查看下位不�
         if(group.length){
           const [a]=group;
           assert.equal(a.bossId,forecast);
+          const n=wave-1,expected=Math.round(650*(1+.08*n+.0045*n*n))*3;
+          assert.equal(a.hp,expected);assert.equal(a.maxHp,expected);
           assert.equal(a.stage,1);assert.equal(s.bounty.active.boss,a.id);
           assert.equal(s.bosses.last,forecast);
           assert.notEqual(B.peek(s),forecast);
@@ -111,13 +113,13 @@ test('六种招式均先预警再命中，半血换招只触发一次，治疗�
     assert(warnings.every(m=>m.id===id&&m.state==='warn'&&m.left>=.6));
     tick(s,.3);
     assert.equal(p.hp,100);
-    a.hp=453;assert(!B.phase(s,a));assert.equal(a.stage,1);
-    a.hp=452.5;assert(B.phase(s,a));assert.equal(a.stage,2);
+    a.hp=Math.floor(a.maxHp/2)+1;assert(!B.phase(s,a));assert.equal(a.stage,1);
+    a.hp=a.maxHp/2;assert(B.phase(s,a));assert.equal(a.stage,2);
     assert.equal(a.charge,0);assert.equal(cards(s).length,0);
     assert(s.bosses.flash>0&&!s.bosses.attack);
     const before=s.bosses.flash;
-    a.hp=905;tick(s,.1);assert.equal(a.stage,2);
-    a.hp=451;assert(!B.phase(s,a));assert(s.bosses.flash<before);
+    a.hp=a.maxHp;tick(s,.1);assert.equal(a.stage,2);
+    a.hp=Math.floor(a.maxHp/2)-1;assert(!B.phase(s,a));assert(s.bosses.flash<before);
     cast(s);
     until(s,()=>p.hp<100);
     assert.equal(a.stage,2);
@@ -129,9 +131,9 @@ test('实弹越过半血线和击败都即时结算，不加无敌，旧技能�
   for(const id of ids){
     const {s,a,p}=arena(id);cast(s);
     p.pitch=S.aimAt(s,a,'body');
-    a.hp=453;
+    a.hp=Math.floor(a.maxHp/2)+1;
     tick(s,1/60,{fire:true});
-    assert.equal(a.stage,2);assert(a.hp<453&&a.hp>0);
+    assert.equal(a.stage,2);assert(a.hp<=a.maxHp/2&&a.hp>0);
     assert.equal(cards(s).length,0);assert(s.bosses.flash>0);
     cast(s);a.hp=1;
     tick(s,1/60,{fire:true});
@@ -286,13 +288,13 @@ test('折光盾只能拦直击，场地技能仍可命中，二阶段切换不�
       assert(p.hp<100);assert.equal(s.eng.aegisCd,0);
     }
     p.armor=50;p.debuffs.burn=p.debuffs.poison=0;
-    a.hp=450;assert(B.phase(s,a));assert.equal(p.armor,50);
+    a.hp=a.maxHp/2-2;assert(B.phase(s,a));assert.equal(p.armor,50);
   }
 });
 
 test('实时反伤跨过半血线后，上一阶段已经发出的弹道同时消失',()=>{
   for(const id of ids){
-    const {s,a}=arena(id);a.hp=453;s.growth.levels.thorns=4;
+    const {s,a}=arena(id);a.hp=Math.floor(a.maxHp/2)+1;s.growth.levels.thorns=4;
     cast(s);until(s,()=>a.stage===2);
     assert(!s.bosses.attack);assert.equal(cards(s).length,0);
     assert.equal(a.charge,0);assert(a.hp>0);
@@ -358,5 +360,45 @@ if(process.argv.includes('--play'))test('六位首领在真实前五波里的四
     }
     const sum=key=>ids.reduce((total,id)=>total+stats[id][key],0);
     t.diagnostic(level+' 进入第五波 '+sum('arrived')+'/36，完成 '+sum('pass')+'/36，分项 '+JSON.stringify(stats));
+  }
+});
+
+test('铁壁、炉甲和冰镜预告后才减伤，停表保留，离开技能恢复全伤',()=>{
+  for(const [id,stage,percent] of [['rhino',1,30],['bear',1,25],['owl',2,20]]){
+    const {s,a,p}=arena(id,stage);
+    cast(s);
+    assert.equal(B.guard(s,a).active,false);
+    assert.equal(B.mitigate(s,a,100),100);
+    until(s,()=>B.guard(s,a)?.active);
+    assert.equal(B.mitigate(s,a,100),100-percent);
+    assert.equal(B.mitigate(s,a,1),1);
+    const left=B.guard(s,a).left,initial=a.hp;
+    s.freeze=.24;
+    tick(s,.1,{fire:true});
+    assert.equal(B.guard(s,a).left,left);
+    assert.equal(p.lastShot.id,a.id);
+    assert.equal(initial-a.hp,Math.round(26*(100-percent)/100));
+    assert.equal(p.lastShot.damage,initial-a.hp);
+    s.clearing=true;assert.equal(B.mitigate(s,a,100),100);s.clearing=false;
+    until(s,()=>!B.guard(s,a));
+    assert.equal(B.mitigate(s,a,100),100);
+    assert.equal(a.dead,false);
+  }
+  for(const id of ['owl','wolf','frog','queen']){
+    const {s,a}=arena(id);
+    cast(s);
+    assert.equal(B.guard(s,a),null);
+    until(s,()=>s.bosses.attack.launched);
+    assert.equal(B.guard(s,a),null);
+  }
+});
+test('护盾随打断和转阶撤销，无常驻减伤',()=>{
+  for(const id of ['bear','rhino']){
+    const {s,a}=arena(id);
+    cast(s);until(s,()=>B.guard(s,a)?.active);
+    if(id==='bear'){a.jammed=.1;tick(s);}
+    else {a.hp=a.maxHp/2;assert(B.phase(s,a));}
+    assert.equal(B.guard(s,a),null);
+    assert.equal(B.mitigate(s,a,200),200);
   }
 });

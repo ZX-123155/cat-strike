@@ -371,7 +371,10 @@
     gauge.hidden=!boss;alert.hidden=true;
     if(boss) {
       const def=Bosses.defs[boss.bossId],second=boss.stage===2;
-      const tone=second?'#ff675f':def.color;
+      const guard=Bosses.guard(s,boss),shielded=guard&&guard.active;
+      const tone=shielded?'#65eaff':second?'#ff675f':def.color;
+      const status=guard?(shielded?guard.spec.name+' 减伤 '+guard.spec.percent+'%':guard.spec.name+' 蓄能'):'';
+      if(status!==gauge.dataset.guard)gauge.dataset.guard=status;
       goal=def.name+' · '+(second?'二阶段':'一阶段')+'　'+boss.hp+' / '+boss.maxHp;
       gauge.firstChild.style.transform='scaleX('+Math.min(1,boss.hp/boss.maxHp)+')';
       gauge.firstChild.style.background=tone;

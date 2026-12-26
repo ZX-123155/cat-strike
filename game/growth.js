@@ -40,7 +40,8 @@
   function enemy(wave, kind) {
     const n = Math.max(0, wave - 1), base = monsters[kind];
     return {
-      hp: Math.round(base[0] * (1 + .08 * n + .0045 * n * n)),
+      // 先结算旧版整数生命，再翻三倍，避免高波次出现取整偏差。
+      hp: Math.round(base[0] * (1 + .08 * n + .0045 * n * n)) * (kind === 'boss' ? 3 : 1),
       damage: Math.round(base[1] * (1 + .045 * n + .001 * n * n))
     };
   }

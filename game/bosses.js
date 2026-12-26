@@ -3,10 +3,13 @@
   'use strict';
   const defs={
     rhino:{name:'铁甲犀',skill:'破阵冲锋',color:'#ff774e',desc:'锁定直线高速冲撞',second:'重新瞄准再冲一次',tip:'向侧面闪开，防第二撞',
+      guard:{name:'铁壁',percent:30,life:.6,hint:'冲锋前 0.6 秒减伤 30%'},
       range:7,stop:1.4,wind:.84,cool:1.28},
     bear:{name:'熔炉熊',skill:'熔星炮',color:'#ffa42d',desc:'炮击地面并点燃目标',second:'横排三炮同时落地',tip:'沿炮线前后跑出火圈',
+      guard:{name:'炉甲',percent:25,life:.55,hint:'蓄力末 0.55 秒减伤 25%'},
       range:11,stop:5,wind:1.05,cool:1.25},
     owl:{name:'霜翼鸮',skill:'寒光束',color:'#59e6ff',desc:'锁定光束命中减速',second:'光束横扫两条边线间',tip:'远离光束，横扫时找掩体',
+      guard:{name:'冰镜',percent:20,life:.64,hint:'二阶段横扫时减伤 20%'},
       range:12,stop:5.2,wind:.82,cool:1.05},
     wolf:{name:'雷牙狼',skill:'雷鸣环',color:'#bda0ff',desc:'向外释放贴地电环',second:'连续释放两道电环',tip:'电环接近时起跳',
       range:8,stop:2.4,wind:.64,cool:.72},
@@ -68,6 +71,25 @@
     a.stage=2;a.charge=0;a.shot=0;a.cd=Math.max(a.cd,.24);
     b.marks=[];b.follow=0;b.attack=null;b.flash=1.5;
     return true;
+  }
+
+  // 护盾依附本轮攻击。打断、转阶或收招会同步撤盾，时停不会单独消耗盾的时间。
+  function guard(s,a) {
+    const b=s.bosses,t=b&&b.attack;
+    if(!t||!a||a.dead||a.id!==b.owner||t.id!==a.bossId)return null;
+    const g=defs[t.id].guard;
+    if(!g||t.id==='owl'&&!t.second)return null;
+    if(t.id==='bear'){
+      if(t.launched)return null;
+      return {spec:g,active:a.charge<=g.life+eps,left:Math.min(g.life,a.charge)};
+    }
+    if(t.launched&&t.age>=g.life-eps)return null;
+    return {spec:g,active:!!t.launched,left:t.launched?g.life-t.age:g.life};
+  }
+  function mitigate(s,a,n) {
+    if(s.clearing||n<=0)return n;
+    const shield=guard(s,a);
+    return shield&&shield.active?Math.max(1,Math.round(n*(100-shield.spec.percent)/100)):n;
   }
 
   function segmentDistance(p,x,y,tx,ty) {
@@ -294,5 +316,5 @@
     }
     return true;
   }
-  window.Bosses={defs,ids,init,peek,spawn,phase,step,end};
+  window.Bosses={defs,ids,init,peek,spawn,phase,guard,mitigate,step,end};
 }());

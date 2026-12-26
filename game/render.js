@@ -441,6 +441,18 @@
         rect(x-u,base-4*u,u*2,5*u,'#152037');
         rect(x-u/2,base-3.6*u,u,2.2*u,tone);rect(x-u/2,base-u,u,u,'#fff');
       }
+      if(big && side>=12) {
+        const g=Bosses.guard(s,a);
+        if(g&&g.active){
+          const u=clamp(Math.round(side*.036),1,5),x=left+side*.83,base=top+side*.3;
+          for(let i=0;i<5;i++){
+            const w=i<3?3:6-i;
+            rect(x-u*w,base+u*i,2*u*w,u,'#102d5c');
+            if(i<4)rect(x-u*(w-1),base+u*i+.3*u,2*u*(w-1),u,i?'#50dfff':'#d1ffff');
+          }
+          rect(x-u,base+u,u,2*u,'#e7fffc');
+        }
+      }
       if (a.acid>0 || a.chill || a.jammed>0 || a.bell>0 || a.fuseGlow>0) payloadFX(a,v,y,side);
       if (a.kind==='bomber' && a.charge>0) fuseWarning(a,v,top,side);
       if (ally) {

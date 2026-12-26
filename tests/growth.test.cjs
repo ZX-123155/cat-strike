@@ -212,7 +212,7 @@ test('实际购买全部160级，核对累计倍率、即时生命、满级移�
 });
 
 test('十二类敌人首波基数、第五波首领和百波增长曲线符合约定', () => {
-  const base = { grunt: [50,8], drone: [36,6], shield: [72,8], sniper: [56,23], boss: [650,16],
+  const base = { grunt: [50,8], drone: [36,6], shield: [72,8], sniper: [56,23], boss: [1950,16],
     runner: [42,14], bomber: [62,52], medic: [58,5], flamer: [54,5], elite: [125,12], toxic: [50,5], frost: [52,6] };
   for (const [kind, [hp,damage]] of Object.entries(base)) {
     let prev = G.enemy(1, kind);
@@ -225,7 +225,7 @@ test('十二类敌人首波基数、第五波首领和百波增长曲线符合�
     }
     assert.ok(G.enemy(5, kind).damage > damage);
   }
-  assert.deepEqual(G.enemy(5, 'boss'), { hp: 905, damage: 19 });
+  assert.deepEqual(G.enemy(5, 'boss'), { hp: 2715, damage: 19 });
 });
 
 test('特殊兵首次出场按实际波数成长，精英与首领分开结算', () => {

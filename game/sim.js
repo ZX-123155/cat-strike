@@ -961,7 +961,7 @@
       else {
         // 同阵营的爆伤不走玩家击败、升级、掉落链。未爆先被击败的自爆兵直接熄火。
         b.flash = .14;
-        b.hp = Math.max(0, b.hp - damage);
+        b.hp = Math.max(0, b.hp - (b.bossId?Bosses.mitigate(s,b,damage):damage));
         if(b.bossId)Bosses.phase(s,b);
         if (!b.hp) {
           b.dead = true; b.charge = b.shot = 0;
@@ -1041,6 +1041,7 @@
       }
       return;
     }
+    if (a.bossId) damage = Bosses.mitigate(s,a,damage);
     if (a.kind === 'mother' && a.protectedUntil - s.time > 1e-8) damage = Math.round(damage * .35);
     if (!secondary && a.shield && Math.cos(angle(a, attacker) - a.a) > .36 && attacker.weapon !== 'sniper') {
       const blocked = Math.min(a.shield, Math.round(.83 * damage));
