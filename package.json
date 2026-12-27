@@ -1,6 +1,6 @@
 {
   "name": "xhs-cat-strike",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "猫猫突击队 · 离线像素射击小游戏",
   "private": true,
   "engines": {
@@ -18,7 +18,7 @@
     "test:matches": "node tests/matches18.cjs",
     "test:rotation": "node tests/rotation19.cjs",
     "test:formation": "node tests/formation19.cjs --lane --spray --wave --n=3",
-    "test:world": "node tests/hero21-browser.cjs dist/cat-strike.html && node tests/field20.cjs dist/cat-strike.html && node tests/mutants20-browser.cjs dist/cat-strike.html && node tests/natural-hero.cjs dist/cat-strike.html && node tests/paths20-ui.cjs dist/cat-strike.html && node tests/evolutions20-art.cjs dist/cat-strike.html && node tests/paths20-live.cjs dist/cat-strike.html && node tests/pack20-live.cjs && node tests/world20-ai.cjs --sweep",
+    "test:world": "node tests/melee211.cjs dist/cat-strike.html && node tests/hero21-browser.cjs dist/cat-strike.html && node tests/field20.cjs dist/cat-strike.html && node tests/mutants20-browser.cjs dist/cat-strike.html && node tests/natural-hero.cjs dist/cat-strike.html && node tests/paths20-ui.cjs dist/cat-strike.html && node tests/evolutions20-art.cjs dist/cat-strike.html && node tests/paths20-live.cjs dist/cat-strike.html && node tests/pack20-live.cjs && node tests/world20-ai.cjs --sweep",
     "test:load": "node tests/load20.cjs dist/cat-strike.html current 320 270 && node tests/frame20.cjs dist/cat-strike.html device 3 --check && node tests/pressure20.cjs",
     "verify": "npm test && npm run build && npm run test:offline && npm run test:browser && npm run test:world"
   },
