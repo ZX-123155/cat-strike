@@ -210,7 +210,7 @@ node tests/progression.cjs 12 12 --all-maps --head --jsonl
 
 ## 1.2.0 验收对象
 
-2026-12-26，Windows，Node.js 24.19.0，npm 11.17.0，Chrome 159.0.8154.113。压缩包为 [1.2.0 对应提交的成品](https://raw.githubusercontent.com/ZX-123155/xhs-cat-strike/1039d8220c474ff95c22dddd08691090ee0a1f57/dist/xhs-cat-strike.zip)。
+2026-12-26，Windows，Node.js 24.19.0，npm 11.17.0，Chrome 159.0.8154.113。压缩包为 [1.2.0 对应提交的成品](https://raw.githubusercontent.com/ZX-123155/cat-strike/1039d8220c474ff95c22dddd08691090ee0a1f57/dist/xhs-cat-strike.zip)。
 
 | 检查 | 结果 |
 | --- | --- |

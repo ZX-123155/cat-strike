@@ -2,7 +2,7 @@
 
 **1.7.0** · 横屏像素第一人称射击。单人对战本机 AI，三种模式、四档难度、十二张地图。生存模式有 33 条进化路线，射击天赋和弹头可以各带三种。
 
-[下载单文件 HTML](https://raw.githubusercontent.com/ZX-123155/xhs-cat-strike/main/dist/cat-strike.html) · [进化配方](docs/PATHS17.md) · [生存流派](#生存流派) · [自定义按键](#自定义按键) · [人机对枪](docs/TACTICS17.md) · [验收记录](docs/QA.md)
+[下载单文件 HTML](https://raw.githubusercontent.com/ZX-123155/cat-strike/main/dist/cat-strike.html) · [进化配方](docs/PATHS17.md) · [生存流派](#生存流派) · [自定义按键](#自定义按键) · [人机对枪](docs/TACTICS17.md) · [验收记录](docs/QA.md)
 
 ![猫猫突击队的港口大厅](preview/lobby.png)
 
