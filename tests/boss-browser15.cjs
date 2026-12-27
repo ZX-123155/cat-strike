@@ -143,7 +143,8 @@ async function battle(p,id,mobile){
       const a=s15.actors.find(a=>a.bossId),alert=document.getElementById('bossAlert');
       const tip=Bosses.defs[a.bossId];
       return text.includes(a.stage===1?'一阶段':'二阶段')&&text.includes(a.hp+' / '+a.maxHp)&&
-        !alert.hidden&&alert.textContent.includes(stage===1||stage===3?tip.skill:tip.second);
+        !alert.hidden&&alert.textContent.includes(stage===2?tip.second:tip.skill)&&
+        (stage===2||alert.textContent.includes(tip.tip));
     },stage);
     const hud=await p.locator('#objective').textContent();
     assert(hud.includes(preview.name)&&hud.includes(stage===1?'一阶段':'二阶段'),id+' '+hud);

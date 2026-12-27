@@ -1,16 +1,16 @@
-// 生存天赋。市场负责抽取和扣费，每次扳机独立判定三个槽，弹头及衍生伤害不再判定。
+// 生存天赋。每枪独立判定最多三个天赋，任一发动时，逐一尝试所有已装备弹头。
 (function () {
   'use strict';
   const skill = {
     ambush: ['伏击', '停火 0.4 秒后的第一枪', [35,55,75]],
-    triple: ['三连', '连续命中，每第三枪', [40,65,90]],
+    triple: ['三连', '连续命中第3枪', [40,65,90]],
     hunt:   ['追猎', '1.2 秒内换目标命中', [30,45,60]],
-    skate:  ['游击', '移动命中 · 间隔 0.9 秒', [24,38,52]],
+    skate:  ['游击', '跑动命中', [24,38,52]],
     refit:  ['回膛', '换弹后前两枪', [38,60,85]],
-    rescue: ['救急', '3 格内命中 · 间隔 1 秒', [36,56,76]],
-    pinpoint:['鹰眼', '命中头部或机体', [23,37,50]],
+    rescue: ['救急', '3格内命中', [36,56,76]],
+    pinpoint:['鹰眼', '爆头或击中无人机', [23,37,50]],
     tail:   ['尾弹', '弹匣末 1/4 命中', [46,67,90]],
-    focus:  ['追击', '同目标连续每两枪', [18,28,38]],
+    focus:  ['追击', '同敌每连中2枪', [18,28,38]],
     reprisal:['回敬', '受伤后 1.6 秒内首中', [55,80,105]],
     scope:  ['远瞄', '开镜命中 6 格外', [32,48,66]],
     leap:   ['腾空', '每次跳起首次命中', [40,62,84]]
@@ -36,8 +36,9 @@
     const kind=group(id), row=kind && pools[kind][id];
     if(!row) return null;
     const lv=Math.max(1,Math.min(3,Math.floor(level)||1)),value=row[2][lv-1];
-    const detail=kind==='skill' ? '强化伤害 +'+value+'%' : value+row[3];
-    return {id,kind,name:row[0],desc:row[1],level:lv,value,detail};
+    const detail=kind==='skill' ? '本枪伤害+'+value+'%' : value+row[3];
+    const desc=kind==='skill' ? row[1].replace(/ /g,'')+'，伤害+'+value+'%' : briefRound(id,value,lv);
+    return {id,kind,name:row[0],desc,level:lv,value,detail,explain:explain(id,lv),cooldown:cooldown[id]||0};
   }
   const eps=1e-8,limit=3;
   const capacity=(p,id=p.weapon)=>window.Sim.capacity?window.Sim.capacity(p,id):window.Sim.weapons[id].mag;
@@ -66,7 +67,7 @@
   function wear(r,kind,id) {
     const list=r.slots[kind],index=list.indexOf(id);
     if(index>=0)list.splice(index,1);
-    const replaced=list.length===limit?list.shift():'';
+    const replaced=kind==='skill'&&list.length===limit?list.shift():'';
     list.push(id);
     return replaced;
   }
@@ -78,6 +79,15 @@
   function acquire(s,id) {
     const kind=allowed(s,id);
     if(!kind)return false;
+    return learn(s,id,kind);
+  }
+  // 仅供经验升级三选一使用。学习不重建本波状态，保留已装备项的所有冷却与计数。
+  function grant(s,id) {
+    if(s.mode!=='survival'||s.phase!=='fight'||s.countdown||!s.rogue||s.player.dead||
+       !(s.player.hp>0)||group(id)!=='skill')return false;
+    return learn(s,id,'skill');
+  }
+  function learn(s,id,kind) {
     const r=s.rogue,level=r.levels[id]||0;
     if(level>=3)return false;
     r.levels[id]=level+1;
@@ -126,33 +136,53 @@
     s.rogue.charges=2;
     s.rogue.lastReload=s.time;
   }
-  const cooldown={hunt:.65,skate:.9,rescue:1,pinpoint:.55,tail:.6,scope:.85};
-  const tips={
-    ambush:'首枪或前后两枪相隔至少 0.4 秒，落空也计开火',
-    triple:'连续命中三枪触发一次，落空或间隔超过 2.5 秒重计',
-    hunt:'1.2 秒内命中另一个敌人，冷却 0.65 秒',
-    skate:'移动命中，冷却 0.9 秒',
-    refit:'换弹完成后该枪前两发，落空也消耗次数',
-    rescue:'命中 3 格内敌人，冷却 1 秒',
-    pinpoint:'命中头部或无人机机体，冷却 0.55 秒',
-    tail:'开火前弹匣剩末 1/4，向上取整，冷却 0.6 秒',
-    focus:'1.2 秒内连续命中同一敌人，每两枪触发',
-    reprisal:'受伤后 1.6 秒内首次命中，打空不消耗',
-    scope:'开镜命中至少 6 格外目标，冷却 0.85 秒',
-    leap:'跳起高度达到 0.12 格后命中，每跳限一次',
-    bounce:'以主目标为起点，弹向 5 格内可见且剩余生命最低的一名邻敌，按强化枪伤害计算',
-    ice:'减速 1.6 秒，打断蓄力或连射并停顿 0.55 秒，同敌打断间隔 4/3/2 秒',
-    fish:'强化枪直接击败主目标后掉鱼，保留 7 秒，满血不捡，间隔 0.9 秒',
-    bell:'标记主目标 3 秒，提高它所受伤害并引导炮塔和浮游炮攻击，换敌时移除旧标记',
-    fuse:'跟随主目标，0.55 秒后引爆，爆炸半径 2.5 格，目标阵亡后仍会引爆',
-    recycle:'命中后转移备弹，单次短炮最多 1 发',
-    pierce:'沿弹道击穿身后 6 格内的一个敌人',
-    shatter:'额外拆盾 3 倍数值，对精英和首领附伤翻倍',
-    acid:'持续 3 秒，每半秒结算，重复命中续时',
-    cleanse:'同时缩短燃烧、中毒和缓速，无异常则补 1/2/3 甲，每秒一次',
-    mend:'修复 6 格内可见塔中耐久比例最低的一座，无残塔则回 2/3/4 血，间隔 0.7 秒',
-    scatter:'碎片追击 3.5 格内最多三个邻近敌人'
+  const cooldown={hunt:.65,skate:.9,rescue:1,pinpoint:.55,tail:.6,scope:.85,fish:.9,mend:.7};
+  const triggers={
+    ambush:'本波第一枪或停火至少0.4秒后第一枪命中，打空也消耗机会',
+    triple:'每连续命中3枪，第3枪触发。打空或相邻两枪超过2.5秒就重计',
+    hunt:'1.2秒内连续两枪打中不同敌人，第2枪触发',
+    skate:'移动速度超过当前上限的22%时命中敌人',
+    refit:'完成装填后该枪前两发命中，打空也消耗次数',
+    rescue:'命中距离不超过3格的敌人',
+    pinpoint:'命中敌人头部或无人机机体',
+    tail:'开枪前弹匣剩余不超过容量的1/4时命中，余弹门槛向上取整',
+    focus:'对同一敌人每连中2枪，第2枪触发。打空、换目标或相隔超过1.2秒重计',
+    reprisal:'受伤后1.6秒内首次命中，打空不消耗机会',
+    scope:'开镜命中距离至少6格的敌人',
+    leap:'跳起高度达到0.12格时命中，每次跳跃限1次'
   };
+  const bulletText={
+    bounce:n=>'弹向目标5格内剩余生命最低的另一名可见敌人，造成这枪伤害的'+n+'%。',
+    ice:(n,lv)=>'使目标减速'+n+'%，持续1.6秒，首领减速减半。若正在蓄力或连射，还会打断并使其停顿0.55秒。同一目标打断冷却'+(5-lv)+'秒。',
+    fish:n=>'若这枪直接击败主目标，敌人脚下掉落小鱼干。7秒内拾取回复'+n+'点生命，满血不捡。',
+    bell:n=>'标记目标3秒，使其受到的伤害增加'+n+'%，炮塔和浮游炮优先攻击。换人标记时移除旧猫铃。',
+    fuse:n=>'在目标身上挂炸弹，0.55秒后炸开，2.5格内敌人各受'+n+'点伤害。目标阵亡也会爆炸。',
+    recycle:n=>'从当前枪备弹补入最多'+n+'发子弹，短炮最多补1发。',
+    pierce:n=>'沿本枪弹道贯穿目标身后6格内的第1个敌人，造成这枪伤害的'+n+'%。',
+    shatter:n=>'目标若有盾，先削减最多'+3*n+'点盾值。再追加'+n+'点伤害，对精英和首领改为'+2*n+'点。无盾也能追加伤害。',
+    acid:n=>'腐蚀目标3秒，每秒造成'+n+'点伤害，每0.5秒结算一次。再次触发刷新时长，伤害不叠加。',
+    cleanse:(n,lv)=>'身上的燃烧、中毒和缓速各缩短'+n+'秒。没有这些异常则恢复'+lv+'点护甲，补甲冷却1秒。',
+    mend:(n,lv)=>'为6格内耐久比例最低的可见受损炮塔恢复'+n+'点耐久。没有可修的塔则恢复自己'+(lv+1)+'点生命。',
+    scatter:n=>'碎片飞向目标3.5格内最近的3名其他敌人，每人受'+n+'点伤害。'
+  };
+  function briefRound(id,n,lv) {
+    if(extra[id])return '天赋触发时，'+extra[id].brief(n,lv);
+    const core={
+      bounce:'跳弹造成'+n+'%枪伤',ice:'减速'+n+'%并打断蓄力',fish:'直接击败掉鱼，回血'+n,
+      bell:'标记使敌多受'+n+'%伤害',fuse:'延时爆炸，群伤'+n,recycle:'从备弹装入'+n+'发',
+      pierce:'穿透后排，造成'+n+'%枪伤',shatter:'削盾'+3*n+'，追加'+n+'点伤害',acid:'腐蚀3秒，每秒伤'+n,
+      cleanse:'异常缩短'+n+'秒或补'+lv+'甲',mend:'修塔'+n+'或回血'+(lv+1),scatter:'追击3人，各伤'+n
+    };
+    return '天赋触发时，'+core[id];
+  }
+  function explain(id,level) {
+    const kind=group(id);
+    if(!kind)return '';
+    const lv=Math.max(1,Math.min(3,Math.floor(level)||1)),n=pools[kind][id][2][lv-1];
+    const cd=cooldown[id],tail=cd?'冷却'+cd+'秒。':id==='ice'?'减速无冷却。':id==='cleanse'?'净化无冷却。':'无额外冷却。';
+    if(kind==='skill')return triggers[id].replace(/ /g,'')+'。本枪直接伤害+'+n+'%，可触发已装弹头。'+tail;
+    return '这枪命中并触发任一天赋时，'+bulletText[id](n,lv)+tail;
+  }
   const tailLimit=p=>Math.ceil(capacity(p)/4);
   const counter=(s,r,p)=>p.hurtAt>r.avengedAt&&s.time-p.hurtAt<=1.6+eps;
   const grounded=p=>p.moving<=.08&&!p.jump;
@@ -174,7 +204,7 @@
   // 移动后、射击前采样一次，未开火的落地帧也从当帧开始计时。
   function motion(s) {
     const r=s.rogue,p=s.player;
-    if(!r||!r.prev||!r.equipped.skill)return;
+    if(!r||!r.prev)return;
     if(p.zoom&&!r.zoom)r.zoomAt=s.time;
     r.zoom=p.zoom;
     if(p.weapon!==r.weapon){
@@ -200,12 +230,12 @@
   function talent(id,name,desc,levels,delay,hud,detail,match) {
     skill[id]=[name,desc,levels];
     cooldown[id]=delay;
-    tips[id]=detail+(delay?'，冷却 '+delay+' 秒':'');
+    triggers[id]=detail;
     added[id]={hud,match};
   }
   // 武器与弹量。模拟层已扣除一发，回收弹头在直伤结算后才返弹。
   talent('pawPocket','快拔','副枪不开镜命中',[28,44,60],.65,'副枪腰射',
-    '用任一副武器腰射命中',(s,p,r,a,z,w)=>w.slot==='secondary'&&!p.zoom);
+    '用任一副枪不开镜命中',(s,p,r,a,z,w)=>w.slot==='secondary'&&!p.zoom);
   talent('pawBrace','架枪','主枪站定开镜命中',[29,45,62],.78,'主枪开镜',
     '持主枪在地面站定、开镜并命中',(s,p,r,a,z,w)=>w.slot==='primary'&&grounded(p)&&p.zoom);
   talent('pawFan','双响','短炮弹匣末发命中',[44,68,95],.45,'短炮末发',
@@ -214,7 +244,7 @@
     '用正义或狙击枪打中身体，不含机体',(s,p,r,a,z)=>
       (p.weapon==='sheriff'||p.weapon==='sniper')&&z==='body');
   talent('pawRush','过热','自动枪高后坐命中',[27,42,60],.46,'持续扫射',
-    '狂怒、冲锋枪、步枪或机枪开火时后坐累积达上限八成',(s,p,r,a,z,w)=>
+    '狂怒、冲锋枪、步枪或机枪连续射击，后坐力达到上限80%时命中',(s,p,r,a,z,w)=>
       w.interval<=.12&&p.bloom>=.8*w.limit-eps);
   talent('pawSwitch','接棒','1.5秒内主副枪接力',[44,65,90],.25,'换枪命中',
     '相邻两击不超过 1.5 秒，主副枪各中一次',(s,p,r,a,z,w)=>
@@ -229,11 +259,11 @@
     '每次跳跃落地后 0.55 秒内首次命中，落空保留机会',(s,p,r)=>s.time-r.landed<=.55+eps);
   talent('pawSet','蹲守','站定0.65秒后命中',[36,54,74],.8,'站稳',
     '在地面站定至少 0.65 秒后命中，移动或跳起重新计时',steady);
-  talent('pawDash','飞扑','连中间前移0.65格',[40,62,84],.35,'迎上去',
-    '1.2 秒内连续命中，沿本枪朝向前进至少 0.65 格',(s,p,r)=>
+  talent('pawDash','飞扑','前移0.65格连中',[40,62,84],.35,'迎上去',
+    '1.2秒内连中两枪，期间沿当前枪口方向前移至少0.65格',(s,p,r)=>
       recent(s,r,1.2)&&(p.x-r.prev.x)*Math.cos(p.a)+(p.y-r.prev.y)*Math.sin(p.a)>=.65-eps);
-  talent('pawDodge','横跳','连中间横移0.65格',[40,62,84],.35,'横移',
-    '1.2 秒内连续命中，沿本枪侧向左右净移至少 0.65 格',(s,p,r)=>
+  talent('pawDodge','横跳','横移0.65格连中',[40,62,84],.35,'横移',
+    '1.2秒内连中两枪，期间向当前枪口左侧或右侧净移至少0.65格',(s,p,r)=>
       recent(s,r,1.2)&&Math.abs((p.y-r.prev.y)*Math.cos(p.a)-(p.x-r.prev.x)*Math.sin(p.a))>=.65-eps);
   talent('pawBrake','急停','停步0.28秒内首中',[42,63,86],.48,'跑后停步',
     '地面跑动后立刻站定，0.28 秒内首次命中',(s,p,r)=>grounded(p)&&s.time-r.stopped<=.28+eps);
@@ -247,8 +277,8 @@
       recent(s,r,1)&&Math.cos(p.a-r.prev.a)<=.5+eps);
 
   // 时间窗按真实命中时钟计算，落空不会沿用上一次命中的部位、目标或武器。
-  talent('pawBeat','拍点','每隔0.22～0.38秒连中',[27,43,59],0,'匀速点射',
-    '相邻两枪都命中且相隔 0.22 至 0.38 秒，第二枪强化',(s,p,r)=>
+  talent('pawBeat','拍点','0.22～0.38秒连中',[27,43,59],0,'匀速点射',
+    '相邻两枪都命中且相隔0.22至0.38秒，第2枪触发',(s,p,r)=>
       recent(s,r,.38)&&s.time-r.prev.at>=.22-eps);
   talent('pawClutch','补救','射空0.8秒内下一枪中',[40,63,86],.5,'射空再中',
     '上一枪落空，0.8 秒内下一枪命中',(s,p,r)=>
@@ -265,7 +295,7 @@
   talent('pawCrown','乘胜','直击击败后2秒内再中',[33,52,70],.4,'击败接力',
     '上一枪用枪弹直接击败敌人，2 秒内下一枪命中',(s,p,r)=>
       recent(s,r,2)&&r.prev.shot.directKill);
-  talent('pawOpening','早鸟','开波前5秒命中',[39,61,83],.65,'抢开局',
+  talent('pawOpening','早鸟','开战后5秒内命中',[39,61,83],.65,'抢开局',
     '本波战斗开始后 5 秒内命中，倒数不计入',(s,p,r)=>s.time-r.start<=5+eps);
   talent('pawTempo','双拍','快连两中停顿再中',[47,71,96],0,'快快慢',
     '前两枪在 0.24 秒内连中，再隔 0.4 至 1.5 秒打中第三枪',(s,p,r)=>
@@ -273,7 +303,7 @@
 
   // 使用扣血前的命中部位和目标状态。当前枪附加的燃烧、迟缓等要等下次命中才有资格。
   talent('pawFeet','绊脚','命中腿脚',[70,105,140],.4,'瞄脚',
-    '命中腿脚，按腿脚基础伤害强化',(s,p,r,a,z)=>z==='feet');
+    '命中腿脚，伤害加成按腿脚基础伤害计算',(s,p,r,a,z)=>z==='feet');
   talent('pawPristine','摘桃','命中满血敌人',[32,50,68],.32,'打满血',
     '命中前敌人的生命值为满，持盾同样可触发',(s,p,r,a)=>a.hp===a.maxHp);
   talent('pawFinish','收尾','敌人生命剩35%以内',[47,74,102],.25,'打残血',
@@ -321,7 +351,7 @@
   talent('pawDebt','清账','正义命中受伤敌人',[36,54,73],.58,'正义补枪',
     '用正义命中已经损失生命的敌人，仅损失盾牌不算',(s,p,r,a)=>p.weapon==='sheriff'&&a.hp<a.maxHp);
   talent('pawBlast','贴脸','短炮命中 2.8 格内',[30,46,63],.64,'短炮近身',
-    '短炮的主目标距离不超过 2.8 格，按整枪聚合伤害强化',(s,p,r,a)=>p.weapon==='shorty'&&gap(p,a)<=2.8+eps);
+    '短炮命中2.8格内的主目标，按击中它的弹丸总伤害计算',(s,p,r,a)=>p.weapon==='shorty'&&gap(p,a)<=2.8+eps);
   talent('pawRapid','疯爪','狂怒在 0.2 秒内连中',[26,41,56],.42,'狂怒连中',
     '相邻两枪均用狂怒命中，间隔不超过 0.2 秒',(s,p,r)=>p.weapon==='frenzy'&&recent(s,r,.2)&&r.prev.shot.weapon==='frenzy');
   talent('pawSlide','滑步','冲锋枪移动腰射',[27,42,58],.52,'移动腰射',
@@ -358,11 +388,11 @@
   // 真实移动轨迹和上枪状态。
   talent('pawStride','远足','每走满 4 格后首中',[45,67,90],0,'累计走 4 格',
     '本波累计移动满 4 格后首次命中，触发即重新累计，多走不储存次数',(s,p,r)=>r.travel>=4-eps);
-  talent('pawRetreat','后撤','连中间后撤 0.6 格',[41,63,86],.35,'后撤连中',
+  talent('pawRetreat','后撤','后撤0.6格连中',[41,63,86],.35,'后撤连中',
     '1.2 秒内连中，沿当前枪口反方向净移至少 0.6 格',(s,p,r)=>
       recent(s,r,1.2)&&(p.x-r.prev.x)*Math.cos(p.a)+(p.y-r.prev.y)*Math.sin(p.a)<=-.6+eps);
   talent('pawPeak','凌空','跳跃顶点附近命中',[52,78,105],.43,'跳到最高',
-    '人在空中且竖直速度绝对值不超过每秒 0.65 格时命中',(s,p)=>p.jump>0&&Math.abs(p.vz)<=.65+eps);
+    '在跳跃最高点附近命中，上升或下落速度不超过每秒0.65格',(s,p)=>p.jump>0&&Math.abs(p.vz)<=.65+eps);
   talent('pawDive','俯冲','下落时向下射击',[45,68,92],.41,'下落俯射',
     '跳起后下落期间，枪口朝下并命中目标',(s,p)=>p.jump>0&&p.vz<0&&p.pitch<0);
   talent('pawVault','翻越','同敌先地面后空中',[46,71,96],.37,'打完再跳',
@@ -734,10 +764,11 @@
   }
   // 同枪弹头共用命中前快照。冷却只在效果实际发动时消费，未找到目标时保留机会。
   const extra=Object.create(null);
-  function shell(id,name,desc,values,unit,cd,detail,fire) {
-    round[id]=[name,desc,values,unit];
-    tips[id]=detail+(cd?'，冷却 '+cd+' 秒':'');
-    extra[id]={cd,fire};
+  function shell(id,name,brief,values,unit,cd,detail,fire) {
+    round[id]=[name,brief(values[0],1),values,unit];
+    cooldown[id]=cd;
+    bulletText[id]=detail;
+    extra[id]={cd,fire,brief};
   }
   const hostile=(c,b)=>b&&!b.dead&&b.hp>0&&b.team!==c.p.team;
   const point=a=>({x:a.x,y:a.y});
@@ -816,8 +847,8 @@
   }
 
   // 元素弹。地面效果锁定最初落点，追踪效果跟随目标；均逐段重新查墙。
-  shell('capBolt','雷矢','两段接力电弧',[12,19,26],' 点/段',.55,
-    '从主目标起连续跳向 3.5 格内最近的其他敌人，最多两段，同敌只电一次',c=>{
+  shell('capBolt','雷矢',n=>'连电两敌，各伤'+n,[12,19,26],' 点/段',.55,
+    n=>'从命中点开始，向3.5格内最近的新敌人跳电，最多2次，每次'+n+'点伤害。同一敌人只电一次。',c=>{
       let from=c.a;
       const seen=new Set();
       for(let i=0;i<2;i++){
@@ -827,18 +858,18 @@
       }
       return seen.size>0;
     });
-  shell('capTide','冰潮','减速并向外扩散',[27,36,45],'% 减速',.75,
-    '主目标减速 1.5 秒，0.35 秒后从落点扩散到 3 格内最多四名其他敌人',c=>{
+  shell('capTide','冰潮',n=>'扩散减速'+n+'%',[27,36,45],'% 减速',.75,
+    n=>'敌人减速'+n+'%，持续1.5秒。0.35秒后，落点3格内最近4名其他敌人也减速相同时间。首领减速减半。',c=>{
       chill(c,c.a,c.v,1.5);
       return schedule(c,[.35],()=>{
         for(const b of targets(c,c.origin,3,4))chill(c,b,c.v,1.5);
       });
     });
-  shell('capEmber','焦土','落点连续灼烧三次',[5,8,11],' 点/次',1.25,
-    '命中位置在 0.4、0.8、1.2 秒后灼烧 1.9 格内最近四敌，可重复受伤',c=>
+  shell('capEmber','焦土',n=>'灼烧3次，每次'+n,[5,8,11],' 点/次',1.25,
+    n=>'命中点在0.4、0.8、1.2秒后各爆发一次，1.9格内最近4名敌人各受'+n+'点伤害，可重复受伤。',c=>
       schedule(c,[.4,.8,1.2],()=>area(c,c.origin,1.9,4,c.v)));
-  shell('capQuake','地震','震伤外围并打断蓄力',[12,18,25],' 点/人',1.15,
-    '震伤落点 1 至 4 格环带内最近四敌，打断其中蓄力或连射的非首领并使其停顿 0.25 秒',c=>{
+  shell('capQuake','地震',n=>'震伤'+n+'并打断蓄力',[12,18,25],' 点/人',1.15,
+    n=>'震击距落点1至4格的最近4名敌人，每人受'+n+'点伤害。打断正在蓄力或连射的非首领，使其停顿0.25秒。',c=>{
       const list=targets(c,c.a,4,4,(b,d)=>d>=1);
       if(list.length)c.api.boom(c.s,c.origin,4);
       for(const b of list){
@@ -847,13 +878,13 @@
       }
       return list.length>0;
     });
-  shell('capBriar','毒棘','持续刺伤，移动再减速',[6,9,13],' 点/次',1.5,
-    '存活主目标每隔 0.5 秒受伤，共三次。离开落点至少 0.8 格时再减速 30% 持续 1 秒',c=>
+  shell('capBriar','毒棘',n=>'刺伤3次，每次'+n,[6,9,13],' 点/次',1.5,
+    n=>'目标每0.5秒受'+n+'点伤害，共3次。受伤时若已离开落点至少0.8格，再减速30%持续1秒，首领减速减半。',c=>
       hostile(c,c.a)&&schedule(c,[.5,1,1.5],()=>{
         if(strike(c,c.a,c.v,c.a)&&gap(c.a,c.origin)>=.8)chill(c,c.a,30,1);
       }));
-  shell('capNet','电网','双敌相邻时二次电击',[12,19,26],' 点/人',1.1,
-    '连接主目标和 4 格内最近邻敌，0.6 秒后若两者仍存活、相距不超过 4 格且互相可见，各受一次伤害',c=>{
+  shell('capNet','电网',n=>'双敌连线，各伤'+n,[12,19,26],' 点/人',1.1,
+    n=>'把目标与4格内最近的敌人相连。0.6秒后若双方仍存活、互相可见且相隔不超过4格，各受'+n+'点伤害。',c=>{
       const b=targets(c,c.a,4,1)[0];
       if(!b||!hostile(c,c.a))return false;
       c.api.arc(c.s,'chain',c.a,b);
@@ -862,14 +893,14 @@
         strike(c,b,c.v,c.a,'chain');strike(c,c.a,c.v,b,'chain');
       });
     });
-  shell('capHive','蜂巢','三只追踪蜂轮流扑敌',[7,11,15],' 点/只',1.05,
-    '在落点每 0.25 秒放出一只追踪蜂，共三只。各自追击 4 格内当前生命最高的敌人，可重复选中',c=>
+  shell('capHive','蜂巢',n=>'召3只蜂，每只伤'+n,[7,11,15],' 点/只',1.05,
+    n=>'落点每0.25秒放出1只蜂，共3只。每只对4格内当前血量最高的敌人造成'+n+'点伤害，可重复选中。',c=>
       schedule(c,[.25,.5,.75],()=>{
         const b=targets(c,c.origin,4,1,null,t=>-t.hp,true)[0];
         if(b)strike(c,b,c.v,c.origin,'bounce');
       }));
-  shell('capHorn','铁角','冲破盾牌并震晕盾兵',[17,27,38],' 点附伤',.65,
-    '附伤主目标。若本枪开火前它仍有盾牌，再削去附伤四倍的盾值，并使非首领停顿 0.5 秒',c=>{
+  shell('capHorn','铁角',n=>'削盾'+(4*n)+'并追加'+n+'伤害',[17,27,38],' 点附伤',.65,
+    n=>'追加'+n+'点伤害。若开枪前目标有盾，再削减最多'+(4*n)+'点盾值，并令非首领停顿0.5秒。',c=>{
       if(c.before.shield>0){
         c.a.shield=Math.max(0,c.a.shield-4*c.v);
         jam(c,c.a,.5);
@@ -878,16 +909,16 @@
     });
 
   // 印记、生命和元素联动。
-  shell('capSip','吮吸','按直击失血量回血',[8,12,16],'% 吸取',.75,
-    '按枪弹直接造成的实际失血量回血，向下取整，最高 3/5/7 点，不计溢出伤害',c=>
+  shell('capSip','吮吸',n=>'按实际失血吸取'+n+'%',[8,12,16],'% 吸取',.75,
+    (n,lv)=>'按敌人被这枪直接扣掉的生命值回复其'+n+'%，向下取整，最多回'+(lv*2+1)+'点，不计过量伤害。',c=>
       heal(c,Math.min(1+2*c.lv,Math.floor(Math.min(c.before.hp,c.report.damage)*c.v/100))));
-  shell('capWarrant','通缉令','追踪残血敌人并标记',[9,14,19],'% 易伤',.8,
-    '标记落点 5 格内生命比例最低的受伤敌人 2.2 秒，含主目标。炮塔优先攻击，易伤取高值',c=>{
+  shell('capWarrant','通缉令',n=>'标记残敌，多受'+n+'%伤害',[9,14,19],'% 易伤',.8,
+    n=>'标记落点5格内剩余生命比例最低的受伤敌人2.2秒，可选中主目标。它多受'+n+'%伤害并被炮塔优先攻击。同类增伤取最高值。',c=>{
       const b=targets(c,c.a,5,1,t=>t.hp<t.maxHp,t=>t.hp/t.maxHp,true)[0];
       return mark(c,b,2.2,c.v);
     });
-  shell('capPin','三棱钉','同敌三枪叠满引爆',[23,36,50],' 点/人',0,
-    '同一敌人 3 秒内累计承受三次强化枪后清空钉层，引爆其 2 格内最近四敌',c=>{
+  shell('capPin','三棱钉',n=>'同敌3枪引爆，各伤'+n,[23,36,50],' 点/人',0,
+    n=>'同一敌人3秒内被触发天赋的枪弹打中3次，就爆炸并清零计数。2格内最近4名敌人各受'+n+'点伤害。',c=>{
       const pins=c.r.notes.pins||(c.r.notes.pins={});
       const times=(pins[c.a.id]||[]).filter(t=>c.s.time-t<=3+eps);
       times.push(c.s.time);
@@ -895,26 +926,26 @@
       effect(c.s,c.a,'place');
       return times.length<3||area(c,c.a,2,4,c.v);
     });
-  shell('capSplit','分流','改打新敌后追击上个',[14,22,31],' 点追击',.3,
-    '两次强化枪相隔不超过 2 秒且命中不同敌人，从新目标追击 6 格内的上个目标',c=>{
+  shell('capSplit','分流',n=>'转火后追击上个目标'+n+'点',[14,22,31],' 点追击',.3,
+    n=>'若2秒内先后对两个不同敌人触发天赋，且两敌相距不超过6格，追击上一名敌人'+n+'点伤害。',c=>{
       if(!c.last||c.s.time-c.last.at>2+eps||c.last.id===c.a.id)return false;
       const b=targets(c,c.a,6,1,t=>t.id===c.last.id)[0];
       return b&&strike(c,b,c.v,c.a,'bounce');
     });
-  shell('capRuin','崩解','按敌人已损生命附伤',[4,6,8],'% 已损生命',.45,
-    '按命中前主目标已损失的生命造成附伤，最多 18/30/42 点',c=>
+  shell('capRuin','崩解',n=>'追加已损生命的'+n+'%伤害',[4,6,8],'% 已损生命',.45,
+    (n,lv)=>'按目标中枪前已损失生命的'+n+'%追加伤害，最多'+(6+lv*12)+'点。',c=>
       strike(c,c.a,Math.min(c.lv*12+6,(c.a.maxHp-c.before.hp)*c.v/100)));
-  shell('capScald','火星','引燃目标旁迸出火星',[12,19,27],' 点/人',.65,
-    '若主目标命中前已燃烧，从它身上迸出火星，伤及 3 格内最近三名其他敌人',c=>
+  shell('capScald','火星',n=>'打燃烧敌，群伤'+n,[12,19,27],' 点/人',.65,
+    n=>'若目标中枪前已燃烧，3格内最近3名其他敌人各受'+n+'点伤害。',c=>
       c.before.burn&&area(c,c.a,3,3,c.v,null,false));
-  shell('capRime','雾凇','碎冰附伤并延长寒意',[15,23,32],' 点附伤',.58,
-    '主目标命中前已减速则受附伤，若还带寒意，其剩余时间再加 0.8 秒，最多 3 秒',c=>{
+  shell('capRime','雾凇',n=>'打减速敌，追加'+n,[15,23,32],' 点附伤',.58,
+    n=>'若目标中枪前已减速，追加'+n+'点伤害。若还带有寒意，寒意延长0.8秒，剩余最多3秒。',c=>{
       if(!c.before.slow||!strike(c,c.a,c.v))return false;
       if(c.a.chill)c.a.chill.left=Math.min(3,c.a.chill.left+.8);
       return true;
     });
-  shell('capAntidote','萃取','毒敌身上提取解药',[3,5,7],' 点治疗',1.25,
-    '命中前主目标有中毒或酸蚀时，清除自身中毒并回血',c=>{
+  shell('capAntidote','萃取',n=>'命中毒敌，解毒回血'+n,[3,5,7],' 点治疗',1.25,
+    n=>'目标中枪前已中毒或被酸蚀时，清除自己的中毒并回复'+n+'点生命。',c=>{
       if(!(c.before.poison||c.before.acid))return false;
       const d=c.p.debuffs,cleared=d.poison>0;
       d.poison=0;
@@ -929,13 +960,13 @@
   function sideways(c,o,b) {
     return (b.y-o.y)*Math.cos(c.angle)-(b.x-o.x)*Math.sin(c.angle);
   }
-  shell('capHunter','猎首','优先锁定邻近强敌',[15,24,34],' 点追击',.5,
-    '从主目标跳向 5 格内最近的精英或首领，若周围没有强敌，改打射击中的邻敌',c=>{
+  shell('capHunter','猎首',n=>'优先追击强敌'+n+'点',[15,24,34],' 点追击',.5,
+    n=>'攻击目标5格内最近的精英或首领，造成'+n+'点伤害。没有强敌则改打最近的射击中敌人，均不含主目标。',c=>{
       const b=targets(c,c.a,5,1,t=>strong(t)||t.shot>0,t=>strong(t)?0:1)[0];
       return b&&strike(c,b,c.v,c.a,'pierce');
     });
-  shell('capMirror','双翼','向弹道左右各追一敌',[10,16,23],' 点/翼',.47,
-    '落点 4 格内，沿射击方向左侧和右侧各击中最近一人，正在线上的敌人不算',c=>{
+  shell('capMirror','双翼',n=>'左右各追击1人，伤'+n,[10,16,23],' 点/翼',.47,
+    n=>'以弹道为中线，追击落点左右4格内各1名最近敌人，各受'+n+'点伤害。中线上的敌人不受影响。',c=>{
       let hit=false;
       for(const sign of [-1,1]){
         const b=targets(c,c.a,4,1,t=>sideways(c,c.a,t)*sign>eps)[0];
@@ -943,19 +974,19 @@
       }
       return hit;
     });
-  shell('capCross','十字星','十字形四向溅射',[11,17,24],' 点/人',.63,
-    '从落点沿地图横纵轴向四方溅射，半宽 0.6 格、半径 4 格内最近四名其他敌人受伤',c=>
+  shell('capCross','十字星',n=>'十字溅射，各伤'+n,[11,17,24],' 点/人',.63,
+    n=>'从落点沿地图横纵方向溅射，半宽0.6格、半径4格。十字内最近4名其他敌人各受'+n+'点伤害。',c=>
       area(c,c.a,4,4,c.v,t=>Math.min(Math.abs(t.x-c.a.x),Math.abs(t.y-c.a.y))<=.6,false));
-  shell('capFan','鱼尾','向弹道后方扇射',[12,19,27],' 点/人',.57,
-    '从主目标继续向前，击中 5 格内、弹道左右各 30 度扇区中的最近三名其他敌人',c=>
+  shell('capFan','鱼尾',n=>'向前扇射，各伤'+n,[12,19,27],' 点/人',.57,
+    n=>'从目标沿弹道继续向前扇射，左右各30°、距离5格内最近3名其他敌人各受'+n+'点伤害。',c=>
       area(c,c.a,5,3,c.v,(t,d)=>along(c,c.a,t)>=d*.8660254,false));
-  shell('capRear','回防','自动拦截身后追兵',[19,29,40],' 点追击',.73,
-    '从玩家位置向后攻击 5 格内最近的一名其他敌人，令其减速 30% 持续 1 秒',c=>{
+  shell('capRear','回防',n=>'反击背后追兵'+n+'点',[19,29,40],' 点追击',.73,
+    n=>'攻击自己背后5格内最近的另一名敌人，造成'+n+'点伤害并减速30%持续1秒，首领减速减半。',c=>{
       const b=targets(c,c.p,5,1,t=>along(c,c.p,t)<0)[0];
       return b&&strike(c,b,c.v,c.p,'thorns')&&(chill(c,b,30,1)||b.dead);
     });
-  shell('capReturn','折返','原路回收，刮伤沿途敌人',[14,22,30],' 点/人',.57,
-    '沿主目标到玩家的连线折返，半宽 0.85 格内最多三名其他敌人受伤，优先靠近落点者',c=>{
+  shell('capReturn','折返',n=>'折返贯穿，各伤'+n,[14,22,30],' 点/人',.57,
+    n=>'沿主目标到自己的连线折返，半宽0.85格，沿途最多3名其他敌人各受'+n+'点伤害，优先靠近主目标者。',c=>{
       const d=Math.max(.01,c.before.range),dx=(c.a.x-c.p.x)/d,dy=(c.a.y-c.p.y)/d;
       const list=targets(c,c.a,d,3,t=>{
         const x=t.x-c.p.x,y=t.y-c.p.y,k=x*dx+y*dy;
@@ -964,23 +995,23 @@
       for(const t of list)strike(c,t,c.v,c.a,'pierce');
       return list.length>0;
     });
-  shell('capStorm','风暴眼','向最远邻敌投下震雷',[12,19,26],' 点/人',.82,
-    '在落点 5 格内最远的其他敌人处引爆，波及它周围 1.6 格内最近三名非主目标',c=>{
+  shell('capStorm','风暴眼',n=>'远端落雷，各伤'+n,[12,19,26],' 点/人',.82,
+    n=>'在落点5格内最远的另一名敌人处引爆，1.6格内最近3名敌人各受'+n+'点伤害，不含主目标。',c=>{
       const b=targets(c,c.a,5,1,null,(t,d)=>-d)[0];
       return b&&area(c,b,1.6,3,c.v,null,false);
     });
-  shell('capSweep','扫堂','向身边近敌释放冲击波',[13,20,28],' 点/人',.75,
-    '从自身向周围震击 2.5 格内最近三敌，主目标若在范围内也可受伤',c=>
+  shell('capSweep','扫堂',n=>'震击身旁，各伤'+n,[13,20,28],' 点/人',.75,
+    n=>'震击身边2.5格内最近3名敌人，每人受'+n+'点伤害，主目标在范围内也能受伤。',c=>
       area(c,c.p,2.5,3,c.v));
 
   // 延时引信、陷阱与追击。延迟攻击使用发射当时记录的坐标。
-  shell('capEcho','回响','延时复现部分枪伤',[19,28,37],'% 直伤',.7,
-    '0.4 秒后从原枪口追击仍可见的存活主目标，按本枪直伤结算，最多 30/50/70 点',c=>{
+  shell('capEcho','回响',n=>'延时追击本枪伤害的'+n+'%',[19,28,37],'% 直伤',.7,
+    (n,lv)=>'0.4秒后从开枪位置追击仍可见且存活的主目标，追加这枪直接伤害的'+n+'%，最多'+(10+lv*20)+'点。',c=>{
       const n=Math.min(10+c.lv*20,c.report.damage*c.v/100);
       return n>0&&hostile(c,c.a)&&schedule(c,[.4],()=>strike(c,c.a,n,c.muzzle,'pierce'));
     });
-  shell('capTwin','双环','内外两圈依次爆开',[14,22,31],' 点/人',.96,
-    '落点 0.2 秒后震击内圈 1.5 格，0.5 秒后震击 1.5 至 3.5 格外圈。每圈最近三敌，同敌仅一次',c=>{
+  shell('capTwin','双环',n=>'两圈爆炸，各伤'+n,[14,22,31],' 点/人',.96,
+    n=>'落点0.2秒后引爆1.5格内圈，0.5秒后引爆1.5至3.5格外圈。每圈最近3名敌人各受'+n+'点伤害，同一敌人只炸1次。',c=>{
       const hit=new Set();
       return schedule(c,[.2,.5],i=>{
         const list=targets(c,c.origin,i?3.5:1.5,3,(t,d)=>!hit.has(t)&&(!i||d>1.5),null,true);
@@ -988,8 +1019,8 @@
         for(const b of list){hit.add(b);strike(c,b,c.v,c.origin,'scatter');}
       });
     });
-  shell('capMine','埋伏雷','其他敌人接近落点时爆炸',[21,32,44],' 点/人',1.65,
-    '落点布雷，0.5 秒起每半秒检测一次，至 3 秒。其他敌人进入 1.3 格便引爆，伤及 2.2 格内最近四敌',c=>{
+  shell('capMine','埋伏雷',n=>'埋雷3秒，各伤'+n,[21,32,44],' 点/人',1.65,
+    n=>'落点布雷3秒，每0.5秒检查一次。其他敌人进入1.3格内就引爆，2.2格内最近4名敌人各受'+n+'点伤害。',c=>{
       let spent=false;
       effect(c.s,c.origin,'place');
       return schedule(c,[.5,1,1.5,2,2.5,3],()=>{
@@ -997,13 +1028,13 @@
         spent=true;area(c,c.origin,2.2,4,c.v);
       });
     });
-  shell('capAnchor','定锚','留在落点的敌人受重击',[20,32,45],' 点附伤',.75,
-    '0.75 秒后若主目标仍在落点 0.8 格内，受到重击并减速 35% 持续 1 秒',c=>
+  shell('capAnchor','定锚',n=>'打滞留者'+n+'点并减速',[20,32,45],' 点附伤',.75,
+    n=>'0.75秒后若敌人仍在落点0.8格内，追加'+n+'点伤害并减速35%持续1秒。首领减速减半。',c=>
       hostile(c,c.a)&&schedule(c,[.75],()=>{
         if(reach(c,c.origin,c.a,.8)&&strike(c,c.a,c.v,c.origin))chill(c,c.a,35,1);
       }));
-  shell('capSilk','绊线','主目标离开落点时绊倒',[16,26,36],' 点附伤',1.25,
-    '1.5 秒内每 0.25 秒检查，主目标离开落点至少 1 格且与落点互相可见时受伤一次，非首领再停顿 0.4 秒',c=>{
+  shell('capSilk','绊线',n=>'敌人移开受'+n+'点伤害',[16,26,36],' 点附伤',1.25,
+    n=>'1.5秒内每0.25秒检查一次。敌人离开落点至少1格且与落点互相可见时受'+n+'点伤害，非首领再停顿0.4秒。只触发1次。',c=>{
       let spent=false;
       return hostile(c,c.a)&&schedule(c,[.25,.5,.75,1,1.25,1.5],()=>{
         if(!spent&&gap(c.a,c.origin)>=1&&strike(c,c.a,c.v,c.origin,'thorns')){
@@ -1011,8 +1042,8 @@
         }
       });
     });
-  shell('capWatch','警戒哨','监视敌人下一次蓄力',[17,27,38],' 点反击',1.6,
-    '2 秒内每 0.2 秒侦察一次，主目标若蓄力或连射，从落点反击一次并打断非首领 0.35 秒',c=>{
+  shell('capWatch','警戒哨',n=>'反击蓄力敌人'+n+'点',[17,27,38],' 点反击',1.6,
+    n=>'2秒内每0.2秒检查一次。敌人若蓄力或连射，从落点反击'+n+'点伤害并打断非首领0.35秒。只反击1次。',c=>{
       let spent=false;
       return hostile(c,c.a)&&schedule(c,[.2,.4,.6,.8,1,1.2,1.4,1.6,1.8,2],()=>{
         if(!spent&&charged(c.a)&&strike(c,c.a,c.v,c.origin,'chain')){
@@ -1020,86 +1051,86 @@
         }
       });
     });
-  shell('capAfter','余震','主目标阵亡后产生余震',[16,25,35],' 点/人',.94,
-    '1 秒后若主目标已阵亡，在其倒下处震击 3 格内最近四名其他敌人',c=>
+  shell('capAfter','余震',n=>'死亡余震，各伤'+n,[16,25,35],' 点/人',.94,
+    n=>'1秒后若目标已经阵亡，它倒下处3格内最近4名其他敌人各受'+n+'点伤害。',c=>
       schedule(c,[1],()=>{if(c.a.dead)area(c,c.a,3,4,c.v,null,false);}));
-  shell('capShock','震荡针','直击击败则震伤邻敌',[15,24,33],' 点附伤',.64,
-    '直接击败主目标时改为震伤 2.5 格内最近两名邻敌，否则仅主目标受附伤',c=>
+  shell('capShock','震荡针',n=>'追加'+n+'，击败则震邻敌',[15,24,33],' 点附伤',.64,
+    n=>'追加'+n+'点伤害。若这枪直接击败目标，改为震击2.5格内最近2名其他敌人，各造成'+n+'点伤害。',c=>
       c.direct?area(c,c.a,2.5,2,c.v,null,false):strike(c,c.a,c.v));
 
   // 牵制。停顿与攻击延后不影响首领，减速沿用首领折半规则。
-  shell('capMute','消音','推迟下一次攻击',[.3,.45,.6],' 秒延后',1.35,
-    '增加主目标攻击冷却，保留已蓄力的进度。首领和自爆兵免疫',c=>{
+  shell('capMute','消音',n=>'敌人出手延后'+n+'秒',[.3,.45,.6],' 秒延后',1.35,
+    n=>'目标的攻击冷却增加'+n+'秒，保留已蓄力的进度。首领和自爆兵免疫。',c=>{
       if(!hostile(c,c.a)||!vulnerable(c.a)||c.a.kind==='bomber')return false;
       c.a.cd+=c.v;effect(c.s,c.a,'block');return true;
     });
-  shell('capStop','麻醉','非首领立即停顿',[.25,.39,.55],' 秒停顿',1.55,
-    '主目标若不是首领，打断蓄力与连射，并短暂停止其行动',c=>jam(c,c.a,c.v));
-  shell('capPanic','惊群','打断邻敌蓄力或连射',[.35,.5,.7],' 秒停顿',1.2,
-    '打断主目标周围 4 格内最近三名正在蓄力或连射的其他非首领敌人',c=>{
+  shell('capStop','麻醉',n=>'打断并停顿'+n+'秒',[.25,.39,.55],' 秒停顿',1.55,
+    n=>'打断目标蓄力或连射，使其停止行动'+n+'秒。首领免疫。',c=>jam(c,c.a,c.v));
+  shell('capPanic','惊群',n=>'打断邻敌'+n+'秒',[.35,.5,.7],' 秒停顿',1.2,
+    n=>'打断目标4格内最近3名正蓄力或连射的其他敌人，使其停顿'+n+'秒。首领免疫。',c=>{
       const list=targets(c,c.a,4,3,b=>vulnerable(b)&&charged(b));
       for(const b of list)jam(c,b,c.v);
       return list.length>0;
     });
-  shell('capGlue','捕虫胶','减速并缠住高速敌人',[30,41,52],'% 减速',.68,
-    '主目标减速 1 秒。若是疾行兵、无人机或自爆兵，持续 2.8 秒',c=>
+  shell('capGlue','捕虫胶',n=>'敌人减速'+n+'%',[30,41,52],'% 减速',.68,
+    n=>'目标减速'+n+'%持续1秒，疾行兵、无人机和自爆兵改为持续2.8秒。首领减速减半。',c=>
       chill(c,c.a,c.v,['runner','drone','bomber'].includes(c.a.kind)?2.8:1));
-  shell('capMist','雾弹','沿移动轨迹制造冰雾',[21,30,39],'% 减速',1.42,
-    '主目标存活时每半秒释放一次冰雾，共三次。使它身边 2.5 格内最近三名其他敌人减速 1.3 秒',c=>
+  shell('capMist','雾弹',n=>'冰雾令邻敌减速'+n+'%',[21,30,39],'% 减速',1.42,
+    n=>'存活的目标每0.5秒放出冰雾，共3次。它身边2.5格内最近3名其他敌人减速'+n+'%持续1.3秒，首领减速减半。',c=>
       hostile(c,c.a)&&schedule(c,[.5,1,1.5],()=>{
         if(hostile(c,c.a))for(const b of targets(c,c.a,2.5,3))chill(c,b,c.v,1.3);
       }));
-  shell('capHaze','遮目','延缓即将出手的远敌',[.4,.6,.8],' 秒延后',1.6,
-    '推迟玩家 4 至 9 格间冷却最短的两名邻敌出手，不含首领、自爆兵和主目标',c=>{
+  shell('capHaze','遮目',n=>'远敌出手延后'+n+'秒',[.4,.6,.8],' 秒延后',1.6,
+    n=>'自己4至9格内攻击冷却最短的2名敌人，攻击延后'+n+'秒。不含首领、自爆兵和主目标。',c=>{
       const list=targets(c,c.p,9,2,(b,d)=>d>=4&&vulnerable(b)&&b.kind!=='bomber',b=>b.cd);
       for(const b of list){b.cd+=c.v;c.api.arc(c.s,'thorns',c.p,b);}
       return list.length>0;
     });
-  shell('capWire','导电盾','击中盾牌向邻敌放电',[20,31,43],' 点/人',.66,
-    '命中前主目标有盾时，向 4 格内最近两名其他敌人放电并让它们减速 25% 持续 1.5 秒',c=>{
+  shell('capWire','导电盾',n=>'打盾放电，各伤'+n,[20,31,43],' 点/人',.66,
+    n=>'若目标中枪前有盾，它4格内最近2名其他敌人各受'+n+'点伤害并减速25%持续1.5秒，首领减速减半。',c=>{
       if(!c.before.shield)return false;
       const list=targets(c,c.a,4,2);
       for(const b of list){strike(c,b,c.v,c.a,'chain');chill(c,b,25,1.5);}
       return list.length>0;
     });
-  shell('capSap','拆弹线','自动打断可见自爆兵',[.6,.9,1.2],' 秒停顿',1.35,
-    '立即打断玩家 5 格内已点燃引信的最近两名自爆兵，含主目标',c=>{
+  shell('capSap','拆弹线',n=>'打断自爆兵'+n+'秒',[.6,.9,1.2],' 秒停顿',1.35,
+    n=>'打断身边5格内最近2名已点燃引信的自爆兵，使其停顿'+n+'秒，可选中主目标。',c=>{
       const list=targets(c,c.p,5,2,b=>b.kind==='bomber'&&b.charge>0,null,true);
       for(const b of list)jam(c,b,c.v);
       return list.length>0;
     });
 
   // 生存补给。回血与护甲分开结算，护甲总量不超过 50。
-  shell('capSeal','隔热层','解除灼烧并补甲',[4,7,10],' 点护甲',1.5,
-    '自己正在燃烧时，解除燃烧并补甲，不影响其他异常',c=>{
+  shell('capSeal','隔热层',n=>'灭火并补'+n+'甲',[4,7,10],' 点护甲',1.5,
+    n=>'若自己正在燃烧，自动灭火并恢复'+n+'点护甲。不解除中毒和缓速。',c=>{
       const d=c.p.debuffs;
       if(!c.before.burning)return false;
       d.burn=0;if(!d.poison)c.p.dotRemainder=0;
       armor(c,c.v);return true;
     });
-  shell('capShell','应急甲','无甲时重建护甲',[4,7,10],' 点护甲',2.3,
-    '开火前护甲为零时，命中立即补甲',c=>c.before.armor===0&&armor(c,c.v));
-  shell('capHeart','急救包','低血时立即治疗',[7,11,15],' 点治疗',2.5,
-    '命中前自身生命不超过上限 35% 时立即回血',c=>c.before.health<=c.p.maxHp*.35&&heal(c,c.v));
-  shell('capTonic','温泉水','分三次缓慢回血',[1,2,3],' 点/次',2.15,
-    '在 0.5、1 和 1.5 秒后各回血一次，满血时该次治疗失效',c=>
+  shell('capShell','应急甲',n=>'无甲时补'+n+'甲',[4,7,10],' 点护甲',2.3,
+    n=>'若开枪前自己没有护甲，立即恢复'+n+'点护甲。',c=>c.before.armor===0&&armor(c,c.v));
+  shell('capHeart','急救包',n=>'低血量时回血'+n+'点',[7,11,15],' 点治疗',2.5,
+    n=>'若开枪前自己的生命不超过上限35%，立即回复'+n+'点生命。',c=>c.before.health<=c.p.maxHp*.35&&heal(c,c.v));
+  shell('capTonic','温泉水',n=>'回血3次，每次'+n+'点',[1,2,3],' 点/次',2.15,
+    n=>'在0.5、1和1.5秒后各回复'+n+'点生命。满血时跳过该次治疗。',c=>
       schedule(c,[.5,1,1.5],()=>heal(c,c.v)));
-  shell('capWard','满溢','满血时补甲，受伤时回血',[3,5,7],' 点恢复',1.95,
-    '按命中前自身状态选择，满血补甲，否则回血，超出生命上限的部分不转为护甲',c=>
+  shell('capWard','满溢',n=>'回血'+n+'点，满血补甲',[3,5,7],' 点恢复',1.95,
+    n=>'若开枪前满血则恢复'+n+'点护甲，否则回复'+n+'点生命。溢出的治疗不转为护甲。',c=>
       c.before.health===c.p.maxHp?armor(c,c.v):heal(c,c.v));
-  shell('capTrade','硬糖','受伤后一秒内夺甲',[4,7,10],' 点护甲',1.75,
-    '受伤后 1 秒内命中，若主目标仍有盾耐久则扣除等量盾耐久，自己补甲，无盾也能补',c=>{
+  shell('capTrade','硬糖',n=>'受伤后补'+n+'甲并削盾',[4,7,10],' 点护甲',1.75,
+    n=>'若受伤后不超过1秒且护甲未满，恢复'+n+'点护甲。若目标有盾，再削减最多'+n+'点盾值。',c=>{
       if(c.s.time-c.p.hurtAt>1+eps||!armor(c,c.v))return false;
       if(c.a.shield>0)c.a.shield=Math.max(0,c.a.shield-c.v);
       return true;
     });
-  shell('capBloom','渔获','远距直击击败送鱼到脚边',[5,8,11],' 点治疗',1.4,
-    '直接击败 5 格外的主目标，在玩家脚边留下治疗鱼，保留 4 秒，满血不捡',c=>{
+  shell('capBloom','渔获',n=>'远距击败掉鱼，回血'+n,[5,8,11],' 点治疗',1.4,
+    n=>'直接击败距离至少5格的目标，就在自己脚下留下小鱼干。4秒内拾取回复'+n+'点生命，满血不捡。',c=>{
       if(!c.direct||c.before.range<5)return false;
       c.s.drops.push({kind:'fish',x:c.p.x,y:c.p.y,life:4,heal:c.v});return true;
     });
-  shell('capBravery','搏命','贴身击败后回血和补甲',[3,5,7],' 点/项',1.8,
-    '直接击败 3 格内的主目标，生命和护甲各恢复一次',c=>{
+  shell('capBravery','搏命',n=>'贴身击败，生命护甲各+'+n,[3,5,7],' 点/项',1.8,
+    n=>'若直接击败3格内的目标，立即回复'+n+'点生命和'+n+'点护甲。',c=>{
       if(!c.direct||c.before.range>3)return false;
       const gained=heal(c,c.v);return armor(c,c.v)||gained;
     });
@@ -1116,34 +1147,34 @@
     }else pile.reserve+=n;
     effect(c.s,c.p,'place');return true;
   }
-  shell('capFeeder','副送弹','替另一把枪装弹',[2,4,6],' 发装填',.72,
-    '给另一常规主副枪从其备弹装入弹匣，不超过该枪容量，不影响火箭筒',c=>
+  shell('capFeeder','副送弹',n=>'给另一把枪装'+n+'发',[2,4,6],' 发装填',.72,
+    n=>'若手持主枪就为副枪装弹，手持副枪则为主枪装弹。从对应备弹装入最多'+n+'发，不含火箭筒。',c=>
       stock(c,otherGun(c.p),c.v,true));
-  shell('capSupply','战利匣','直击击败补备弹',[2,3,5],' 发备弹',.75,
-    '直接击败主目标后，给当前常规枪增加备弹',c=>c.direct&&stock(c,c.p.weapon,c.v,false));
-  shell('capSight','阻尼器','降低当前枪累积后坐',[35,55,75],'% 消减',.42,
-    '命中后削减当前枪已累积的后坐力，影响下一枪散布',c=>{
+  shell('capSupply','战利匣',n=>'直接击败补'+n+'发备弹',[2,3,5],' 发备弹',.75,
+    n=>'这枪直接击败主目标时，为当前枪增加'+n+'发备弹。',c=>c.direct&&stock(c,c.p.weapon,c.v,false));
+  shell('capSight','阻尼器',n=>'累积后坐降低'+n+'%',[35,55,75],'% 消减',.42,
+    n=>'当前枪累积的后坐力降低'+n+'%，使下一枪散布更小。',c=>{
       if(!(c.p.bloom>0))return false;
       c.p.bloom*=1-c.v/100;effect(c.s,c.p,'cleanse');return true;
     });
-  shell('capCool','速栓','缩短下一枪等待',[14,21,28],'% 缩短',.68,
-    '缩短当前开火冷却的剩余时间，只作用于本发与下一发之间的间隔',c=>{
+  shell('capCool','速栓',n=>'下枪等待缩短'+n+'%',[14,21,28],'% 缩短',.68,
+    n=>'到下一次开火的剩余等待时间缩短'+n+'%，只影响本次间隔。',c=>{
       if(!(c.p.cd>0))return false;
       c.p.cd*=1-c.v/100;effect(c.s,c.p,'pulse');return true;
     });
-  shell('capCache','储粮','备弹不足时应急补给',[2,4,6],' 发备弹',2.8,
-    '当前枪备弹低于半个弹匣时，给当前枪增加备弹',c=>
+  shell('capCache','储粮',n=>'备弹不足补'+n+'发',[2,4,6],' 发备弹',2.8,
+    n=>'若当前枪的备弹不足半个弹匣，立即增加'+n+'发备弹。',c=>
       c.p.reserve<capacity(c.p)/2&&stock(c,c.p.weapon,c.v,false));
-  shell('capFill','压簧','末发后延时自动装填',[1,2,3],' 发装填',1.1,
-    '扣弹后弹匣清空，0.3 秒后从本枪备弹自动装入。换枪仍生效，短炮最多装一发',c=>{
+  shell('capFill','压簧',n=>'末发后自动装'+n+'发',[1,2,3],' 发装填',1.1,
+    n=>'若这枪刚好打空弹匣，0.3秒后从这把枪的备弹装入最多'+n+'发。换枪仍生效，短炮最多装1发。',c=>{
       const id=c.p.weapon,n=id==='shorty'?1:c.v;
       return c.report.empty&&schedule(c,[.3],()=>stock(c,id,n,true));
     });
-  shell('capGlide','风箱','跑射给另一把枪补备弹',[1,2,3],' 发备弹',1.25,
-    '地面移动射击命中，给另一把常规主副枪增加备弹，不能给火箭筒补弹',c=>
+  shell('capGlide','风箱',n=>'移动命中给另枪补'+n+'发',[1,2,3],' 发备弹',1.25,
+    n=>'若在地面跑动，为另一把已装备的常规枪增加'+n+'发备弹，不含火箭筒。',c=>
       !c.p.jump&&c.p.moving>.22&&stock(c,otherGun(c.p),c.v,false));
-  shell('capRoulette','幸运轮','暴击装弹并清空后坐',[1,2,3],' 发装填',.6,
-    '本枪暴击时清空累积后坐，从当前枪备弹装入弹匣，短炮最多一发',c=>{
+  shell('capRoulette','幸运轮',n=>'暴击消除后坐并装'+n+'发',[1,2,3],' 发装填',.6,
+    n=>'若本枪暴击，清空累积后坐力并从当前枪备弹装入最多'+n+'发。短炮最多装1发。',c=>{
       if(!c.report.crit)return false;
       c.p.bloom=0;stock(c,c.p.weapon,c.p.weapon==='shorty'?1:c.v,true);
       return true;
@@ -1160,32 +1191,32 @@
     e[key]=Math.max(0,e[key]-c.v);
     effect(c.s,c.p,'place');return true;
   }
-  shell('capClock','上弦','加速最近炮塔下一击',[.12,.2,.3],' 秒提前',.85,
-    '缩短 6 格内最近一座正在冷却的可见地面塔的攻击或治疗等待',c=>
+  shell('capClock','上弦',n=>'炮塔提前'+n+'秒行动',[.12,.2,.3],' 秒提前',.85,
+    n=>'使6格内最近1座正在冷却的可见地面塔，攻击或治疗的剩余等待缩短'+n+'秒。',c=>
       shorten(c,towers(c,c.p,6,t=>t.cd>0)[0],'cd'));
-  shell('capBeacon','施工灯','加快炮塔建设',[.4,.65,.9],' 秒提前',.95,
-    '有地面塔等待部署或重建时，缩短下一座塔的施工时间',c=>
+  shell('capBeacon','施工灯',n=>'造塔加快'+n+'秒',[.4,.65,.9],' 秒提前',.95,
+    n=>'若有炮塔等待部署或重建，下一座炮塔的施工时间缩短'+n+'秒。',c=>
       c.s.eng&&c.s.eng.queue.length&&shorten(c,c.s.eng,'buildCd'));
-  shell('capPatch','铆钉雨','落点附近群体修塔',[7,11,16],' 耐久/座',1.1,
-    '以主目标为中心，修复 5 格内最近三座可见受损地面塔，不复活已毁塔',c=>{
+  shell('capPatch','铆钉雨',n=>'修复3塔，各回'+n+'耐久',[7,11,16],' 耐久/座',1.1,
+    n=>'修复目标5格内最近3座可见的受损地面塔，每座恢复'+n+'点耐久。已毁塔无法修复。',c=>{
       const list=towers(c,c.a,5,t=>t.hp<t.maxHp).slice(0,3);
       for(const t of list){c.api.arc(c.s,'mend',c.a,t);t.hp=Math.min(t.maxHp,t.hp+c.v);}
       return list.length>0;
     });
-  shell('capOrbiter','引力弹','浮游炮协同攻击',[12,19,27],' 点追击',.58,
-    '若浮游炮能看见主目标且在自身射程内，则从浮游炮补射一次，不占用原射击周期',c=>{
+  shell('capOrbiter','引力弹',n=>'浮游炮追加'+n+'伤害',[12,19,27],' 点追击',.58,
+    n=>'若已有浮游炮，且它能看见射程内的目标，就补射'+n+'点伤害，不影响原来的开火间隔。',c=>{
       const orb=c.s.eng&&c.s.eng.orbiter;
       return orb&&reach(c,orb,c.a,orb.range)&&strike(c,c.a,c.v,orb,'chain');
     });
-  shell('capThorns','塔刺','附近炮塔齐射',[8,13,19],' 点/座',.85,
-    '距主目标 5 格内最近两座可见的非医疗地面塔各发射一枚追击刺',c=>{
+  shell('capThorns','塔刺',n=>'两塔补射，各伤'+n,[8,13,19],' 点/座',.85,
+    n=>'目标5格内最近2座可见的非医疗地面塔各补射1次，对目标各造成'+n+'点伤害。',c=>{
       const list=towers(c,c.a,5,t=>t.kind!=='medic').slice(0,2);
       if(!hostile(c,c.a))return false;
       for(const t of list)strike(c,c.a,c.v,t,'thorns');
       return list.length>0;
     });
-  shell('capFuse','踩雷区','使地雷周围敌人减速',[29,41,54],'% 减速',1,
-    '每枚已就绪的感应地雷使 2.5 格内最近两敌减速 1.5 秒，地雷不消耗，多雷不叠加',c=>{
+  shell('capFuse','踩雷区',n=>'雷区敌人减速'+n+'%',[29,41,54],'% 减速',1,
+    n=>'每枚就绪地雷使2.5格内最近2名敌人减速'+n+'%持续1.5秒，不消耗地雷。多雷不叠加，首领减速减半。',c=>{
       const seen=new Set();
       if(c.s.eng)for(const m of c.s.eng.mines){
         if(m.arm>0)continue;
@@ -1194,11 +1225,11 @@
       for(const b of seen)chill(c,b,c.v,1.5);
       return seen.size>0;
     });
-  shell('capBase','维护站','在医疗塔旁补甲',[3,5,7],' 点护甲',1.4,
-    '玩家 4 格内有可见且存活的医疗塔时补甲，不消耗它的治疗次数',c=>
+  shell('capBase','维护站',n=>'医疗塔旁补'+n+'甲',[3,5,7],' 点护甲',1.4,
+    n=>'自己4格内有可见的存活医疗塔时，恢复'+n+'点护甲，不影响塔的治疗间隔。',c=>
       towers(c,c.p,4,t=>t.kind==='medic').length&&armor(c,c.v));
-  shell('capPulse','充能片','推进三件装置冷却',[.35,.55,.75],' 秒提前',1.1,
-    '同时缩短已有脉冲环、护盾电池和折光盾的剩余冷却，已就绪的不额外储存次数',c=>{
+  shell('capPulse','充能片',n=>'装置冷却缩短'+n+'秒',[.35,.55,.75],' 秒提前',1.1,
+    n=>'已拥有的脉冲环、护盾电池和折光盾，剩余冷却各缩短'+n+'秒。已就绪的装置不额外储存次数。',c=>{
       let used=false;
       const e=c.s.eng;
       for(const id of ['pulse','battery','aegis']){
@@ -1208,36 +1239,36 @@
     });
 
   // 部位、距离与姿态。每枚弹只读这枪的主命中部位。
-  shell('capSkull','礼花','爆头后四散碎片',[10,16,23],' 点/人',.6,
-    '命中头部时，碎片追击 4 格内最近四名其他敌人，机体不触发',c=>
+  shell('capSkull','礼花',n=>'爆头溅射，各伤'+n,[10,16,23],' 点/人',.6,
+    n=>'若本枪击中头部，碎片追击目标4格内最近4名其他敌人，各受'+n+'点伤害。无人机机体不触发。',c=>
       c.report.zone==='head'&&area(c,c.a,4,4,c.v,null,false));
-  shell('capFoot','锁踝','打脚时定身，否则减速',[.3,.46,.62],' 秒停顿',1.1,
-    '打中脚部使非首领暂时停顿。其他部位或首领改为减速 25/35/45% 持续 1 秒',c=>
+  shell('capFoot','锁踝',n=>'打脚停顿'+n+'秒',[.3,.46,.62],' 秒停顿',1.1,
+    (n,lv)=>'命中非首领的脚部使其停顿'+n+'秒。其他部位改为减速'+(15+lv*10)+'%持续1秒。首领只减速'+((15+lv*10)/2)+'%持续1秒。',c=>
       c.report.zone==='feet'&&vulnerable(c.a)?jam(c,c.a,c.v):chill(c,c.a,15+c.lv*10,1));
-  shell('capChest','胸针','身体命中转移盾值',[4,7,10],' 点护甲',1,
-    '命中身体且主目标仍有盾牌时，削减其盾值并补入自身护甲，转移量不超过可补的护甲',c=>{
+  shell('capChest','胸针',n=>'打身体转移'+n+'点盾',[4,7,10],' 点护甲',1,
+    n=>'若打中身体且目标还有盾，将最多'+n+'点盾值转成自己的护甲。转移量不超过可补的护甲。',c=>{
       if(c.report.zone!=='body'||!(c.a.shield>0))return false;
       const n=Math.min(c.a.shield,c.v,50-c.p.armor);
       if(!armor(c,n))return false;
       c.a.shield-=n;return true;
     });
-  shell('capRange','测距弹','每隔一格增加附伤',[2,3,4],' 点/整格',.52,
-    '按主目标距离的整数格数造成附伤，最多按 9 格计，不满 1 格无附伤',c=>
+  shell('capRange','测距弹',n=>'每整格追加'+n+'点',[2,3,4],' 点/整格',.52,
+    n=>'按你与目标的距离，每满1格追加'+n+'点伤害，最多计算9格，不足1格无附加伤害。',c=>
       strike(c,c.a,c.v*Math.min(9,Math.floor(c.before.range))));
-  shell('capFlank','背刺','绕后伤害加倍并标记',[11,17,24],' 点基础附伤',.57,
-    '从正面命中附加基础伤害。绕到侧后方时附伤翻倍，再使主目标易伤 10% 持续 1.5 秒',c=>{
+  shell('capFlank','背刺',n=>'正面追加'+n+'，绕后翻倍',[11,17,24],' 点基础附伤',.57,
+    n=>'正面命中追加'+n+'点伤害。侧后方命中追加'+(n*2)+'点伤害，并使敌人受到的伤害增加10%，持续1.5秒。',c=>{
       if(!strike(c,c.a,c.v*(c.before.flank?2:1)))return false;
       if(c.before.flank)mark(c,c.a,1.5,10);
       return true;
     });
-  shell('capViper','空投','跳射引爆脚下区域',[17,26,36],' 点/人',.7,
-    '在空中命中时，于玩家脚下原位置延时 0.3 秒后震击 3 格内最近三敌',c=>
+  shell('capViper','空投',n=>'跳射时震地，各伤'+n,[17,26,36],' 点/人',.7,
+    n=>'人在空中时，0.3秒后在开枪时脚下的位置震地，3格内最近3名敌人各受'+n+'点伤害。',c=>
       c.p.jump>0&&schedule(c,[.3],()=>area(c,c.muzzle,3,3,c.v)));
-  shell('capTap','聚光','站定开镜时聚焦主目标',[8,13,18],'% 最大生命',.82,
-    '在地面站定开镜命中，按敌人最大生命附伤，单次最多 20/32/44 点',c=>
+  shell('capTap','聚光',n=>'站定开镜，追加敌血量'+n+'%',[8,13,18],'% 最大生命',.82,
+    (n,lv)=>'若在地面站定且开镜，追加目标最大生命的'+n+'%伤害，最多'+(lv*12+8)+'点。',c=>
       grounded(c.p)&&c.before.zoom&&strike(c,c.a,Math.min(c.lv*12+8,c.a.maxHp*c.v/100)));
-  shell('capHull','防空针','机体受击时释放电磁波',[18,27,38],' 点附伤',.75,
-    '命中无人机机体时附伤并使其停顿 0.6 秒，附近 3 格内最近两架其他无人机也受同额伤害',c=>{
+  shell('capHull','防空针',n=>'打无人机，连电'+n+'点',[18,27,38],' 点附伤',.75,
+    n=>'若击中无人机机体，追加'+n+'点伤害并使其停顿0.6秒。3格内最近2架其他无人机也各受'+n+'点伤害。',c=>{
       if(c.report.zone!=='hull')return false;
       jam(c,c.a,.6);
       const hit=strike(c,c.a,c.v);
@@ -1246,31 +1277,31 @@
 
   // 强化枪之间的配合。未强化的射击不计入下列计数，也不打断连段。
   const follows=(c,t)=>c.last&&c.s.time-c.last.at<=t+eps;
-  shell('capCombo','四拍鼓','每四次强化震场',[25,39,54],' 点/人',0,
-    '本波每第四次强化枪，从玩家身边震击 5 格内最近四敌，不限间隔',c=>
+  shell('capCombo','四拍鼓',n=>'每4次震场，各伤'+n,[25,39,54],' 点/人',0,
+    n=>'本波每第4次触发天赋的射击，身边5格内最近4名敌人各受'+n+'点伤害。不限时间间隔。',c=>
       c.r.roundCount[c.id]%4===0&&area(c,c.p,5,4,c.v));
-  shell('capRun','磨牙','连续强化同敌逐次增伤',[6,10,14],' 点/层',0,
-    '1 秒内连续强化命中同一敌人，每次多一层附伤，首枪一层，上限三层，换敌或超时重计',c=>{
+  shell('capRun','磨牙',n=>'连打同敌，每层伤'+n,[6,10,14],' 点/层',0,
+    n=>'每次追加'+n+'点伤害。1秒内连续对同一敌人触发天赋，每次多叠1层，首枪1层，最多3层，换敌或超时重计。',c=>{
       const notes=c.r.notes;
       notes.grind=follows(c,1)&&c.last.id===c.a.id?Math.min(3,(notes.grind||0)+1):1;
       return strike(c,c.a,c.v*notes.grind);
     });
-  shell('capFlip','换位弹','开镜与腰射交替时弹射',[19,29,40],' 点追击',.35,
-    '与上一发强化枪相隔不超过 2 秒且开镜状态不同，从命中处追击 5 格内生命比例最低的其他敌人',c=>{
+  shell('capFlip','换位弹',n=>'切瞄准追击'+n+'点',[19,29,40],' 点追击',.35,
+    n=>'若距上次触发天赋不超过2秒，且两枪开镜状态不同，落点5格内生命比例最低的另一名敌人受'+n+'点伤害。',c=>{
       if(!follows(c,2)||c.last.zoom===c.before.zoom)return false;
       const b=targets(c,c.a,5,1,null,t=>t.hp/t.maxHp)[0];
       return b&&strike(c,b,c.v,c.a,'bounce');
     });
-  shell('capTempo','蓄电池','久未强化时储能放电',[21,33,46],' 点附伤',0,
-    '本波首发强化枪或距上次强化至少 2 秒时放电，附伤主目标并清空自身累积后坐',c=>{
+  shell('capTempo','蓄电池',n=>'蓄电后追加'+n+'并消后坐',[21,33,46],' 点附伤',0,
+    n=>'本波首次触发或距上次触发天赋至少2秒，目标追加'+n+'点伤害，并清空当前枪累积后坐力。',c=>{
       if(c.last&&c.s.time-c.last.at<2-eps)return false;
       c.p.bloom=0;strike(c,c.a,c.v,c.p,'chain');return true;
     });
-  shell('capKill','连斩','强化直击击败后追斩',[19,30,42],' 点/人',0,
-    '上一发强化枪直接击败敌人，2.5 秒内下一发强化枪震击落点 2.5 格内最近三敌',c=>
+  shell('capKill','连斩',n=>'上次直击击败，群伤'+n,[19,30,42],' 点/人',0,
+    n=>'若上次触发天赋的枪弹直接击败敌人且距今不超过2.5秒，落点2.5格内最近3名敌人各受'+n+'点伤害。',c=>
       follows(c,2.5)&&c.last.direct&&area(c,c.a,2.5,3,c.v));
-  shell('capSpark','孤火','落单时储能，聚集后释放',[11,17,24],' 点/层',0,
-    '3 格内没有邻敌时蓄一层，最多三层。下次遇到邻敌时清空层数，打击最近两名其他敌人',c=>{
+  shell('capSpark','孤火',n=>'落单蓄能，每层伤'+n,[11,17,24],' 点/层',0,
+    n=>'若目标3格内无其他敌人，蓄1层，最多3层。有其他敌人时消耗全部层数，每层对最近2名其他敌人各造成'+n+'点伤害。',c=>{
       const notes=c.r.notes,list=targets(c,c.a,3,2);
       if(!list.length){
         notes.spark=Math.min(3,(notes.spark||0)+1);effect(c.s,c.p,'battery');return true;
@@ -1279,21 +1310,21 @@
       for(const b of list)strike(c,b,c.v*notes.spark,c.a,'chain');
       notes.spark=0;return true;
     });
-  shell('capSwitch','接力棒','换武器强化时回装旧枪',[2,3,5],' 发装填',.5,
-    '2 秒内两发强化枪使用不同武器，从上一把枪的备弹回装，并给本枪清空累积后坐',c=>{
+  shell('capSwitch','接力棒',n=>'换枪时给旧枪装'+n+'发',[2,3,5],' 发装填',.5,
+    n=>'若2秒内上次触发天赋用的是另一把枪，就从旧枪备弹装入最多'+n+'发，并清空当前枪累积后坐力。',c=>{
       if(!follows(c,2)||c.last.weapon===c.p.weapon)return false;
       c.p.bloom=0;stock(c,c.last.weapon,c.v,true);return true;
     });
-  shell('capShift','变距','远近交替，拉开时补甲',[5,8,11],' 点护甲',.95,
-    '本次比 2 秒内上一次强化枪远至少 3 格时补甲，近至少 3 格时改为对主目标造成三倍该数值的附伤',c=>{
+  shell('capShift','变距',n=>'拉远补'+n+'甲，靠近伤'+(3*n),[5,8,11],' 点护甲',.95,
+    n=>'若2秒内也触发过天赋，本枪射程比上次远至少3格时恢复'+n+'点护甲，近至少3格时追加'+(3*n)+'点伤害。',c=>{
       if(!follows(c,2))return false;
       const diff=c.before.range-c.last.range;
       return diff>=3?armor(c,c.v):diff<=-3&&strike(c,c.a,c.v*3);
     });
 
   // 战场资源与特殊状态。
-  shell('capMagnet','鱼线','将一件掉落拉到脚边',[3,4.5,6],' 格牵引',1.5,
-    '把范围内最近的一份可见弹药或治疗鱼牵引到脚边，仍按正常拾取规则结算',c=>{
+  shell('capMagnet','鱼线',n=>'吸回'+n+'格内补给',[3,4.5,6],' 格牵引',1.5,
+    n=>'拉回自己'+n+'格内最近的1包可见弹药或1条小鱼干，正常结算拾取，满血不捡鱼。',c=>{
       let chosen=null,best=c.v;
       for(const d of c.s.drops){
         if(!['ammo','fish'].includes(d.kind)||!reach(c,c.p,d,best))continue;
@@ -1305,8 +1336,8 @@
       c.api.arc(c.s,'mend',chosen,c.p);
       chosen.x=c.p.x;chosen.y=c.p.y;return true;
     });
-  shell('capPreserve','保鲜袋','延长周围普通掉落时间',[2,4,6],' 秒保留',1.4,
-    '落点 5 格内可见的治疗鱼和弹药各延长一次保留时间，每件掉落整波限一次',c=>{
+  shell('capPreserve','保鲜袋',n=>'掉落延长'+n+'秒',[2,4,6],' 秒保留',1.4,
+    n=>'落点5格内可见的弹药包和小鱼干各延长'+n+'秒保留时间。每件掉落每波只延长一次。',c=>{
       let changed=false;
       for(const d of c.s.drops){
         if(d.preserved||!['ammo','fish'].includes(d.kind)||!reach(c,c.a,d,5))continue;
@@ -1314,37 +1345,37 @@
       }
       return changed;
     });
-  shell('capFrozen','冻雨','时停期间自动追击',[15,24,34],' 点/人',.57,
-    '时停期间，从玩家处追击 8 格内生命最低的三名其他敌人，优先当前生命值低者',c=>{
+  shell('capFrozen','冻雨',n=>'时停追击，各伤'+n,[15,24,34],' 点/人',.57,
+    n=>'时停期间，身边8格内当前生命值最低的3名其他敌人各受'+n+'点伤害。',c=>{
       if(!(c.s.freeze>0))return false;
       const list=targets(c,c.p,8,3,null,t=>t.hp);
       for(const b of list)strike(c,b,c.v,c.p,'scatter');
       return list.length>0;
     });
-  shell('capHome','据点','留守起点放出防御波',[15,24,33],' 点/人',.86,
-    '自身在开波起点 2 格内时，震击起点周围 4 格内最近三敌，判定从起点查墙',c=>
+  shell('capHome','据点',n=>'守起点震击，各伤'+n,[15,24,33],' 点/人',.86,
+    n=>'若自己在开波起点2格内，从起点震击4格内最近3名可见敌人，各受'+n+'点伤害。',c=>
       inCamp(c.r,c.p)&&area(c,{x:c.r.homeX,y:c.r.homeY},4,3,c.v));
-  shell('capBeaconShot','追光','标记敌人引来交叉火力',[18,28,40],' 点/束',.85,
-    '主目标命中前已有易伤标记时，从它周围 3 格内最近两名其他敌人处各反射一束伤害至主目标',c=>{
+  shell('capBeaconShot','追光',n=>'标记引来反射，每束伤'+n,[18,28,40],' 点/束',.85,
+    n=>'若目标中枪前已有易伤标记，从它3格内最近2名其他敌人处各反射1束光，主目标每束受'+n+'点伤害。',c=>{
       if(!c.before.bell||!hostile(c,c.a))return false;
       const list=targets(c,c.a,3,2);
       for(const b of list)strike(c,c.a,c.v,b,'bounce');
       return list.length>0;
     });
-  shell('capDispel','祛障','把自身缓速转给敌人',[33,46,59],'% 减速',1.8,
-    '自己正被缓速时清除该状态，对存活主目标施加持续 2 秒的减速',c=>{
+  shell('capDispel','祛障',n=>'解自身缓速，敌减速'+n+'%',[33,46,59],'% 减速',1.8,
+    n=>'若自己正被减速，解除缓速并让仍存活的目标减速'+n+'%持续2秒，首领减速减半。',c=>{
       if(!c.before.slowed)return false;
       c.p.debuffs.slow=0;chill(c,c.a,c.v,2);effect(c.s,c.p,'cleanse');return true;
     });
-  shell('capPack','破围','被包围时群体推迟攻击',[.35,.5,.65],' 秒延后',1.85,
-    '玩家 3 格内有至少两名可见活敌时，推迟其中最近四名非首领的攻击，并各造成 6 点伤害',c=>{
+  shell('capPack','破围',n=>'被围时敌出手延后'+n+'秒',[.35,.5,.65],' 秒延后',1.85,
+    n=>'若自己3格内有至少2名可见活敌，使其中最近4名非首领的攻击延后'+n+'秒，并各造成6点伤害。',c=>{
       if(targets(c,c.p,3,2,null,null,true).length<2)return false;
       const list=targets(c,c.p,3,4,vulnerable,null,true);
       for(const b of list){b.cd+=c.v;strike(c,b,6,c.p,'thorns');}
       return list.length>0;
     });
-  shell('capDuel','角斗','场上仅剩一敌时追击',[16,25,35],' 点附伤',.58,
-    '强化枪后若仅剩存活的主目标，立刻追击。它是精英或首领时再额外削减 0.2 秒本枪冷却，最多减半',c=>{
+  shell('capDuel','角斗',n=>'仅剩一敌时追击'+n+'点',[16,25,35],' 点附伤',.58,
+    n=>'若场上只剩主目标，追加'+n+'点伤害。它是精英或首领时，下次开火提前0.2秒，最多缩短剩余间隔的一半。',c=>{
       if(c.s.actors.some(b=>indirect(c.s,c.a,b))||!strike(c,c.a,c.v))return false;
       if(strong(c.a))c.p.cd-=Math.min(.2,c.p.cd*.5);
       return true;
@@ -1460,5 +1491,7 @@
     r.corroding=[];r.bombs=[];r.charges=0;r.lastReload=-10;r.flash=0;r.breakUntil=0;
     s.drops=s.drops.filter(d=>d.kind!=='fish');
   }
-  window.Rogue={skill,round,info,tips,hint,limit,loadout,init,acquire,select,begin,motion,shot,reloaded,slow,interrupt,extendMark,timers,apply,tick,end};
+  const tips={};
+  for(const id of Object.keys(skill).concat(Object.keys(round)))tips[id]=explain(id,1);
+  window.Rogue={skill,round,info,explain,tips,hint,limit,loadout,init,acquire,grant,select,begin,motion,shot,reloaded,slow,interrupt,extendMark,timers,apply,tick,end};
 }());

@@ -10,12 +10,12 @@
     last:  { name: '压轴对决', desc: '最后击败首领', gold: 900 }
   };
   const relics = {
-    shell: { name: '猫爪护板', desc: '开波护甲 +12' },
-    soup:  { name: '鲜鱼浓汤', desc: '开波生命 +18' },
-    core:  { name: '猫眼瞄具', desc: '强化枪伤害 +15%' },
+    shell: { name: '猫爪护板', desc: '每波开始补12甲' },
+    soup:  { name: '鲜鱼浓汤', desc: '每波开始回18血' },
+    core:  { name: '猫眼瞄具', desc: '触发天赋的枪伤+15%' },
     arc:   { name: '鱼骨线圈', desc: '闪电链多跳 1 次' },
     gear:  { name: '发条齿轮', desc: '工程伤害与治疗 +12%' },
-    luck:  { name: '招财铃铛', desc: '稀有掉率 +20%' }
+    luck:  { name: '招财铃铛', desc: '箱、时停、炸弹掉率+20%' }
   };
   const challenges = Object.keys(contracts).filter(id => id !== 'base');
   const ids = Object.keys(relics);
@@ -141,7 +141,18 @@
     const b = s.mode === 'survival' && s.bounty;
     if (!b) return { nextWave: 0, contracts: [], selected: '', free: 0, offers: [],
       relics: [], result: null, summary: '' };
-    const card = id => Object.assign({ id, level: level(s, id), cap }, relics[id]);
+    const card = id => {
+      const n=Math.max(1,level(s,id));
+      const detail={
+        shell:'每波开始恢复'+12*n+'点护甲，上限50。每波1次。',
+        soup:'每波开始恢复'+18*n+'点生命，不超过生命上限。每波1次。',
+        core:'这一枪命中并触发任一天赋时，本枪伤害再乘以'+(1+n*.15).toFixed(2)+'。无额外冷却。',
+        arc:'学会闪电链后，每次触发额外跳跃'+n+'次，最多跳'+(3+n)+'次。无额外冷却。',
+        gear:'工程装置的伤害和治疗量提高'+12*n+'%。常驻，无冷却。',
+        luck:'武器箱、时停、清图炸弹的掉率分别比基础提高'+20*n+'%，不影响弹药包和经验球。常驻，无冷却。'
+      };
+      return Object.assign({ id, level: level(s,id), cap, detail:detail[id] },relics[id]);
+    };
     const jobs = b.contracts.map(id => {
       const item = contracts[id];
       return { id, name: item.name, desc: item.desc, selected: b.selected === id,

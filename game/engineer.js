@@ -2,24 +2,24 @@
 (function () {
   'use strict';
   const kits = {
-    medicKit: { kind: 'medic', name: '医疗扳手', price: 480, desc: '每2秒治疗附近的你',
+    medicKit: { kind: 'medic', name: '医疗扳手', price: 480, desc: '造医疗塔，每2秒为你回血',
       names: ['急救塔', '医疗塔', '回春塔'], power: [3, 10, 34], range: [5.5, 6, 6.5], interval: 2 },
-    flameKit: { kind: 'flame', name: '火焰扳手', price: 520, desc: '近距72°扇形喷火',
+    flameKit: { kind: 'flame', name: '火焰扳手', price: 520, desc: '造火焰塔，每0.4秒扇形喷火',
       names: ['火苗塔', '火焰塔', '火神塔'], power: [8, 27, 92], range: [3.75, 4.25, 4.75], interval: .4 },
-    gunKit: { kind: 'gun', name: '机枪扳手', price: 560, desc: '远程锁敌连续射击',
+    gunKit: { kind: 'gun', name: '机枪扳手', price: 560, desc: '造机枪塔，每0.32秒射击',
       names: ['轻机枪塔', '重机枪塔', '风暴塔'], power: [6, 20, 68], range: [9, 10, 11], interval: .32 },
-    gasKit: { kind: 'gas', name: '毒气扳手', price: 500, desc: '毒雾群伤并减速1.2秒',
+    gasKit: { kind: 'gas', name: '毒气扳手', price: 500, desc: '造毒气塔，群伤并减速1.2秒',
       names: ['毒雾塔', '毒气塔', '瘴云塔'], power: [6, 20, 68], range: [6.5, 7, 7.5], interval: .9 }
   };
   const tools = {
-    orbiter: { name: '浮游炮', price: 680, desc: '绕身自动射击 · 升级加伤加速' },
-    mine: { name: '感应地雷', price: 450, desc: '每6秒布雷 · 最多3枚' },
-    pulse: { name: '脉冲环', price: 520, desc: '充能8秒 · 群伤打断' },
-    battery: { name: '护盾电池', price: 480, desc: '每8秒回复护甲 · 上限50' },
-    aegis: { name: '折光盾', price: 660, desc: '开波就绪 · 挡一次直击' },
-    serum: { name: '净化针', price: 470, desc: '清除燃烧、中毒、缓速并回血' },
-    repair: { name: '维修蜂', price: 420, desc: '自动修复一座受损炮塔' },
-    harpoon: { name: '穿云弩', price: 640, desc: '自动射击 · 直线贯穿敌群' }
+    orbiter: { name: '浮游炮', price: 680, desc: '随身炮自动攻击8格内敌人' },
+    mine: { name: '感应地雷', price: 450, desc: '每6秒布雷，近敌引爆' },
+    pulse: { name: '脉冲环', price: 520, desc: '充能8秒，群体伤害并打断' },
+    battery: { name: '护盾电池', price: 480, desc: '每8秒恢复护甲，上限50点' },
+    aegis: { name: '折光盾', price: 660, desc: '自动挡下一次直接攻击' },
+    serum: { name: '净化针', price: 470, desc: '自动解除异常，回血' },
+    repair: { name: '维修蜂', price: 420, desc: '每2秒修复1座受损炮塔' },
+    harpoon: { name: '穿云弩', price: 640, desc: '每3秒射箭，直线贯穿敌群' }
   };
   const ids = Object.keys(kits).concat(Object.keys(tools));
   const towerHp = [36, 124, 430], towerRadius = [.31, .34, .37];
@@ -48,7 +48,8 @@
       const summary = !level ? '未持有' : !kit ? 'Lv.' + level :
         counts.map((n, i) => n && kit.names[i] + '×' + n).filter(Boolean).reverse().join(' · ');
       const disabled = s.phase !== 'buy' || p.dead || !(p.money >= price) || (cap !== null && level >= cap);
-      return { id, name: item.name, desc: item.desc, icon: id, price, level, cap, disabled,
+      const detail = explain(id,level+1,s);
+      return { id, name: item.name, desc: item.desc, detail, explain:detail, icon: id, price, level, cap, disabled,
         kind: item.kind || id, counts, summary };
     });
   }
@@ -179,6 +180,12 @@
     }
     // 正面塔先挡。仅在本会直击玩家时才消耗护盾，超额伤害也不转给玩家。
     if (front) {
+      // 本发命中已被炮塔截下。曳光取枪线与底座的首个交点，避免画到塔后的玩家。
+      const shot=attacker.tracer;
+      if (shot && shot.hit && shot.time===s.aiTime) {
+        shot.x=attacker.x+dx*nearest;
+        shot.y=attacker.y+dy*nearest;
+      }
       hurt(s, front, damage);
       return true;
     }
@@ -203,6 +210,15 @@
   // 预览与实际部署、开火共享公式。医疗的小数部分由 heal 在多次治疗间累计。
   const engineering=s=>s.growth && s.growth.levels && s.growth.levels.engineering || 0;
   const hull=(s,i)=>Math.round(towerHp[i]*(1+.1*engineering(s)));
+  function reinforce(s) {
+    // 波内奖励也会提升工程学。已建炮塔保留损伤量，只补上新增的耐久。
+    for (const t of s.eng.towers) {
+      if (t.hp <= 0) continue;
+      const hp=hull(s,t.tier-1);
+      t.hp+=hp-t.maxHp;
+      t.maxHp=hp;
+    }
+  }
   const firepower=(s,api,kit,i)=>kit.power[i]*(1+.15*engineering(s))*gear(s,api);
   const orbitalInterval=lv=>.66/(1+.1*(lv-1));
   const orbitalDamage=(s,api,lv)=>(8+2*(lv-1))*gear(s,api);
@@ -214,7 +230,7 @@
   const serumHeal=lv=>4+2*(lv-1);
   const repairGain=lv=>12+6*(lv-1);
   const boltDamage=(s,api,lv)=>Math.round((24+7*(lv-1))*gear(s,api));
-  function preview(s,id,api) {
+  function preview(s,id,api,requested) {
     if(!s.eng||!ids.includes(id))return null;
     const kit=kits[id];
     if(kit)return kit.names.map((name,i)=>{
@@ -222,7 +238,7 @@
       return {name,hp:hull(s,i),range:kit.range[i],interval:kit.interval,
         power:kit.kind==='medic'?Math.round(n*100)/100:Math.round(n)};
     });
-    const level=Math.min(10,s.eng.levels[id]+1);
+    const level=Math.max(1,Math.min(10,requested || s.eng.levels[id]+1));
     if(id==='aegis')return {level,interval:aegisTime(level)};
     if(id==='serum')return {level,power:serumHeal(level),interval:serumTime};
     if(id==='repair')return {level,power:repairGain(level),interval:repairTime};
@@ -231,6 +247,33 @@
     if(id==='mine')return {level,power:mineDamage(s,api,level),interval:mineTime};
     if(id==='pulse')return {level,power:pulseDamage(s,api,level),seconds:+pulseDuration(level).toFixed(2)};
     return {level,armor:armorGain(level)};
+  }
+  // 卡片和实战共用威力、冷却公式。图鉴可指定等级，商店显示下一次购入后的实际值。
+  function explain(id,level,s) {
+    if (!ids.includes(id)) return '';
+    const state=s||{eng:{levels:{[id]:0}}};
+    const v=preview(state,id,{gear:state=>1+.12*(state.bounty&&state.bounty.levels&&state.bounty.levels.gear||0)},level||1);
+    if (kits[id]) {
+      const amounts=v.map(t=>t.power).join('/'), ranges=v.map(t=>t.range).join('/');
+      const text={
+        medicKit:'为范围内的你恢复'+amounts+'点生命。',
+        flameKit:'对前方72°内敌人各造成'+amounts+'点伤害。',
+        gunKit:'攻击1名可见敌人，造成'+amounts+'点伤害。',
+        gasKit:'对落点1.8格内敌人各造成'+amounts+'点伤害，并减速25/30/35%持续1.2秒。'
+      };
+      return '每波先造1座塔，之后每5秒造1座。塔能挡直击，毁后排队重建。同类同阶3合1，最高3阶。'+
+        '各阶范围'+ranges+'格，每'+v[0].interval+'秒'+text[id];
+    }
+    switch (id) {
+      case 'orbiter': return '开波召唤随身炮，每'+v.interval+'秒自动攻击8格内1名可见敌人，造成'+v.power+'点伤害。优先攻击有易伤标记的目标。';
+      case 'mine': return '开波布1枚地雷，每6秒补1枚，最多同时3枚。布下0.45秒后，敌人靠近至0.95格内就引爆，对2.3格内敌人各造成'+v.power+'点伤害。';
+      case 'pulse': return '充能8秒后，有敌人进入4.5格内就释放脉冲，范围内敌人各受'+v.power+'点伤害并停顿'+v.seconds+'秒。释放后重新充能。';
+      case 'battery': return '每8秒恢复'+v.armor+'点护甲，最多50点。满甲时跳过本次。';
+      case 'aegis': return '每波开始时就绪，自动挡下1次未被炮塔拦截的直接攻击。冷却'+v.interval+'秒。';
+      case 'serum': return '受到燃烧、中毒或缓速时自动清除全部这三种异常，并回复'+v.power+'点生命。冷却'+v.interval+'秒。';
+      case 'repair': return '每2秒为8格内耐久比例最低的1座可见炮塔恢复'+v.power+'点耐久。不能修复已毁炮塔。';
+      case 'harpoon': return '每3秒向11格内1名可见敌人发射穿透箭，沿途每名敌人各受'+v.power+'点伤害。不能穿墙。';
+    }
   }
   function fire(s, api, t, to, amount) {
     if (t.kind === 'medic') {
@@ -443,5 +486,5 @@
       if (s.effects[i].kind === 'eng') s.effects.splice(i, 1);
     }
   }
-  window.Engineer = { init, items, buy, preview, lead, begin, end, tick, block, blast, hurt };
+  window.Engineer = { init, items, buy, preview, reinforce, explain, lead, begin, end, tick, block, blast, hurt };
 }());

@@ -82,7 +82,11 @@ async function main(){
     await click('[data-mode=survival]');await click('[data-value=easy]');await click('[data-cmd=start]');
     for(let n=1;n<=6;n++){
       for(;;){
-        await p.waitForFunction(()=>drive.stop||run.phase==='end'||Screens.current()==='shop',null,{timeout:30000});
+        await p.waitForFunction(()=>drive.stop||run.phase==='end'||['shop','level'].includes(Screens.current()),null,{timeout:30000});
+        if((await state()).screen==='level'){
+          await click('.xpCard.growth');
+          continue;
+        }
         const stopped=await p.evaluate(()=>drive.stop);
         if(!stopped)break;
         const mode=await p.evaluate(()=>drive.sting?'sting':drive.hive?'hive':'proc');
@@ -132,8 +136,8 @@ async function main(){
         assert.equal(s.market.tracked,'pistol');
         await shot('market');await tab('evo');await shot('recipe');await tab('growth');
         await buy('triple');await buy('bounce');
-        assert.equal((await state()).player.money,s.player.money);
-        await tab('weapons');await buy('smg');
+        assert.equal((await state()).player.money,s.player.money-260);
+        // 首店天赋已收费。第二波继续使用标配，留钱购买机枪和护甲。
         await tab('evo');await tab('evo-mg');await buy('track:mg');
       }
       if(n===2){

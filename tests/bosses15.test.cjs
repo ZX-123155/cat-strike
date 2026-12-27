@@ -402,3 +402,43 @@ test('护盾随打断和转阶撤销，无常驻减伤',()=>{
     assert.equal(B.mitigate(s,a,200),200);
   }
 });
+
+test('新增六种交替技能有独立预警、真实伤害、冻结和可躲避轨迹，二阶段强化',()=>{
+  const shape={rhino:'ring',bear:'ring',owl:'disc',wolf:'line',frog:'line',queen:'disc'};
+  for(const id of ids)for(const stage of [1,2])for(const dodge of [false,true]){
+    const {s,p,a}=arena(id,stage);s.bosses.cycle=1;
+    cast(s);
+    const b=s.bosses;
+    assert(b.attack.alt);assert(b.marks.every(m=>m.alt&&m.state==='warn'&&m.shape===shape[id]));
+    assert(!B.guard(s,a));
+    const state=JSON.stringify(b.marks);
+    s.freeze=.25;tick(s,.25);assert.equal(JSON.stringify(b.marks),state);
+    if(dodge&&shape[id]!=='ring')p.y+=id==='frog'?.59:4; // 毒针瞄准线之间的空隙
+    until(s,()=>b.attack&&b.attack.launched);
+    assert(b.marks.every(m=>m.alt));
+    if(stage===2)assert.equal(b.marks.length,({rhino:2,bear:2,owl:5,wolf:1,frog:7,queen:5})[id]);
+    if(dodge&&shape[id]==='ring'){
+      let time=0;
+      while(b.attack&&(time+=1/60)<6){
+        const jump=b.marks.some(m=>m.state==='live'&&m.radius>3.4&&m.radius<4.4);
+        tick(s,1/60,{jump});
+      }
+    }else until(s,()=>!b.attack,5);
+    assert(!b.attack);
+    assert.equal(p.hp===p.maxHp,dodge,id+' stage '+stage+' dodge '+dodge);
+    if(!dodge&&id==='frog')assert(p.hp<90);
+    if(id==='wolf'&&stage===2){
+      assert(b.follow>0);
+      cast(s);assert(b.attack.alt&&b.attack.follow);
+    }
+  }
+});
+test('每位首领正常轮换动作，二阶段重新起手，旧技能消失',()=>{
+  for(const id of ids){
+    const {s,p,a}=arena(id);p.hp=p.maxHp=400;
+    firstAttack(s);assert.equal(s.bosses.cycle,1);
+    cast(s);assert(s.bosses.attack.alt);
+    a.hp=a.maxHp*.5;assert(B.phase(s,a));assert.equal(cards(s).length,0);
+    cast(s);assert(!s.bosses.attack.alt);
+  }
+});

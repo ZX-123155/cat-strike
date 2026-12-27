@@ -142,7 +142,7 @@ async function catalog(p){
 async function choices(p){
   const initial=await read(p);
   assert.equal(initial.wave,1);
-  assert.deepEqual(initial.market.free,{skill:1,round:1});
+  assert.deepEqual(initial.market.free,{skill:0,round:1});
   assert.equal(await p.locator('.stockCard').count(),6);
   assert.equal(await p.locator('#goods [data-good]').count(),6);
   await snap(p,'market');await sizes(p,'market');
@@ -163,14 +163,14 @@ async function choices(p){
   assert.equal(await highlights(),2);
   for(const kind of ['skill','round']){
     const o=initial.market.offers.find(o=>o.kind===kind);
-    assert.equal(o.price,0);assert(o.focus);
+    assert.equal(o.price,kind==='skill'?260:0);assert(o.focus);
     await select(p,'item-'+o.id);await sizes(p,'detail '+kind);
     assert.equal(await p.locator('.inspection .toolCard').count(),6);
     await buy(p,o.id);
     const s=await read(p);
     assert.equal(s.rogue.equipped[kind],o.id);
     assert.equal(s.market.free[kind],0);
-    assert.equal(s.player.money,initial.player.money);
+    assert.equal(s.player.money,initial.player.money-260);
     await select(p,'growth');
     assert(await p.locator('[data-good="'+o.id+'"]').isDisabled());
     await fit(p,'chosen '+kind);
@@ -283,14 +283,15 @@ async function nextOffers(p){
   let swap=again.market.offers.find(o=>o.kind==='skill').id;
   if(swap===old){await buy(p,'refresh');swap=(await read(p)).market.offers.find(o=>o.kind==='skill').id;}
   const wallet=(await read(p)).player.money;
-  assert.notEqual(old,swap);await buy(p,swap);
+  const cost=(await read(p)).market.offers.find(o=>o.id===swap).price;
+  assert(cost>0);assert.notEqual(old,swap);await buy(p,swap);
   await select(p,'album');await select(p,'album-skill-all-1-'+old);
   assert((await read(p)).rogue.slots.skill.includes(old));
   await buy(p,'equip:'+old);
   assert(!(await read(p)).rogue.slots.skill.includes(old));
   await buy(p,'equip:'+old);
   assert.equal((await read(p)).rogue.equipped.skill,old);
-  assert.equal((await read(p)).player.money,wallet);
+  assert.equal((await read(p)).player.money,wallet-cost);
 }
 async function contract(p){
   await select(p,'bounty');await sizes(p,'orders');
@@ -431,6 +432,6 @@ async function main() {
     if(layouts.length||errors.length)console.error({layouts:layouts.length,first:JSON.stringify(layouts[0]),errors:errors.slice(0,4)});
   }
   assert(!layouts.length&&!errors.length,'检查测试日志与 artifacts/run14-failures.json');
-  console.log('1.7 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
+  console.log('1.8 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

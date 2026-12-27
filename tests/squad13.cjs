@@ -177,6 +177,9 @@ function fullWave(Sim) {
     s.player.maxHp = s.player.hp = 1e6;
     const times = [];
     for (let i = 0; i < 600; i++) {
+      while (s.xp?.choices?.length) {
+        if (!Sim.claim(s,s.xp.choices[0].id)) throw Error('未能领取升级奖励');
+      }
       const t = performance.now();
       Sim.step(s, {}, frame);
       times.push(performance.now() - t);
@@ -194,13 +197,14 @@ function biologicalRounds(Sim) {
     for (const map of maps) for (const seed of [11, 17]) {
       const s = Sim.create('bio', map, 5, 'attack', seed, level);
       Sim.step(s, {}, 10);
+      const deadline = s.time + s.timer;
       if (s.player.kind === 'mother') mothers++;
-      while (s.phase === 'fight' && s.time < 192) Sim.step(s, {}, .1);
+      while (s.phase === 'fight' && s.time < deadline + .1) Sim.step(s, {}, .1);
       if (s.phase !== 'between' || ![0, 2].includes(s.winningTeam)) throw Error('未结算 ' + map + ' ' + seed);
       rounds++;
-      if (s.time >= 190 - 1e-6) timeouts++;
+      if (s.time >= deadline - 1e-6) timeouts++;
     }
-    console.log('生化', level, '正常结算', rounds, '玩家母体', mothers, '超时', timeouts);
+    console.log('生化', level, '正常结算', rounds, '玩家母体', mothers, '守到时间上限', timeouts);
   }
 }
 

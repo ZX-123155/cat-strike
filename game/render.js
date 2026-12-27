@@ -358,10 +358,45 @@
   const muzzleOffset=[-.29,.38,.44,.38,0,-.38,-.44,-.38];
   let tracerBudget;
   function tracer(s,a,v,viewer,x,y) {
-    const target=a.target==null?null:s.units[a.target];
+    const shot=a.tracer;
+    // 跨波、跨局后实体编号仍然递增，与本轮单位数组的序号分开处理。
+    const target=shot?s.units.find(u=>u.id===shot.id):a.target==null?null:s.units[a.target];
     const mx=Math.round(x);
-    if (!tracerBudget || !target || target.dead || a.heard || target.team===a.team ||
+    if (!tracerBudget || !target || target.dead || (!shot && a.heard) || target.team===a.team ||
         v.d<1.8 || y<0 || y>=H || !(depth[mx]>v.d)) return;
+    if(shot) {
+      // AI 命中与射偏都读开枪时的射线，横移后光迹不会追着新位置拐弯。
+      const t=(s.aiTime-shot.time)/.1;
+      if(t<0||t>=1) return;
+      const z=target.kind==='drone'?.56:.32;
+      const head=Math.min(.94,t*1.12+.18), tail=Math.max(0,head-.25);
+      const friend=a.team===viewer.team;
+      const warm=friend?'#29d8ff':shot.hit?'#ff5928':'#ffa23a';
+      const glow=friend?'#33ceff64':'#ff842061';
+      // 直接采样世界坐标。近身擦过的子弹自然掠向屏幕边缘，避免瞬时画满半屏。
+      let previous=null;
+      tracerBudget--;
+      for(let j=0;j<=10;j++) {
+        const f=tail+(head-tail)*j/10;
+        const pt=project(a.x+(shot.x-a.x)*f,a.y+(shot.y-a.y)*f,.38+(z-.38)*f);
+        if(!pt)break;
+        const parallax=(1-f)*pt.scale/v.scale;
+        pt.x=Math.round(pt.x+(x-v.x)*parallax);
+        pt.y=Math.round(pt.y+(y-v.y+.38*v.scale)*parallax);
+        if(!previous){previous=pt;continue;}
+        const u=pt.x-previous.x,w=pt.y-previous.y;
+        const n=clamp(Math.max(Math.abs(u),Math.abs(w)),1,14);
+        for(let i=0;i<n;i++) {
+          const a=i/n, px=Math.round(previous.x+u*a),py=Math.round(previous.y+w*a);
+          if(!(depth[px]>previous.d+(pt.d-previous.d)*a))continue;
+          const r=pt.d<1.1?2:1;
+          rect(px,py-r,1,2*r+1,glow);
+          rect(px,py,1,r,j<8?warm:friend?'#e0ffff':'#fff7a6');
+        }
+        previous=pt;
+      }
+      return;
+    }
     // 只画从可见枪口飞出的短段，不向玩家透露掩体后方的目标。
     const hit=target===viewer?{x:mid,y:sight+H*.17,d:0}:project(target.x,target.y,.33);
     if (!hit || !(depth[hit.x]>hit.d)) return;
@@ -626,6 +661,35 @@
     }
   }
 
+  // 经验球落地后轻轻浮动，明暗两层描边让雪地、草地和阴影里都能辨认。
+  const orbTints=[['#085446','#3be887','#c2ff66','#78ff7438'],
+    ['#174681','#05c9e2','#8cffff','#32ceff3b'],['#854719','#ffae24','#fff47c','#ffbc313d']];
+  const orbStyle=orb=>orbTints[orb.amount>=40?2:orb.amount>=18?1:0];
+  function xpFX(orb,v) {
+    const age=orb.age||0, amount=orb.amount||0, phase=age*4+orb.x*.73+orb.y;
+    const [rim,edge,light,glow]=orbStyle(orb);
+    const rise=.15+.026*Math.sin(phase)+.24*Math.max(0,1-age*2.1)*Math.abs(Math.sin(9*age));
+    const r=clamp(Math.round(v.scale*(.086+Math.min(.04,amount*.0012))),3,14);
+    const x=v.x,y=Math.round(v.y-rise*v.scale);
+    if(y-r*2>H||v.y<0||!clipFX(v,r*2+3))return;
+    rect(x-r,v.y-1,r*2,Math.max(1,r*.33),'#07553564');
+    const halo=Math.round(r*(1.55+Math.sin(phase)*.15));
+    rect(x-halo,y-r,halo*2+1,r*2+1,glow);rect(x-r,y-halo,r*2+1,halo*2+1,glow);
+    for(let i=-r;i<=r;i++) {
+      const u=Math.round(Math.sqrt((r+.12)*(r+.12)-i*i));
+      rect(x-u,y+i,u*2+1,1,rim);
+      if(u>1&&Math.abs(i)<r)rect(x-u+1,y+i,u*2-1,1,i>r*.21?edge:light);
+    }
+    const n=Math.max(1,Math.round(r*.24));
+    rect(x-n*2,y-n,n*2,n*2,light);rect(x-n*2,y-n*2,n*2,n,'#ffffff');
+    if(r>4) {
+      rect(x+n,y+n,n,n,light);
+      const angle=phase*.8;
+      const px=Math.round(x+Math.cos(angle)*(r+3)),py=Math.round(y+Math.sin(angle)*(r+3));
+      rect(px-1,py,3,1,'#f5fff0');rect(px,py-1,1,3,'#f5fff0');
+    }
+    c.restore();
+  }
   const supplies={
     fish:['#52ffb0','#e3fff6','#3adbb42d'],
     ammo:['#ffcf38','#fff8b7','#ef912831'],
@@ -680,6 +744,29 @@
       box(-4,-3,9,4,color);box(-2,-4,5,4,shine);
       box(-1,0,3,4,shine);box(-4,3,9,1,color);
     }
+  }
+  const still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)');
+  let dangerMask;
+  function dangerEdges(s) {
+    const p=s.player, fraction=p.hp/p.maxHp;
+    if(p.dead||s.phase!=='fight'||!(fraction>0&&fraction<=.3))return;
+    // 预生成四周互相衔接的透明辉光，中间区域完全透明。每帧只需合成一张贴图。
+    if(!dangerMask) {
+      dangerMask=document.createElement('canvas');
+      const w=dangerMask.width=216,h=dangerMask.height=120, g=dangerMask.getContext('2d');
+      const shade=g.createImageData(w,h);
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++) {
+        const x=1-Math.min(1,Math.min(i,w-i-1)/34),y=1-Math.min(1,Math.min(j,h-j-1)/24);
+        const n=4*(j*w+i), pulse=Math.min(1,x*x+y*y);
+        shade.data[n]=219+36*pulse;shade.data[n+1]=7+10*pulse;shade.data[n+2]=39;
+        shade.data[n+3]=Math.round(255*pulse);
+      }
+      g.putImageData(shade,0,0);
+    }
+    const critical=fraction<=.15;
+    const beat=(still&&still.matches) ? .52 : .5+.5*Math.cos(tau*s.time*(critical?1.55:1.04));
+    c.save();c.globalAlpha=(critical?.63:.35)+beat*(critical?.23:.19);
+    c.drawImage(dangerMask,0,0,W,H);c.restore();
   }
   function frozenEdges(remaining) {
     c.save();
@@ -778,7 +865,7 @@
     }
     c.restore();
   }
-  function arcFX(e) {
+  function arcFX(e,dense) {
     const a=arcEnd(e.x,e.y,e.z,e.fromPlayer),b=arcEnd(e.tx,e.ty,e.tz,e.toPlayer);
     if(!a || !b || Math.max(a.x,b.x)<-16 || Math.min(a.x,b.x)>W+16) return;
     const repel=e.kind==='thorns',bounce=e.kind==='bounce',t=clamp(1-e.life/(e.max||.22),0,1);
@@ -792,11 +879,11 @@
     const vx=b.x-a.x,vy=b.y-a.y,len=Math.max(1,Math.hypot(vx,vy));
     const nx=-vy/len,ny=vx/len,teeth=clamp(Math.round(len/16),3,25);
     const tick=Math.floor(t*5),gain=clamp(len*.09,2,9);
-    const steps=clamp(Math.ceil(len*1.4),6,920);
+    const steps=clamp(Math.ceil(len*(dense?1.04:1.4)),6,dense?420:920);
     const bee=form==='mg',seeking=recipe&&bounce;
     const curve=seeking?Math.min(len*.62,H*.17)*(bee?1:.62)*e.lane:0;
     const head=clamp(.07+t*1.18,0,1);
-    c.save();c.globalAlpha=clamp((1-t)*3,0,1);
+    c.save();c.globalAlpha=clamp((1-t)*3,0,1)*(dense?.74:1);
     for(let i=0;i<=steps;i++) {
       const f=i/steps, part=f*teeth,cell=Math.floor(part),local=part-cell;
       let offset;
@@ -823,7 +910,10 @@
       // 屏幕直线沿逆深度插值，逐列检查墙面，防止连接线跨过前方遮挡物。
       const depthAt=1/((1-f)/a.d+f/b.d);
       if(depth[x]<=depthAt) continue;
-      if(Math.abs(vy)>Math.abs(vx)) {
+      if(dense) {
+        if(depth[x-1]>depthAt&&depth[x+1]>depthAt)rect(x-1,y-1,3,3,color);
+        else rect(x,y,1,1,color);
+      } else if(Math.abs(vy)>Math.abs(vx)) {
         for(const k of [-2,-1,1,2]) {
           if(depth[x+k]>depthAt) rect(x+k,y,1,1,Math.abs(k)===2?glow:color);
         }
@@ -846,7 +936,7 @@
         d:1/((1-f)/a.d+f/b.d)};
       seeker(v,form,t,color);
     }
-    if(!repel&&!recipe)arcSpark(a,color,glow);
+    if(!dense&&!repel&&!recipe)arcSpark(a,color,glow);
     if(!seeking||head>.87)arcSpark(b,color,glow);
     c.restore();
   }
@@ -868,6 +958,17 @@
     c.restore();
   }
   function grenadeFX(q,v) {
+    // 反推榴弹的抛物线，淡出短促的尾烟与火星。镜头移动时尾烟留在弹体经过的地方。
+    if(Number.isFinite(q.vz))for(let n=10;n>0;n--) {
+      const dt=n*.009;
+      if(dt>=q.age)continue;
+      const t=project(q.x-q.vx*dt,q.y-q.vy*dt,q.z-q.vz*dt-3.4*dt*dt);
+      if(!t||t.d<.3||!(depth[t.x]>t.d))continue;
+      const size=clamp(t.scale*.05*(1.15-n*.08),1,5);
+      const off=Math.round(Math.sin(n*4+q.age*11)*size*(.68+n*.25));
+      rect(t.x+off-size,t.y-size,size*2,size*2,n>5?'#44355161':'#ff802661');
+      rect(t.x+off,t.y+size,size,size,n>5?'#fffba89c':'#ffec65');
+    }
     const u=clamp(Math.round(v.scale*.017),1,4);
     if(!clipFX(v,14*u)) return;
     const x=v.x,y=v.y, pulse=Math.floor(q.age*18)%2;
@@ -885,55 +986,71 @@
     }
     c.restore();
   }
+  // 剑气的左右端点取攻击判定的半宽。将弯月形刃口、晶体脊线和后拖的细弧分别投影，
+  // 镜头转向时仍留在原来的发射方向，逐列墙深测试不让尖端越过掩体。
   function waveFX(q,v) {
-    // 半宽 .8 的剑气与发射方向垂直；每一小段都重新投影，斜看时靠近的一侧更宽。
-    const cos=Math.cos(q.a), sin=Math.sin(q.a);
-    const count=clamp(Math.round(v.scale*1.6),20,124);
-    const phase=Math.floor(q.age*18);
-    let last=null;
-    for(let i=0;i<=count;i++) {
-      const t=i*2/count-1, arc=t*t;
-      const point=project(q.x-sin*.8*t,q.y+cos*.8*t,q.z+.17*t+.21*arc-.065);
-      if(!point || !(depth[point.x]>point.d)) {last=null;continue;}
-      const w=clamp(point.scale*.083*(1.11-arc),1,10);
-      const n=last?clamp(Math.max(Math.abs(point.x-last.x),Math.abs(point.y-last.y)),1,12):1;
-      for(let j=0;j<n;j++) {
-        const x=last?Math.round(point.x+(last.x-point.x)*j/n):point.x;
-        const y=last?Math.round(point.y+(last.y-point.y)*j/n):point.y;
-        if(!(depth[x]>point.d)) continue;
-        rect(x,y-w*1.8,1,w*3.5,'#006aff60');
-        rect(x,y-w,1,w*2.4,'#154894');
-        rect(x,y-w*.76,1,w*1.64,'#11cadd');
-        rect(x,y-w*.56,1,Math.max(1,w*.74),'#eaffff');
-        rect(x,y+w*.22,1,Math.max(1,w*.36),'#63ffff');
-      }
-      last=point;
-      if((i+phase)%9===0) {
-        const y=point.y+(i%2?-1:1)*w*(2.2+((phase+i)%3));
-        rect(point.x,y,1,w,'#bcffff');
-        rect(point.x,y+w,1,1,'#edfaff');
+    const age=q.age||0;
+    if(age<.025 || v.d<.33)return;
+    const cos=Math.cos(q.a),sin=Math.sin(q.a),half=Sim.weapons.blade.halfWidth;
+    const count=clamp(Math.round(v.scale*half*2),36,132), phase=Math.floor(age*31);
+    const alpha=clamp((age-.025)*18,0,1)*clamp(q.life*12,0,1);
+    c.save();
+    for(let layer=2;layer>=0;layer--) {
+      // 残影只在飞行物身后，起手时跟随刀身展开，末端逐层收束。
+      const back=layer*Math.min(.39,age*2.3);
+      if(v.d-back<.46&&layer)continue;
+      c.globalAlpha=alpha*[1,.5,.22][layer];
+      let last=null;
+      for(let i=0;i<=count;i++) {
+        const f=2*i/count-1, curve=f*f;
+        const u=half*f*(1-layer*.035), lag=back+.12*curve;
+        const z=q.z-.115+.11*f+.43*curve-layer*.05*(1-curve);
+        const pt=project(q.x-sin*u-cos*lag,q.y+cos*u-sin*lag,z);
+        if(!pt||pt.d<.23||!Number.isFinite(pt.x)){last=null;continue;}
+        const n=last?clamp(Math.max(Math.abs(pt.x-last.x),Math.abs(pt.y-last.y)),1,16):1;
+        const w=clamp(pt.scale*.116*(1-curve),.8,14);
+        for(let j=0;j<n;j++) {
+          const x=last?Math.round(pt.x+(last.x-pt.x)*j/n):pt.x;
+          const y=last?Math.round(pt.y+(last.y-pt.y)*j/n):pt.y;
+          if(!(depth[x]>pt.d)||y<-35||y>H+35)continue;
+          if(layer) {
+            if(layer===2&&(i+phase)%11<3)continue;
+            rect(x,y-w*.2,1,Math.max(1,w*.72),'#196bff');
+            rect(x,y,1,Math.max(1,w*.32),'#74ffff');
+          } else {
+            rect(x,y-w*1.5,1,3.2*w,'#10bfff5f');
+            rect(x,y-w*.94,1,w*2.12,'#17388a');
+            rect(x,y-w*.8,1,w*1.73,'#176ee6');
+            rect(x,y-w*.45,1,w*1.28,'#09e5f8');
+            rect(x,y-w*.32,1,Math.max(1,w*.74),'#f7ffff');
+            if(w>2.5)rect(x,y+w*.62,1,Math.max(1,w*.17),'#90ffff');
+          }
+        }
+        last=pt;
+        if(!layer&&(i+phase)%8===0&&depth[pt.x]>pt.d) {
+          const y=pt.y+(i%3===0?-1:1)*w*(1.5+(phase+i)%4);
+          rect(pt.x,y,1,Math.max(1,w*.62),'#f1ffff');
+          rect(pt.x,y+w*.6,1,1,i%3?'#48ecff':'#ffdf69');
+        }
       }
     }
+    c.restore();
   }
   function slashFX(e,v) {
     const t=clamp(1-e.life/e.duration,0,1);
-    const r=clamp(v.scale*e.radius,13,H*.48);
-    if(!clipFX(v,r*1.3)) return;
-    c.globalAlpha=clamp((1-t)*3,0,1);
-    const n=Math.ceil(r*2), extent=r*(.5+.45*t);
-    for(let i=-n;i<=n;i++) {
-      const f=i/n, d=f*extent, w=Math.max(1,r*(1-f*f)*.13*(1-t));
-      const x=v.x+d,y=v.y-d*.44+r*(.08-.14*f*f);
-      rect(x,y-w*2,1,w*4,'#1772ef85');rect(x,y-w,1,w*2,'#0decff');
-      rect(x,y-w*.6,1,w*1.2,'#fafff9');
-      if(Math.abs(f)<.63) {
-        rect(v.x+d*.76,v.y+d-w*.5,1,w*1.3,'#18dfff');
-        rect(v.x+d*.76,v.y+d-w*.3,1,w*.6,'#fffdea');
-      }
-    }
-    for(let i=0;i<20;i+=2) {
-      const a=rays[i], d=extent*(i%4?1.2:.61);
-      star(v.x+a[0]*d,v.y+a[1]*d,clamp(r*.06*(1-t),1,5));
+    const r=clamp(v.scale*e.radius,13,H*.54);
+    if(!clipFX(v,r*1.15))return;
+    // 近身挥砍只保留手边的短弧，约 0.12 秒后让位于飞出的弯月。
+    c.globalAlpha=clamp((.63-t)*2,0,.88);
+    const n=Math.ceil(r*1.7), start=1.14-4.1*t;
+    for(let i=0;i<n;i++) {
+      const u=i/n, f=start+u*1.04;
+      if(f<-1||f>1)continue;
+      const w=1+Math.sin(Math.PI*u)*r*.066;
+      const x=v.x+r*f, y=v.y+r*(.44-f*.4-f*f*.28);
+      rect(x,y-w,1,w*2.3,'#0760c9');rect(x,y-w*.72,1,w*1.48,'#04d2e8');
+      rect(x,y-w*.44,1,w*.86,'#fafff9');
+      if(i%19===0) star(x,y+w*(2+i%3),clamp(r*.012,1,3));
     }
     c.restore();
   }
@@ -943,26 +1060,37 @@
     if(!clipFX(v,r*1.24)) return;
     c.globalAlpha=clamp((1-t)*2.7,0,1);
     const radius=r*(.16+.84*(2*t-t*t)), cy=v.y-r*.16*t;
+    // 贴地的椭圆气浪先冲出爆心，炽热碎片在第三段下落。
+    const wave=radius*1.03;
+    for(let i=-Math.ceil(wave);i<=wave;i+=2) {
+      const h=Math.sqrt(Math.max(0,wave*wave-i*i))*.28;
+      for(const side of [-1,1]) {
+        const x=v.x+i,y=v.y+side*h;
+        rect(x,y-2,2,5,'#ff671d5c');rect(x,y-1,2,2,t<.5?'#fff5ad':'#ffc95add');
+        if((i+Math.floor(t*16))%7===0)rect(x,y-5,2,2,'#fffcee');
+      }
+    }
     // 开花的火球和冲击环分离，中心很快变透明，让玩家能继续瞄准。
     for(let i=0;i<rays.length;i++) {
       const a=rays[i], k=i%2 ? .92 : 1;
-      const x=v.x+radius*a[0]*k,y=cy+radius*a[1]*k*.66;
+      const x=v.x+radius*a[0]*k,y=cy+radius*a[1]*k*.66+r*(t*t*.46-t*.25);
       const size=clamp(r*.042*(1-t),1,7);
       rect(x-size,y-size,size*2,size*2,'#ec4325');
       rect(x-size,y-size,size,size,'#ffdd56');
+      for(let m=1;m<5;m++) rect(x-a[0]*size*m,y-a[1]*size*m*.66,size,size,m<3?'#fff193':'#fe782380');
       if(!(i%3)) star(x,y,size);
       if(i%2 || t>.81) continue;
-      const d=radius*(.43+.047*(i%5)), px=v.x+a[0]*d,py=cy+a[1]*d*.76-r*.06;
-      const z=clamp(r*(.24-.23*t)*(1+.19*Math.sin(i*3)),2,36);
+      const d=radius*(.38+.084*(i%5)), px=v.x+a[0]*d,py=cy+a[1]*d*.78-r*.11;
+      const z=clamp(r*(.19-.185*t)*(1+.36*Math.sin(i*2.13)),2,34);
       const puff=(w,h,color)=>{
         rect(px-w,py-h*.57,2*w,h*1.14,color);
         rect(px-w*.58,py-h,w*1.16,h*2,color);
         rect(px-w*.82,py-h*.82,w*1.64,h*1.64,color);
       };
-      puff(z,z,t<.48?'#ad2938':'#342e4e99');
-      puff(z*.85,z*.88,t<.6?'#fa4c22':'#dc514673');
-      puff(z*.61,z*.66,'#ff9f16');
-      if(t<.54) puff(z*.4,z*.42,'#ffef69');
+      puff(z,z,t<.36?'#b92e3b':'#2525429c');
+      puff(z*.85,z*.88,t<.47?'#ff6026':'#6d4674aa');
+      puff(z*.61,z*.66,t<.56?'#ffac20':'#ff80417d');
+      if(t<.35) puff(z*.4,z*.42,'#fff581');
     }
     if(t<.28) star(v.x,cy,r*(.19-t*.6));
     c.restore();
@@ -974,7 +1102,7 @@
     }
     for (const a of s.actors) {
       if (a.dead && marks.has(a.id)) {
-        for (let i = 0; i < 15; i++) {
+        for (let i = 0; i < 15 && particles.length<240; i++) {
           particles.push({x:a.x, y:a.y, z:.44, u: Math.cos(2.4*i), v:Math.sin(2.4*i),
             lift: .8 + (i%5)*.34, color: ['#fff6c7','#ff9542','#ffc62b','#efffff'][i%4], t: s.time});
         }
@@ -1025,7 +1153,9 @@
     const left=Math.min(a,a+v)-radius,right=Math.max(a,a+v)+radius;
     const hex=parseInt(Bosses.defs[m.id].color.slice(1),16);
     const color=((hex&255)<<16)|(hex&0xff00)|(hex>>>16),progress=clamp(1-m.left/m.duration,0,1);
-    const glow=warn?Math.round(68+progress*43):136;
+    const glow=warn?Math.round(67+progress*57):146;
+    const speed=progress*4,spacing=beam?Math.max(3,Math.sqrt(d2)*1.38):0;
+    const dash=beam&&(m.id==='rhino'||m.id==='wolf');
     for(let y=start;y<=end;y++) {
       const z=eye*focal/(y-horizon),scale=focal/z,h=z-f;
       const x0=Math.max(0,Math.floor(mid+scale*left)),x1=Math.min(W-1,Math.ceil(mid+scale*right));
@@ -1039,38 +1169,289 @@
         const r=Math.sqrt(dd);
         if(ring && r<m.radius-m.width)continue;
         const border=radius-r<edge||ring&&r<m.radius-m.width+edge;
-        const band=beam?Math.abs((t*9-progress*3+4)%1-.5)<.08 && r<radius*.52 :
-          ring?Math.abs(m.radius-r)<edge*.45:Math.abs(r-radius*(1-progress))<edge*.7;
-        if(border) pixels[i]=tint(0xff30100f,color,172);
+        const band=beam?Math.abs((t*spacing-speed+6+r*(dash?1.2:.45))%1-.5)<.11 && r<radius*.78 :
+          ring?Math.abs(m.radius-r)<edge*.55:Math.abs(r-radius*(1-progress))<edge*.75;
+        if(border) pixels[i]=tint(0xff30100f,color,warn?123:171);
         else if(band)pixels[i]=tint(color,0xffffffff,201);
+        else if(radius-r<edge*1.5||ring&&r<m.radius-m.width+edge*1.5)pixels[i]=color|0xff000000;
         else pixels[i]=tint(pixels[i],color,glow+(((h+b+progress)*6&3)===0?36:0));
+      }
+    }
+  }
+  // 三维两点之间的像素辉光。环形波、冲锋留下的火线和光束共用逐列深度裁剪。
+  function energyLine(a,b,color,glow,width) {
+    if(!a||!b||Math.min(a.d,b.d)<.2||Math.max(a.x,b.x)<0||Math.min(a.x,b.x)>=W||
+        Math.max(a.y,b.y)<-12||Math.min(a.y,b.y)>H+12)return;
+    const u=b.x-a.x,v=b.y-a.y,n=Math.max(Math.abs(u),Math.abs(v),1);
+    const vertical=Math.abs(u)<Math.abs(v),r=clamp(Math.round((a.scale+b.scale)*width*.5),1,5);
+    const coord=vertical?a.y:a.x,size=vertical?H:W;
+    const low=Math.max(0,(vertical?v:u)>0?-coord-10:coord-size-10);
+    const high=Math.min(n,(vertical?v:u)>0?size-coord+10:coord+10);
+    for(let i=low;i<high;i++) {
+      const f=i/n,x=Math.round(a.x+u*f),y=Math.round(a.y+v*f);
+      if(y<-10||y>H+10||!(depth[x]>1/((1-f)/a.d+f/b.d)))continue;
+      if(vertical) {
+        const da=1/((1-f)/a.d+f/b.d);
+        for(let j=-r*2;j<=r*2;j++)if(depth[x+j]>da)rect(x+j,y,1,1,Math.abs(j)>r?glow:color);
+      } else {
+        rect(x,y-r*2,1,4*r+1,glow);rect(x,y-r,1,2*r+1,color);
+      }
+      rect(x,y,1,1,'#fffde9');
+    }
+  }
+  function dangerOrb(m,v) {
+    const poison=m.id==='frog',w=clamp(Math.round(v.scale*.024),1,4);
+    const angle=Math.atan2(m.ty-m.y,m.tx-m.x), cs=Math.cos(angle),sn=Math.sin(angle);
+    const t=m.duration-m.left, pulse=Math.floor(t*15)%2;
+    const light=poison?'#c8ff47':'#ffdf4d',glow=poison?'#75ff4166':'#ffb62162';
+    for(let i=1;i<=8;i++) {
+      const d=Math.min(i*.11,t*(m.speed||5));
+      const px=m.x-cs*d,py=m.y-sn*d;
+      deviceDot(px,py,.32+i*.011,.08-i*.006,i<4?light:glow);
+      if(!(i%2))deviceDot(px-sn*.105,py+cs*.105,.28,.04,i>4?glow:'#ffffcc');
+    }
+    if(!clipFX(v,11*w))return;
+    const box=(x,y,a,b,color)=>rect(v.x+x*w,v.y+y*w,w*a,w*b,color);
+    box(-8,-3,16,6,glow);box(-3,-8,6,16,glow);
+    if(poison) {
+      // 两片紫色倒刺夹住发亮的毒芯。
+      for(let j=-5;j<=5;j++) {
+        const h=6-Math.abs(j);
+        box(j,-h,1,h*2,'#351a61');
+        if(h>1)box(j,1-h,1,h*2-2,'#8b32c7');
+        if(h>2)box(j,2-h,1,h*2-4,light);
+      }
+      box(-1,-2,2,4,'#fffdef');
+      for(let j=0;j<4;j++) {
+        const a=rays[(j*5+Math.floor(t*20))%20];
+        box(a[0]*7,a[1]*7,2,2,light);
+      }
+    } else {
+      for(const side of [-1,1]) {
+        const x=side>0?2:-9,y=pulse?-4:-6;
+        box(x,y,7,4,'#283250');box(x+1,y+1,5,2,'#9ef9ff');
+        box(x+2,y+1,3,1,'#ffffff');
+      }
+      box(-5,-2,10,5,'#2d193b');box(-3,-5,6,10,'#2d193b');
+      box(-4,-1,8,3,light);box(-2,-4,4,2,'#ff8e19');box(-2,3,4,2,'#ff991b');
+      box(-2,-1,1,2,'#341b43');box(1,-1,1,2,'#341b43');box(0,5,1,2,'#ffffd8');
+    }
+    c.restore();
+  }
+  function coldRay(m) {
+    const t=clamp(1-m.left/m.duration,0,1);
+    const vx=m.tx-m.x,vy=m.ty-m.y,d=Math.max(.001,Math.hypot(vx,vy));
+    const count=58;
+    let last=null,rail=null;
+    for(let i=0;i<=count;i++) {
+      const f=i/count,x=m.x+vx*f,y=m.y+vy*f;
+      // 光束从鸮胸前发射，贴近玩家时稍向下降，直视时也能看出亮芯与两侧轨迹。
+      const z=.29+.28*Math.max(0,1-f*2);
+      const phase=f*37-t*25,u=Math.sin(phase)*.106,v=Math.cos(phase)*.119;
+      const core=project(x,y,z), helix=project(x-vy*u/d,y+vx*u/d,z+v);
+      energyLine(last,core,'#06ccff','#1787f369',.038);
+      energyLine(rail,helix,'#209fec','#73f7ff64',.008);
+      if(i%3===0)deviceDot(x+vy*u/d,y-vx*u/d,z-v,.063,'#abffff');
+      last=core;rail=helix;
+    }
+  }
+  function hazardBeam(m,t,color) {
+    const vx=m.tx-m.x,vy=m.ty-m.y, d=Math.max(.001,Math.hypot(vx,vy));
+    const dash=m.id==='wolf'||m.id==='rhino',count=dash?36:15;
+    for(let i=0;i<=count;i++) {
+      const f=i/count,x=m.x+vx*f,y=m.y+vy*f;
+      for(const k of [-1,1]) {
+        const off=m.width*k;
+        deviceDot(x-vy*off/d,y+vx*off/d,.049,.022,(i+Math.floor(t*16))%5?color:'#fffddc');
+      }
+    }
+  }
+  function rushFX(s,m,t,color) {
+    const b=s.bosses,act=b.attack,owner=s.actors.find(a=>a.id===b.owner);
+    if(!act||!act.origin||!owner||!window.BossArt)return;
+    const angle=act.angle,cs=Math.cos(angle),sn=Math.sin(angle),lightning=m.id==='wolf';
+    const reach=Math.hypot(m.x-act.origin.x,m.y-act.origin.y);
+    const dir=direction(owner,s.player),frame=BossArt.sprite(m.id,owner.stage,5,dir);
+    // 只从已走过的直线上取两帧虚影，禁用动态效果时只保留冲锋方向标。
+    if(!still||!still.matches)for(const n of [2,1]) {
+      const d=.48*n;
+      if(d>reach)continue;
+      const v=project(m.x-cs*d,m.y-sn*d,0);
+      if(!v)continue;
+      const side=Math.round(v.scale*Sim.heightOf(owner));
+      if(!clipFX(v,side*.53))continue;
+      c.globalAlpha=n===1?.42:.19;
+      c.drawImage(frame,v.x-Math.floor(side/2),v.y-side,side,side);
+      c.restore();
+    }
+    for(const side of [-1,1]) {
+      let last=null;
+      // 外推的风刃从肩部卷到地面，当首领正对玩家冲来时也能辨认速度与方向。
+      for(let j=0;j<=22;j++) {
+        const u=j/22,flank=side*(.6+.4*Math.sin(Math.PI*u)+u*.096);
+        const sidePos=lightning?flank+.072*Math.cos(j*2.6+t*28):flank;
+        const span=.39-u*.94;
+        const x=m.x+cs*span-sn*sidePos,y=m.y+sn*span+cs*sidePos;
+        const v=project(x,y,.05+1.25*u);
+        energyLine(last,v,lightning?'#9746ff':'#ff602b',lightning?'#7437e991':'#ff5a2396',.03);
+        if(j%4===1)deviceDot(x-sn*side*.12,y+cs*side*.12,.05+u*1.28,.067,lightning?'#90daff':'#ffae24');
+        last=v;
+      }
+      last=null;
+      for(let i=0;i<14;i++) {
+        const d=i*.14;
+        if(d>reach+.18)break;
+        const off=(m.width+.12*i+.034*Math.sin(t*22+i))*side;
+        const x=m.x-d*cs-sn*off,y=m.y-d*sn+cs*off;
+        const z=lightning?.28+.12*Math.sin(3.6*i+t*46):.19+.01*i;
+        const v=project(x,y,z);
+        energyLine(last,v,color,lightning?'#aa68ff68':'#ff802c68',.037);
+        if(i%2===0) {
+          deviceDot(x,y,.056+.22*((t*8+i*.31)%1),.102,lightning?'#7237bb9c':'#8c5847a8');
+          deviceDot(x,y,.09+.2*((t*8+i*.31)%1),.074,lightning?'#dcbfff':'#ffcf72');
+        }
+        last=v;
+      }
+    }
+  }
+  // 附着在技能边缘的小精灵按原始像素绘制一次。剪裁在世界投影后执行，禁止碎片透墙。
+  const fleckCache=Object.create(null);
+  const fleckArt={
+    wolf:['#5126a3','#a260ff','#70e4ff','#ffffff',
+      '.....11../....131../...1331../..1341.../.1344111./.1334431./.111341../...141.../..131..../..11.....'],
+    rhino:['#45253e','#9a4240','#ed7743','#ffd176',
+      '........./..1111.../.144431../14333331./14332221./13322221./.122221../..1111.../........./.........'],
+    bear:['#aa1c36','#ff481f','#ffac1b','#fff990',
+      '....1..../....21.../...1321.1/1..132122/213332121/123343321/123443321/.1344331./..13331../...111...'],
+    queen:['#a85120','#ff971c','#ffda32','#fff6af',
+      '..11111../.1444431./143333331/143222331/1432.2331/1332.2331/133222331/133333331/.1333331./..11111..'],
+    frog:['#19594b','#42b951','#9cee38','#f8ff94',
+      '........./..11111../.1344331./134433221/133332221/133322221/122222221/.1222231./..11111../.........'],
+    owl:['#1a56b5','#388aff','#44ebff','#edffff',
+      '....1..../...141.../...1431../..14431../.1344321./.1344321./.1343221./.1343221./..13321../..11111..']
+  };
+  function fleck(id,v,r) {
+    if(!v||v.d<.25||v.x<-26||v.x>W+26||v.y<-30||v.y>H+30)return;
+    const size=clamp(Math.round(v.scale*r),5,34);
+    if(!clipFX(v,size*.62))return;
+    if(!fleckCache[id]) {
+      const cv=fleckCache[id]=document.createElement('canvas'),row=fleckArt[id];
+      cv.width=9;cv.height=10;
+      const ctx=cv.getContext('2d');
+      row[4].split('/').forEach((line,y)=>{
+        for(let x=0;x<line.length;x++)if(line[x]!=='.') {
+          ctx.fillStyle=row[Number(line[x])-1];ctx.fillRect(x,y,1,1);
+        }
+      });
+    }
+    c.drawImage(fleckCache[id],v.x-Math.floor(size/2),v.y-Math.floor(size*.55),size,Math.round(size*1.11));
+    c.restore();
+  }
+  function hazardRing(m,t,color) {
+    const active=m.state==='live', fire=m.id==='bear', quake=m.id==='rhino';
+    const count=clamp(Math.ceil(m.radius*19),48,H<200?98:144);
+    const glow=fire?'#ff5a1d7a':quake?'#ff945573':'#992aff77';
+    const rim=fire?'#ff6421':quake?'#fa8f48':'#8f5bff';
+    const amount=m.radius;
+    let last=null;
+    for(let i=0;i<=count;i++) {
+      const theta=tau*i/count, cs=Math.cos(theta),sn=Math.sin(theta);
+      const x=m.x+amount*cs,y=m.y+amount*sn;
+      const pulse=.5+.5*Math.sin(theta*15+t*42);
+      const h=active?.08+(fire?.07:quake?.024:.093)*pulse:.04+t*.03;
+      const v=project(x,y,h);
+      if(active || (i+Math.floor(t*21))%6<4)energyLine(last,v,active?rim:color,glow,active?.027:.012);
+      last=v;
+      if(!v||!(depth[v.x]>v.d)||i%2)continue;
+      const k=amount+(active?-.095:.08);
+      const xx=m.x+cs*k,yy=m.y+sn*k;
+      if(!active) {
+        deviceDot(xx,yy,.055+.24*((t*2+i*.31)%1),.048,i%4?color:'#fffef6');
+      } else if(fire) {
+        deviceDot(xx,yy,h+.037,.145,'#fd521a8d');
+        fleck('bear',project(xx,yy,h+.071+pulse*.05),.19+pulse*.083);
+        deviceDot(xx,yy,h+.25*pulse,.034,'#fff41a');
+      } else if(quake) {
+        const lift=(t*6+i*.81)%1;
+        fleck('rhino',project(xx,yy,h+lift*.21),.11+.082*lift);
+        deviceDot(xx,yy,h+lift*.21+.09,.032,'#fff4b4');
+      } else {
+        deviceDot(xx,yy,h*.25,.065,'#bb74ff');
+        if(i%4===0) {
+          const spike=project(xx+cs*.11,yy+sn*.11,.17+.15*pulse);
+          energyLine(v,spike,color,glow,.014);fleck('wolf',spike,.18+.08*pulse);
+        }
+      }
+    }
+  }
+  function strikeZone(m,t,color) {
+    const live=m.state==='live',venom=m.id==='frog',ice=m.id==='owl',bee=m.id==='queen';
+    const glow=bee?'#ffca396b':ice?'#22adff76':'#ff56236d';
+    const radius=m.radius;
+    let prev=null;
+    for(let j=0;j<rays.length;j++) {
+      const [cs,sn]=rays[j],x=m.x+radius*cs,y=m.y+radius*sn;
+      const phase=(t*(venom?5:2)+j*.32)%1;
+      if(!live) {
+        // 每片落区都有收束的十字准标和下落碎光，贴身时仍看得见边缘倒计时。
+        deviceDot(x,y,.032,.055,j%4===0?'#fff':color);
+        const next=1-t*.82;
+        deviceDot(m.x+radius*cs*next,m.y+radius*sn*next,.034,.032,color);
+        if(j%5===0) {
+          const dir=1-t;
+          const h=.12+.56*dir;
+          deviceDot(x,y,h,.065,color);deviceDot(x,y,h+.04,.034,'#ffffff');
+          if(!venom&&t>.2) {
+            const d=radius*.61;
+            const a=project(m.x+cs*d,m.y+sn*d,dir*2.9+.05);
+            const b=project(m.x+cs*d,m.y+sn*d,dir*2.9+.34);
+            energyLine(a,b,color,glow,.042);
+            fleck(m.id,a,.172);
+          }
+        }
+      } else if(venom) {
+        const u=radius*(.22+.74*((j*7)%19)/19), px=m.x+cs*u,py=m.y+sn*u;
+        const z=.05+phase*.24;
+        deviceDot(px,py,z,.092*(1-.48*phase),'#146b4ab5');
+        if(j%2===0)fleck('frog',project(px,py,z+.021),.13+.05*phase);
+        else deviceDot(px,py,z+.021,.065,color);
+        deviceDot(px,py,z+.038,.029,'#fffeb3');
+        deviceDot(x,y,.03,.055,j%3?'#69e940':'#d9ff61');
+      } else {
+        const reach=radius*(.35+.65*(2*t-t*t));
+        const px=m.x+cs*reach,py=m.y+sn*reach;
+        const peak=.48+.32*Math.sin(j*3.5);
+        const height=.07+peak*(1-t*t)*.84;
+        if(ice && !(j%2)) {
+          const a=project(px,py,.036);
+          const b=project(px+cs*.115,py+sn*.115,height);
+          energyLine(a,b,'#3cdfff',glow,.041);
+          fleck('owl',b,.22);
+          deviceDot(px,py,.11,.147,'#338effaa');
+        } else if(!ice) {
+          const h=height*(j%2?.48:.84);
+          const a=project(px,py,.068),b=project(px+cs*.118,py+sn*.118,h);
+          energyLine(prev,a,bee?'#ffbd27':'#fb6227',glow,.021);
+          prev=a;
+          if(bee) {
+            if(j%3===0)fleck(m.id,b,.183);
+            deviceDot(px,py,h,.089,'#fe8012');deviceDot(px,py,h+.034,.043,'#fff485');
+          } else fleck(m.id,b,.24);
+          if(!bee)fleck('bear',project(px,py,.14),.246);
+        }
+        deviceDot(x,y,.057+phase*.38,.062,color);
+        deviceDot(x,y,.09+phase*.38,.027,'#fffbcc');
       }
     }
   }
   function hazardFX(s) {
     for(const m of s.bosses.marks) {
-      const color=Bosses.defs[m.id].color,live=m.state==='live';
-      if(m.shape==='orb') {
-        const v=project(m.x,m.y,.33);
-        if(!v||v.x<0||v.x>=W||depth[v.x]<v.d)continue;
-        const n=clamp(Math.round(v.scale*.064),1,10);
-        rect(v.x-2*n,v.y-n,4*n,2*n,'#482241');
-        rect(v.x-n,v.y-2*n,2*n,4*n,'#482241');
-        rect(v.x-n,v.y-n,2*n,2*n,color);rect(v.x-n,v.y-n,n,n,'#fffce1');
-      }else if(m.id==='owl'&&live) {
-        for(let j=0;j<108;j++) {
-          const x=m.x+(m.tx-m.x)*j/108,y=m.y+(m.ty-m.y)*j/108;
-          deviceDot(x,y,.31,.105,color);deviceDot(x,y,.31,.036,'#f7ffff');
-        }
-      }else if(m.shape==='disc'||m.shape==='ring') {
-        for(let j=0;j<rays.length;j++){
-          const r=m.radius*(live&&m.shape==='disc'?.56+.44*(j%3)/2:1);
-          const x=m.x+r*rays[j][0],y=m.y+r*rays[j][1];
-          const h=live?.08+.12*Math.sin(j*2.1+9*m.left):.02;
-          deviceDot(x,y,h,live?.048:.027,j%4===0?'#fff':color);
-          if(m.id==='bear'&&live)deviceDot(x,y,.23+m.left*j%5*.05,.094,j%2?'#ff6438':'#ffee77');
-        }
-      }
+      const color=Bosses.defs[m.id].color,t=clamp(1-m.left/m.duration,0,1);
+      if(m.shape==='line') {
+        hazardBeam(m,t,color);
+        if(m.state==='live'&&(m.id==='rhino'||m.id==='wolf'))rushFX(s,m,t,color);
+      } else if(m.shape==='ring')hazardRing(m,t,color);
+      else if(m.shape==='disc')strikeZone(m,t,color);
     }
   }
   function hazardMap(ctx,s,k) {
@@ -1109,6 +1490,103 @@
   }
   const shotLabels={head:'爆头',body:'身体',feet:'腿脚',hull:'机体',melee:'近战',
     blast:'爆炸',wave:'剑气',slash:'重斩'};
+  // 只跟踪最近一次扳机的弹道，不加入战斗模拟。散弹的十五条线取实际散布和各自命中深度。
+  function bulletStop(s,shot,ray) {
+    const u=Math.cos(shot.shotAngle),v=Math.sin(shot.shotAngle);
+    const rx=u-v*ray.x,ry=v+u*ray.x,rise=shot.shotPitch+ray.y;
+    let d=ray.distance;
+    if(!(d>0)) {
+      // 未命中的子弹先碰到地面或第一格实体时停止。越过屋顶则只绘短暂曳光。
+      let x=Math.floor(shot.shotX),y=Math.floor(shot.shotY);
+      const stepX=rx<0?-1:1, stepY=ry<0?-1:1;
+      const sx=1/Math.max(1e-10,Math.abs(rx)),sy=1/Math.max(1e-10,Math.abs(ry));
+      let a=(rx<0?shot.shotX-x:x+1-shot.shotX)*sx;
+      let b=(ry<0?shot.shotY-y:y+1-shot.shotY)*sy;
+      const ground=rise<0?-shot.shotEye/rise:Infinity;
+      for(let i=0;i<s.map.w+s.map.h;i++) {
+        if(Math.min(a,b)>ground){d=ground;break;}
+        if(a<b) {x+=stepX;d=a;a+=sx;}
+        else {y+=stepY;d=b;b+=sy;}
+        const tile=s.map.grid[y]&&s.map.grid[y][x];
+        if(tile) {
+          if(shot.shotEye+rise*d>Textures.height(s.map.id,tile))d=Infinity;
+          break;
+        }
+      }
+    }
+    const contact=Number.isFinite(d);
+    d=contact?Math.max(.095,d-.03):28;
+    const pt=project(shot.shotX+d*rx,shot.shotY+d*ry,shot.shotEye+d*rise);
+    if(pt)pt.contact=contact;
+    return pt;
+  }
+  const roundLight={
+    ice:'#38feff',acid:'#b6fc50',fuse:'#ff6828',scatter:'#ff8bf0',shatter:'#87e8ff',mend:'#5dffbe',
+    capBolt:'#bd95ff',capEmber:'#ff6828',capTide:'#66eeff',capBriar:'#94f558',capRime:'#8fffff',
+    capStorm:'#c980fe',capPulse:'#77f7ff',capNet:'#c582ff',capSweep:'#ff9c55',capShell:'#66afff'
+  };
+  function bulletColor(s,shot) {
+    const payload=shot.applied&&shot.applied.find(id=>roundLight[id]);
+    if(payload)return roundLight[payload];
+    if(Evolution.stage(s,shot.weapon))return Evolution.recipe(s,shot.weapon).color;
+    if(shot.talent||shot.crit)return '#ffcd38';
+    const levels=s.growth&&s.growth.levels;
+    if(levels) {
+      if(levels.burn)return '#ff7136';
+      if(levels.chain)return '#53c8ff';
+      if(levels.poison)return '#9bff59';
+      if(levels.slow)return '#63eaff';
+    }
+    return shot.weapon==='sniper'?'#5cedff':shot.weapon==='frenzy'?'#df9dff':'#ffad2e';
+  }
+  function bulletSpark(pt,age,paint,strength,seed) {
+    const t=clamp((age-.015)/.145,0,1);
+    if(t<=0||t>=1||!pt.contact||!(depth[pt.x]+.055>=pt.d))return;
+    const radius=clamp(pt.scale*.23,8,22)*(strength*.24+.48);
+    c.globalAlpha=clamp((1-t)*2.2,0,1);
+    const n=3*strength;
+    for(let j=0;j<n;j++) {
+      const [u,v]=rays[(seed+j*7)%20], r=(.36+(j%4)*.22)*radius;
+      const step=1-(1-t)*(1-t),x=Math.round(pt.x+u*r*step);
+      const y=Math.round(pt.y+v*r*step+radius*(t*t*.73-t*.22));
+      if(!(depth[x]+.1>=pt.d))continue;
+      rect(x,y,1,2,paint);rect(x,y-1,1,1,'#fffdf3');
+      if(strength>1&&t<.6) rect(x-u*2,y-v*2,1,1,paint);
+    }
+    if(t<.26&&strength>1)star(pt.x,pt.y,strength*(1-3*t));
+  }
+  function bulletFX(s,ads,kick,mount) {
+    const p=s.player,shot=p.lastShot;
+    if(!shot||shot.weapon!==p.weapon||!Number.isFinite(shot.shotX)||s.phase!=='fight'||
+      !Sim.weapons[shot.weapon].mag||shot.weapon==='launcher'||shot.weapon==='rocket')return;
+    const age=s.time-shot.time;
+    if(age<0||age>.16)return;
+    const pellet=shot.pellets, paint=bulletColor(s,shot), glow=paint+'58';
+    const heavy=shot.weapon==='hmg'||shot.weapon==='sniper'||shot.crit;
+    const tip=Art.muzzlePoint(p.weapon,ads?1:0,Math.round(kick*4*(ads?0:1)),Math.round(-kick*6+(ads?6:0)),p.ammo);
+    const x=mount?mount.x+mount.w*tip.x/240:mid;
+    const y=mount?mount.y+mount.h*tip.y/135:sight+H*.23;
+    const rays=pellet||[shot];
+    c.save();
+    for(let i=0;i<rays.length;i++) {
+      const ray=rays[i],end=bulletStop(s,shot,ray);
+      if(!end||end.x<0||end.x>=W||end.y<0||end.y>=H)continue;
+      const u=end.x-x,v=end.y-y;
+      const head=Math.min(1,.42+age*(pellet?11+i%4:18)),tail=clamp(17*age-.56,0,1);
+      if(tail<head) {
+        const n=clamp(Math.ceil(Math.max(Math.abs(u),Math.abs(v))*(head-tail)),1,118);
+        c.globalAlpha=clamp(1.45-13*age,0,1)*(pellet?.54:1);
+        for(let k=0;k<=n;k++) {
+          const f=tail+(head-tail)*k/n,px=Math.round(x+u*f),py=Math.round(y+v*f);
+          if(!(depth[px]+.055>=1/((1-f)/.18+f/end.d)))continue;
+          if(!pellet)rect(px,py-2,1,5,glow);
+          rect(px,py,1,heavy?2:1,k<n*.7?paint:'#fffedb');
+        }
+      }
+      bulletSpark(end,age,paint,pellet?1:heavy||shot.talent||shot.zone==='head'?4:2,i);
+    }
+    c.restore();
+  }
   function readHit(s,aim) {
     const p=s.player, last=p.lastShot;
     if (!last || (last.weapon!==p.weapon && last.weapon!=='rocket') || s.phase!=='fight') return;
@@ -1136,7 +1614,7 @@
     c.save();
     c.globalAlpha=clamp((.44-age)*8,0,1);
     c.font='12px Fusion, sans-serif'; c.textBaseline='middle';c.textAlign='left';
-    const badge=last.talent?Art.icon(last.round||last.talent):null;
+    const badge=last.talent?Art.icon(last.applied&&last.applied[0]||last.talent):null;
     const width=Math.ceil(c.measureText(msg).width)+(badge?28:11);
     const fx=clamp(mid+20,4,W-width-3);
     rect(fx-1,fy-9,width+2,18,'#08152aee');
@@ -1156,10 +1634,12 @@
         Evolution.route(s,p.weapon),stage);
       const h = Math.ceil(Math.min(H * 1.07, W * .725)), w = Math.round(h * 16 / 9);
       const x=Math.round(mid - w / 2 + stride), y=H-h+Math.round(Math.abs(stride)+1);
+      bulletFX(s,zoomed,recoil,{x,y,w,h});
       c.drawImage(gun,x,y,w,h);
       if (window.Charms && Sim.weapons[p.weapon].mag) Charms.hang(c,s,x,y,w,h,zoomed,recoil);
     } else {
       const radius = Math.floor(H * .46),ice=Evolution.stage(s,'sniper');
+      bulletFX(s,true,recoil,null);
       c.fillStyle = 'rgba(6,14,29,.95)'; c.beginPath(); c.rect(0,0,W,H); c.arc(mid,sight,radius,0,tau,true); c.fill('evenodd');
       c.strokeStyle = '#091933'; c.lineWidth = 3; c.beginPath(); c.arc(mid,sight,radius,0,tau); c.stroke();
       if(ice){
@@ -1213,6 +1693,33 @@
       c.arc(mid, sight, H*.19, angle-Math.PI/2-.44, angle-Math.PI/2+.44); c.stroke();
     }
   }
+  // 多弹头可在同一枪内触发几十次。合并相同效果同一路径的图像，优先保留不同种类和最近触发的。
+  // 只限制绘制工作量，原事件数组、伤害结算、持续时间和武器随机流保持不变。
+  function visibleEffects(list) {
+    if(list.length<=16)return list;
+    const seen=new Set(),kinds=new Set(),primary=[],rest=[];
+    const cell=(x,y)=>Math.round(2*x)+','+Math.round(2*y);
+    for(let i=list.length-1;i>=0;i--) {
+      const e=list[i];
+      if(e.life<=0)continue;
+      const kind=e.kind+':'+(e.form||e.type||'');
+      const beam=e.kind==='chain'||e.kind==='bounce'||e.kind==='thorns'||raysColor[e.kind];
+      if(beam&&(!arcEnd(e.x,e.y,e.z,e.fromPlayer)||!arcEnd(e.tx,e.ty,e.tz,e.toPlayer)))continue;
+      const key=kind+':'+cell(e.x,e.y)+(beam?'>'+cell(e.tx,e.ty):'');
+      if(seen.has(key))continue;
+      seen.add(key);
+      const item={event:e,group:beam?0:e.kind==='eng'?1:2};
+      (kinds.has(kind)?rest:primary).push(item);
+      kinds.add(kind);
+    }
+    const result=[],budget=H>=225?[10,12,5]:[7,9,4];
+    for(const items of [primary,rest])for(const it of items) {
+      if(!budget[it.group])continue;
+      budget[it.group]--;
+      result.push(it.event);
+    }
+    return result.reverse();
+  }
   function draw(s, width, height, aim, moving, quality) {
     const ratio = width / height;
     if (!Number.isFinite(ratio) || !(ratio > 0)) return;
@@ -1223,6 +1730,7 @@
     const viewer = p.dead ? (s.actors.find(a=>!a.dead && a.team===p.team) || p) : p;
     const zoom = aim && !p.dead && !p.reload && Sim.weapons[p.weapon].mag ? (p.weapon==='sniper' ? 2.75 : 1.43) : 1;
     scene(s.map,viewer,zoom,s.mode,s);
+    const effects=s.mode==='survival'&&s.effects?visibleEffects(s.effects):null;
     const queue = [], far = [], buying=hasGates(s);
     tracerBudget=4;
     for (const a of s.actors) {
@@ -1239,12 +1747,25 @@
     }
     if(s.mode==='survival') {
       queueDevices(s,queue);
+      if(s.bosses)for(const m of s.bosses.marks) {
+        if(m.id==='owl'&&m.shape==='line'&&m.state==='live') {
+          const z=Math.max(.1,Math.min((m.x-tx)*dx+(m.y-ty)*dy,(m.tx-tx)*dx+(m.ty-ty)*dy)+.01);
+          queue.push([m,{d:z},coldRay]);
+        }
+        if(m.shape!=='orb')continue;
+        const v=project(m.x,m.y,.33);
+        if(v)queue.push([m,v,dangerOrb]);
+      }
+      if(s.xpOrbs) for(const orb of s.xpOrbs) {
+        const v=project(orb.x,orb.y,0);
+        if(v&&v.x>=-30&&v.x<W+30)queue.push([orb,v,xpFX]);
+      }
       if(s.drops) for(const item of s.drops) {
         if(!supplies[item.kind] || item.life<=0) continue;
         const v=project(item.x,item.y,0);
         if(v) queue.push([item,v,supplyFX]);
       }
-      if(s.effects) for(const e of s.effects) {
+      if(effects) for(const e of effects) {
         if(e.life<=0 || (e.kind!=='blast'&&e.kind!=='detonation')) continue;
         const v=project(e.x,e.y,e.kind==='blast'?.44:e.z);
         if(v) queue.push([e,v,e.kind==='blast'?blastFX:detonationFX]);
@@ -1271,14 +1792,15 @@
       if(pair[2]) pair[2](pair[0],pair[1],s);
       else drawActor(pair[0],pair[1],s,viewer);
     }
-    if(s.mode==='survival' && s.effects) for(const e of s.effects) {
+    if(effects) for(const e of effects) {
       if(e.life<=0)continue;
-      if(e.kind==='chain'||e.kind==='thorns'||e.kind==='bounce'||raysColor[e.kind])arcFX(e);
+      if(e.kind==='chain'||e.kind==='thorns'||e.kind==='bounce'||raysColor[e.kind])arcFX(e,effects!==s.effects);
       else if(e.kind==='eng')deviceFX(e);
     }
     bursts(s);
     if (s.mode === 'bomb') beacons(s);
     if (!p.dead) gunAndSight(s,zoom>1,moving);
+    dangerEdges(s);
     if (s.freeze>0) frozenEdges(s.freeze);
   }
 
@@ -1307,6 +1829,11 @@
       }
     }
     if(s.bosses && s.bosses.marks.length)hazardMap(ctx,s,k);
+    if(s.mode==='survival'&&s.xpOrbs) for(const orb of s.xpOrbs) {
+      const x=Math.round(orb.x*k), y=Math.round(orb.y*k);
+      ctx.fillStyle='#05284d';ctx.fillRect(x-2,y-2,5,5);
+      ctx.fillStyle=orbStyle(orb)[2];ctx.fillRect(x-1,y-1,3,3);
+    }
     if(s.eng && s.eng.active)deviceRadar(ctx,s.eng,k);
     if(s.mode==='survival' && s.drops) for(const item of s.drops) {
       if(supplies[item.kind] && item.life>0) supplyRadar(ctx,item,k);

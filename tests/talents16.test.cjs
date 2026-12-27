@@ -81,7 +81,10 @@ test('100 种射击天赋和 100 种弹头独立升级、换装，拒绝旧抽�
     assert.equal(r.levels[id],3);
   }
   assert(R.select(s,'equip:triple'));
-  assert(R.select(s,'equip','bounce'));
+  assert.equal(R.loadout(s,'round').length,100);
+  assert.match(R.select(s,'equip','bounce'),/卸下/);
+  assert.equal(R.loadout(s,'round').length,99);
+  assert.match(R.select(s,'equip','bounce'),/已装备/);
   assert.deepEqual(r.equipped,{skill:'triple',round:'bounce'});
   assert.match(R.select(s,'equip:triple'),/卸下/);
   assert(!R.loadout(s,'skill').includes('triple'));

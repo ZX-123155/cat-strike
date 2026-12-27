@@ -423,7 +423,7 @@ test('友军、上一波对象、复制出来的敌人不能触发奖励或消�
   assert.equal(hurt(200,a),0);kill(a);assert.equal(s.player.money,145);
 });
 test('目录与实际报价、中文说明保持一致',()=>{
-  const docs=readFileSync(require.resolve('../docs/GADGETS17.md'),'utf8');
+  const docs=readFileSync(require.resolve('../docs/cards18.md'),'utf8');
   for (const d of G.catalog()) {
     assert(docs.includes('| '+d.name+' | '+d.price+' | '+d.detail+' | `'+d.id+'` |'),d.id);
   }

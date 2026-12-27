@@ -121,6 +121,11 @@
   }
   function back() {
     const shown=Screens.current();
+    if (shown==='level') return;
+    if (shown==='manual') {
+      if(manualOrigin==='shop')return Screens.shop(s);
+      if(manualOrigin==='pause')return Screens.pause(s,Sfx.enabled());
+    }
     if (!shown && s) return command('pause');
     if (shown==='ranks') {
       if (s && s.phase==='end') return Screens.end(s);
@@ -136,9 +141,15 @@
     Screens.close();Controls.reset();
     if(s) {lastInput={};paint(true);wake();}
   }
+  let manualOrigin='';
   function command(which) {
     if(Interlude.active()) return;
     const shown=Screens.current();
+    if(shown==='level')return;
+    if(which==='manual'&&s&&s.mode==='survival'){
+      manualOrigin=shown;
+      stop();Screens.manual(s);return;
+    }
     if(which==='back') back();
     if(which==='settings') return settings();
     if(which==='ranks') Screens.ranks(config.difficulty,shown);
@@ -161,7 +172,16 @@
   function chooseHero(id) {
     if(s && Screens.current()==='awakening' && Sim.awaken(s,id)) back();
   }
+  function reward(id){
+    if(!s||Screens.current()!=='level'||!Sim.claim(s,id))return;
+    if(s.xp.choices.length)return Screens.level(s);
+    Screens.close();Controls.reset();lastInput={};paint(true);wake();
+  }
   function heroKey(e) {
+    if(Screens.current()==='level'&&!e.defaultPrevented&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&/^(Digit|Numpad)[123]$/.test(e.code)){
+      e.preventDefault();
+      reward(s.xp.choices[Number(e.code.slice(-1))-1].id);return;
+    }
     if(Screens.current()!=='awakening' || e.defaultPrevented || e.isComposing ||
         e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if(!/^(Digit|Numpad)[12]$/.test(e.code)) return;
@@ -175,6 +195,8 @@
     Sfx.unlock();Sfx.play('click');
     if(el.closest('#configurator')) return Editor.action(el);
     if(Editor.opened()) return;
+    if(el.dataset.reward) return reward(el.dataset.reward);
+    if(el.dataset.manual && s && Screens.current()==='manual')return Screens.manual(s,el.dataset.manual);
     if(el.dataset.mode) {
       config.mode=el.dataset.mode;config.map=config.mode==='bomb'?'mill':'dock';
       Screens.setup(config);
@@ -190,6 +212,7 @@
       el.setAttribute('aria-expanded',String(enlarged));
       el.querySelector('i').textContent=enlarged?'收起':'放大';
     }
+    else if(el.dataset.pin && s && s.phase==='buy') Screens.shop(s,Sim.buy(s,'lock:'+el.dataset.pin));
     else if(el.dataset.shelf && s && s.phase==='buy') Screens.shop(s,'',el.dataset.shelf);
     else if(el.dataset.detail && s && s.phase==='buy') {
       $('shopInfo').textContent=Workshop.detail(s,el.dataset.detail);
@@ -215,6 +238,10 @@
       }
       Sim.step(s,lastInput,step);
       accumulator-=step;tick++;
+      if(s.xp&&s.xp.choices.length){
+        stop();lastInput={};paint(true);Screens.level(s);
+        return;
+      }
       if (s.phase==='end') {
         paint(true);
         if (s.mode==='survival') Ranks.record(s).then(Screens.rankUpdate);
@@ -289,7 +316,7 @@
     if (s) Object.assign(data,{
       map:s.map.name,mode:s.mode,difficulty:s.difficulty,phase:s.phase,time:s.time,timer:s.timer,wave:s.wave,round:s.round,
       coords:'x east, y south, clockwise radians',alive:s.alive,score:s.score,player:s.player,
-      killFeed:s.feed||[],headGold:s.headGold||0,
+      xp:s.xp||null,xpOrbs:s.xpOrbs||[],killFeed:s.feed||[],headGold:s.headGold||0,
       action:s.action,progress:s.progress,objective:s.objective,result:s.result,bomb:s.bomb,
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
       rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,slots:s.rogue.slots,

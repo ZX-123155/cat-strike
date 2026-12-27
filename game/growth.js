@@ -9,19 +9,19 @@
     crit:   { name: '暴击', price: 460, add: 4, text: '暴击率 +#%' },
     regen:  { name: '再生', price: 430, add: .6, text: '每秒回血 +#' },
     health: { name: '强健', price: 360, add: 15, text: '生命上限 +#' },
-    damage: { name: '强击', price: 600, add: 10, text: '直伤 +#%' },
-    blast:  { name: '爆炸', price: 490, add: 6, text: '溅射 +#%' },
-    burn:   { name: '燃烧', price: 400, add: 5, text: '+#/秒 · 2秒' },
-    slow:   { name: '缓速', price: 320, add: 5, text: '减速 +#% · 2秒' },
-    poison: { name: '中毒', price: 370, add: 3, text: '+#/秒 · 4秒' },
+    damage: { name: '强击', price: 600, add: 10, text: '直接伤害 +#%' },
+    blast:  { name: '爆炸', price: 490, add: 6, text: '命中溅射 +#%' },
+    burn:   { name: '燃烧', price: 400, add: 5, text: '命中灼烧2秒，+#伤/秒' },
+    slow:   { name: '缓速', price: 320, add: 5, text: '命中减速 +#% · 2秒' },
+    poison: { name: '中毒', price: 370, add: 3, text: '命中施毒4秒，+#伤/秒' },
     haste:  { name: '速射', price: 480, add: 5, text: '射速 +#%' },
     leech:  { name: '吸血', price: 560, add: .5, text: '吸血 +#%' },
-    chain:  { name: '闪电链', price: 590, add: 8, text: '跳电伤害 #%' },
-    thorns: { name: '反伤', price: 410, add: 25, text: '反弹 #%' },
-    magnet: { name: '磁吸', price: 220, add: .4, text: '拾取 +# 格' },
+    chain:  { name: '闪电链', price: 590, add: 8, text: '命中连锁，首跳 +#%' },
+    thorns: { name: '反伤', price: 410, add: 25, text: '受击反伤 +#%' },
+    magnet: { name: '磁吸', price: 220, add: .4, text: '拾取半径 +# 格' },
     capacity: { name: '扩容', price: 390, add: 12, text: '弹匣 +#%' },
     reload: { name: '快装', price: 330, add: 8, text: '装填速度 +#%' },
-    engineering: { name: '工程学', price: 460, add: 1, text: '塔效+#% 耐+@%' }
+    engineering: { name: '工程学', price: 460, add: 1, text: '塔威力+#% 耐久+@%' }
   };
   const ids = Object.keys(cards);
   const supplies = {
@@ -29,8 +29,8 @@
     patch:  { name: '绷带', price: 130, icon: 'health', add: 30, desc: '回复30生命' },
     vest:   { name: '防护衣', price: 500, icon: 'armor', add: 50, desc: '护甲补至50' },
     plate:  { name: '护板', price: 210, icon: 'armor', add: 20, desc: '护甲 +20' },
-    rounds: { name: '弹匣', price: 60, icon: 'ammo', add: 1, desc: '满匣 · 备弹 +1 匣' },
-    supply: { name: '弹药箱', price: 150, icon: 'ammo', add: 4, desc: '满匣 · 备弹 +4 匣' }
+    rounds: { name: '弹匣', price: 60, icon: 'ammo', add: 1, desc: '常规枪满匣，备弹+1匣' },
+    supply: { name: '弹药箱', price: 150, icon: 'ammo', add: 4, desc: '常规枪满匣，备弹+4匣' }
   };
   const monsters = {
     grunt: [50, 8], drone: [36, 6], shield: [72, 8], sniper: [56, 23], boss: [650, 16],
@@ -65,9 +65,42 @@
     if (id === 'engineering') return cards[id].text.replace('#', 15 * level).replace('@', 10 * level);
     return cards[id].text.replace('#', amount(id, level));
   }
+  const rules = {
+    speed: n => '移动速度提高' + n + '%，持枪、持刀和开镜都有效。',
+    crit: n => '直接命中有' + n + '%概率造成双倍伤害，爆头也能暴击。',
+    regen: n => '每秒恢复' + n + '点生命，受击不会中断，可与脱战回血叠加。',
+    health: n => '生命上限累计提高' + n + '点，每次升级立即再加15点生命。',
+    damage: n => '武器直接伤害提高' + n + '%，可与暴击、爆头和射击天赋叠加。',
+    blast: n => '直接命中时，目标2.6格内其他可见敌人各受本次伤害的' + n + '%。',
+    burn: n => '直接命中后点燃敌人2秒，每秒造成' + n + '点伤害。再次命中刷新时长，可与中毒并存。',
+    slow: n => '直接命中后，敌人移动速度降低' + n + '%，持续2秒。再次命中刷新时长。',
+    poison: n => '直接命中后使敌人中毒4秒，每秒造成' + n + '点伤害。再次命中刷新时长，可与燃烧并存。',
+    haste: n => '攻击速度提高' + n + '%，每次攻击间隔缩短，换弹速度不变。',
+    leech: n => '直接命中时，按敌人实际损失生命的' + n + '%回血，不计过量伤害。',
+    chain: n => '直接命中后，闪电跳向4.5格内最近的新敌人。首跳造成本次伤害的' + n + '%，此后每跳衰减25%，基础最多3跳。',
+    thorns: n => '受到直接攻击时，按护甲抵消后伤害的' + n + '%反击仍存活的攻击者。',
+    magnet: n => '自动拾取半径增加' + n + '格。掉落物与玩家之间有墙时无法拾取。',
+    capacity: n => '常规枪弹匣容量比原来多' + n + '%，向上取整。升级只补新增弹位，火箭筒不扩容。',
+    reload: n => '换弹速度提高' + n + '%，仍从本枪备弹装入弹匣。',
+    engineering: n => '地面炮塔伤害和治疗量提高' + 15*n + '%，耐久上限提高' + 10*n + '%。不影响浮游炮。'
+  };
+  function explain(id, level) {
+    if (!ids.includes(id)) {
+      const item = Object.prototype.hasOwnProperty.call(supplies,id) && supplies[id];
+      return item ? '立即' + item.desc + (item.icon === 'ammo' ? '，不含火箭筒。' : '，不超过上限。') : '';
+    }
+    const lv = Math.max(1,Math.min(cap,Math.floor(level) || 1));
+    return rules[id](amount(id,lv)) + '常驻，无冷却。';
+  }
+  function preview(s,id) {
+    if (!s.growth || s.mode !== 'survival' || !ids.includes(id)) return null;
+    const level = s.growth.levels[id], detail = explain(id,level + 1);
+    return { id, level, name:cards[id].name, desc:description(id,1), detail, explain:detail, icon:id, cap };
+  }
   function details(s) {
     const lv = levels(s);
-    return ids.map(id => ({ id, name: cards[id].name, level: lv[id], desc: description(id, lv[id]) }));
+    return ids.map(id => ({ id, name: cards[id].name, level: lv[id], desc: description(id, lv[id]),
+      explain:explain(id,lv[id]) }));
   }
   function stats(s) {
     const lv = s.growth ? s.growth.levels : blank;
@@ -97,14 +130,22 @@
     }
     return pool;
   }
-  function stock(g) {
-    const pool = shuffle(g, ids.filter(id => g.levels[id] < cap));
+  function stock(s) {
+    const g = s.growth, held = [];
+    // 换波和手动刷新共用锁定清单。保留原价与商品，不重掷已锁的格子。
+    for (const o of s.market && s.market.offers || []) {
+      if (held.length === 2 || !o.locked || o.sold || o.kind !== 'growth' || held.some(h => h.id === o.id)) continue;
+      if (!(ids.includes(o.id) && g.levels[o.id] < cap) && !Object.prototype.hasOwnProperty.call(supplies,o.id)) continue;
+      held.push({id:o.id, sold:false, price:o.price});
+    }
+    const fresh = id => !held.some(h => h.id === id);
+    const pool = shuffle(g, ids.filter(id => fresh(id) && g.levels[id] < cap));
     // 统一六格中有两格强化，其余天赋与特殊道具由 Market 抽取。
-    const picks = pool.slice(0, 2);
+    const slots = 2 - held.length, picks = pool.slice(0, slots);
     const same = id => g.offers.some(o => o.id === id);
-    if (pool.length > 2 && picks.every(same)) picks[0] = pool.find(id => !same(id));
-    if (picks.length < 2) picks.push(...shuffle(g, Object.keys(supplies)).slice(0, 2 - picks.length));
-    g.offers = picks.map(id => ({ id, sold: false }));
+    if (slots && pool.length > slots && picks.every(same) && pool.some(id => !same(id))) picks[0] = pool.find(id => !same(id));
+    if (picks.length < slots) picks.push(...shuffle(g, Object.keys(supplies).filter(fresh)).slice(0, slots - picks.length));
+    g.offers = held.concat(picks.map(id => ({ id, sold: false })));
   }
   function roll(s) {
     const g = s.growth;
@@ -114,7 +155,7 @@
     // 分散相邻的局种子，避免首轮洗牌只覆盖少数高位。
     g.rng = (Math.imul(g.seed, 0x85ebca6b) ^ Math.imul(s.wave, 0x9e3779b1)) >>> 0 || 0x6d2b79f5;
     g.offers = [];
-    stock(g);
+    stock(s);
   }
   function refreshCost(s) {
     return 100 * (1 + (s.growth ? s.growth.refreshes : 0));
@@ -138,15 +179,16 @@
   function items(s) {
     if (!s.growth) return [];
     const g = s.growth, p = s.player;
-    return g.offers.map(({id, sold}) => {
+    return g.offers.map(({id, sold, price:heldPrice}) => {
       const card = cards[id], supply = supplies[id];
       const level = card ? g.levels[id] : 0;
       // 首级易得，反复叠加生存能力则要放弃更多火力预算。
       const slope = id === 'health' || id === 'regen' || id === 'leech' ? defenseSlope : 110;
-      const price = card ? card.price + slope * level + 35 * Math.min(18, g.wave - 1) : supply.price;
+      const price = heldPrice || (card ? card.price + slope * level + 35 * Math.min(18, g.wave - 1) : supply.price);
       const disabled = !open(s) || sold || p.money < price || level >= cap ||
         (!card && !useSupply(p, supply, false));
-      return { id, level, price, disabled, sold, name: (card || supply).name,
+      const detail = explain(id,level + 1);
+      return { id, level, price, disabled, sold, name: (card || supply).name, detail, explain:detail,
         icon: card ? id : supply.icon, desc: card ? description(id, 1) : supply.desc };
     });
   }
@@ -158,7 +200,7 @@
       if (p.money < cost) return '金币不足';
       p.money -= cost;
       g.refreshes++;
-      stock(g);
+      stock(s);
       return '商品已刷新';
     }
     const offer = items(s).find(item => item.id === id);
@@ -169,6 +211,11 @@
       useSupply(p, supplies[id], true);
       return '已使用' + offer.name;
     }
+    increase(s,id);
+    return offer.name + ' Lv.' + g.levels[id];
+  }
+  function increase(s,id) {
+    const g = s.growth, p = s.player;
     g.levels[id]++;
     if (id === 'capacity') {
       // 扩容只补新增的格子，已消耗的部分仍需装弹。
@@ -183,7 +230,13 @@
       p.maxHp += cards.health.add;
       p.hp += cards.health.add;
     }
-    return offer.name + ' Lv.' + g.levels[id];
+    if (id === 'engineering' && s.eng && s.eng.active) window.Engineer.reinforce(s);
   }
-  window.Growth = { init, roll, items, refreshCost, buy, stats, levels, details, enemy };
+  function grant(s,id) {
+    if (s.mode !== 'survival' || s.phase !== 'fight' || s.countdown || !s.growth ||
+      s.player.dead || !(s.player.hp > 0) || !ids.includes(id) || !(s.growth.levels[id] < cap)) return false;
+    increase(s,id);
+    return true;
+  }
+  window.Growth = { init, roll, items, refreshCost, buy, grant, preview, explain, stats, levels, details, enemy };
 })();

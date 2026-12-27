@@ -320,6 +320,7 @@
   };
   function icon(id) {
     if (icons[id]) return icons[id];
+    if (id==='hero-launcher'||id==='hero-blade') return (icons[id]=heroCard(id==='hero-blade'));
     const runIcon=window.RogueArt && window.RogueArt.icon(id);
     if(runIcon) return (icons[id]=runIcon);
     const c=canvas(32), d=pen(c), {r,b}=d;
@@ -506,6 +507,133 @@
       b(ink,8,6,14,6); r(navy,9,7,11,3); r(teal,19,7,2,3); r(ice,10,7,5);
     } else if (mg) {
       b(ink,7,7,11,6); r(sky,9,9,7,2);
+    }
+  }
+
+  // 觉醒卡用整幅横向立绘。两只猫朝中间出招，保留战斗图标独立的 32 格方形规格。
+  function heroCard(sword) {
+    const c=canvas(144,56), g=c.getContext('2d'), d=pen(c), {p,l,r,b}=d;
+    if(sword) {g.translate(144,0);g.scale(-1,1);}
+    const rim=sword?'#24aff4':orange, shine=sword?'#efffff':sun;
+    const flare=(x,y,h)=>{
+      r(shine,x-h,y,h*2+1);r(shine,x,y-h,1,h*2+1);
+      r(white,x-1,y-1,3,3);
+    };
+    // 飞掠的光束和展开的围巾。
+    p(rim,[3,44,40,31,111,18,142,20,95,28,132,34,51,54]);
+    p(shine,[1,45,42,34,113,22,76,35,111,33,48,50]);
+    for(const [x,y,n] of [[18,7,4],[5,18,2],[91,7,5],[132,43,3],[111,50,2]])flare(x,y,n);
+    p(ink,[5,15,27,20,48,37,58,46,28,43,9,34,19,30]);
+    p(rose,[10,19,26,22,49,42,28,41,14,34,22,31]);
+    p(red,[10,19,26,22,46,40,30,37,22,31]);
+    l(pink,14,21,25,24,2);l(pink,25,24,37,34,2);
+    p(ink,[28,56,31,45,43,34,64,35,87,53,87,56]);
+    p(navy,[31,56,33,46,45,36,63,37,86,56]);
+    p(ink,[27,56,27,49,32,43,47,41,53,49,49,56]);
+    p(sword?'#1e69ba':rose,[29,56,29,50,34,45,46,44,50,49,47,56]);
+    p(rim,[29,51,34,45,46,44,48,47,35,49,29,54]);
+    r(shine,34,46,8); b(ink,36,50,9,6); r(gold,38,52,5,2);
+    b(ink,34,34,42,12,4);b(rose,36,36,38,8,3);
+    p(red,[31,36,66,40,54,51,39,44]);
+    p(pink,[33,37,59,40,45,42]);l(gold,39,43,53,48);
+    heroFace(d,sword);
+    if(sword) heroSword(d);
+    else heroCannon(d);
+    return c;
+  }
+  function heroFace(d,sword) {
+    const {p,r,l,b}=d;
+    p(ink,[32,26,28,3,32,1,49,9,58,9,72,1,76,3,75,29]);
+    p(orange,[34,26,31,4,49,12,58,12,74,4,73,29]);
+    p(rose,[36,20,34,8,48,17,63,14,71,8,70,20]);
+    p(pink,[37,17,35,10,44,16]);
+    b(ink,32,10,46,32,11);b(rust,34,12,42,28,10);b(orange,36,12,39,26,8);
+    b(white,40,32,31,8,4); b(white,52,30,16,9,3);
+    r(rust,37,27,6,2);r(rust,39,30,5,2);r(rust,72,28,4,2);
+    r(pink,47,32,4,2);r(pink,69,32,4,2);
+    for(const x of [50,66]) {
+      b(ink,x,23,6,9,2); r(white,x+1,24,2,3);
+      r(sword?teal:gold,x+2,30,3);
+    }
+    l(ink,47,21,55,24,2);l(ink,66,24,72,21,2);
+    l(ink,31,29,40,32,2);l(ink,31,35,40,35,2);
+    l(ink,73,32,80,29,2);l(ink,72,35,79,35,2);
+    r(brown,58,31,5,2);r(brown,59,33,3,2);
+    r(brown,57,35,3);r(brown,61,35,3);r(pink,59,32,2);
+    // 双猫耳护冠和红色飞行帽共用前倾的三分之四脸形。
+    if(sword) {
+      p(ink,[29,9,45,13,55,4,63,8,75,5,71,16,59,22,45,18,39,28]);
+      p(rust,[33,12,46,15,55,7,63,11,72,8,69,15,59,20,44,16,39,24]);
+      p(gold,[33,12,46,15,55,7,63,11,72,8,67,14,58,18,43,16,39,20]);
+      p(sun,[33,12,51,15,40,16]);l(white,39,14,44,15);
+      p(ink,[51,13,58,2,66,12,59,22]);p(gold,[53,13,58,5,64,12,59,20]);
+      p('#164d9f',[55,13,58,7,62,12,59,18]);p(teal,[55,12,58,8,61,12,59,16]);
+      r(white,57,10,2,3); r(ice,57,13,3);
+      b(ink,30,18,12,12,4);b(gold,32,20,8,8,2);b(navy,33,21,6,6);r(teal,35,22,3,4);
+      p(ink,[35,20,26,20,20,11,32,13,39,18]);p(gold,[36,19,27,18,24,14,32,15]);
+      l(white,26,15,31,16);
+    } else {
+      b(ink,35,4,38,17,8);b(rose,37,6,34,13,6);b(red,38,6,31,10,5);
+      r(pink,44,6,17,2);r(sun,55,6,5,4);
+      b(ink,32,12,42,9,2);r(steel,34,14,38,4);
+      for(const x of [43,61]) {
+        b(ink,x,9,15,12,3);b(rust,x+2,11,11,8,2);b(gold,x+2,11,11,6);
+        r(sun,x+3,11,9,2);l(white,x+3,15,x+6,12,2);r(white,x+9,13,2,2);
+      }
+      b(ink,28,15,14,15,4);b(rose,30,17,10,11,3);
+      b(red,30,17,9,8,2);r(gold,32,19,5,5);r(white,32,19,3,2);
+    }
+  }
+  function heroPaw(d,x,y) {
+    const {r,b,l}=d;
+    b(ink,x,y,16,13,4);b(rust,x+2,y+2,12,9,3);b(orange,x+2,y+2,11,7,2);
+    r(gold,x+4,y+2,6,2);l(rust,x+6,y+5,x+5,y+8);l(rust,x+10,y+5,x+9,y+8);
+  }
+  function heroCannon(d) {
+    const {b,r,l,p}=d;
+    p(ink,[55,43,76,30,114,24,123,39,80,55,57,55]);
+    p(red,[57,44,77,32,115,26,119,37,80,53,57,53]);
+    p(rose,[78,43,119,34,119,37,80,53,57,53]);
+    b(ink,81,20,18,12,3);b(navy,83,22,14,7,2);r(ice,86,22,8,2);r(teal,94,24,3,4);
+    p(ink,[85,28,114,18,121,36,92,47]);
+    p(navy,[88,30,114,21,118,35,93,44]);p(steel,[88,30,114,21,117,27,90,37]);
+    l(ice,90,30,112,22,2);l(gold,93,40,117,32,2);
+    for(const x of [97,103,109]) l(ink,x,29-(x-97)/3,x+2,34-(x-97)/3,2);
+    b(ink,109,13,22,27,8);b(rose,111,15,18,23,7);b(red,111,15,16,21,6);
+    b(ink,116,16,16,22,6);b(rust,118,18,12,18,4);b(ink,120,20,10,14,3);
+    r(sun,115,16,4,2);l(white,112,21,115,18);
+    b(ink,65,30,30,26,8);b(steel,67,32,26,22,7);b(night,69,33,23,21,5);
+    for(const x of [72,82])for(const y of [35,44]) {
+      b(ink,x-1,y-1,9,9,2); b(orange,x,y,7,7,2);b(gold,x,y,7,5);
+      r(white,x+1,y+1,3,2);r(rust,x+2,y+3,3,2);
+    }
+    b(ink,76,40,8,7,2);b(teal,78,41,4,4);r(white,79,42,2);
+    heroPaw(d,51,43);heroPaw(d,97,38);
+    for(const [x,y,k] of [[133,23,5],[135,29,7],[132,33,4]]) {
+      l(orange,x,y,x+k,y+(y-29)/2,2);r(white,x+k,y+(y-29)/2,2);
+    }
+  }
+  function heroSword(d) {
+    const {p,l,b,r}=d;
+    p(ink,[77,34,104,13,139,2,120,28,88,46]);
+    p('#144ca1',[80,34,105,15,134,6,119,26,88,43]);
+    p(teal,[80,34,105,15,134,6,104,27,88,39]);
+    p(white,[81,34,105,15,134,6,107,18,85,35]);
+    p('#70ffff',[106,25,134,6,118,25,91,40]);
+    p(navy,[86,35,110,21,123,13,114,23,90,38]);
+    l(white,99,30,107,25);l(ice,105,31,117,24);
+    l(ink,58,50,81,34,8);l(navy,60,51,81,36,4);
+    for(const x of [61,68,75])l(gold,x,51-(x-61)*.71,x+3,55-(x-61)*.71,2);
+    p(ink,[73,19,80,22,91,37,93,45,101,53,91,54,83,45,74,30]);
+    p(rust,[75,22,79,24,89,37,91,46,97,52,92,52,85,45,76,30]);
+    p(gold,[75,22,79,24,89,37,90,46,95,51,89,47,77,30]);
+    l(sun,76,24,82,31,2);l(white,89,46,93,50);
+    b(ink,74,31,19,17,5);b(gold,76,33,15,13,4);
+    b(night,77,34,13,11,3); paw(d,78,35,teal);r(white,82,39,4,2);
+    heroPaw(d,60,42);
+    for(const [x,y] of [[114,14],[103,43],[129,28]]) {
+      r(teal,x-5,y-1,11,3);r(teal,x-1,y-5,3,11);
+      r(white,x-5,y,11);r(white,x,y-5,1,11);
     }
   }
 
@@ -1216,6 +1344,20 @@
     if(dir===2) {b(ink,22,24,11,10,3);b(steel,24,26,7,6);r(orange,25,28,5,2);}
   }
 
+  function heroCrest(d,dir) {
+    const {p,b,l,r}=d;
+    const x=[20,24,30,16,19][dir];
+    const y=dir>2?1:0;
+    p(ink,[x-10,y+2,x-4,y+4,x,y,x+4,y+4,x+10,y+2,x+7,y+8,x-7,y+8]);
+    p(gold,[x-8,y+4,x-3,y+5,x,y+1,x+3,y+5,x+8,y+4,x+6,y+7,x-6,y+7]);
+    r(sun,x-4,y+5,8);b(night,x-2,y+3,5,5);r(teal,x-1,y+4,3,3);r(white,x-1,y+4);
+    if(dir>=3) {
+      const u=dir===3?9:14;
+      b(ink,u-1,16,14,11,3);paw(d,u,17,gold);
+    } else {
+      l(ink,0,17,7,20,3);l(gold,1,18,7,21);r(red,3,19,3);
+    }
+  }
   function sprite(kind, frame, team, direction) {
     const f=frame&3, dir=direction&7, key=kind+f+team+':'+dir;
     if (sprites[key]) return sprites[key];
@@ -1232,6 +1374,7 @@
     }
     if (dir) {
       turned(d,g,kind,f,team,dir);
+      if(kind==='hero')heroCrest(d,dir);
       return (sprites[key]=c);
     }
     const bio=kind==='zombie'||kind==='mother', ally=team===0, big=kind==='boss';
@@ -1261,6 +1404,7 @@
       if (ally) {
         l(ink,0,23-lift,13,27,5); l(red,1,24-lift,13,28,3);
         cat(d,kind==='hero'); r(rose,11,26,18,3); r(red,13,26,12,2); r(pink,13,26,6);
+        if(kind==='hero')heroCrest(d,0);
         g.translate(0,2);
       } else soldier(d,kind==='sniper');
       if (kind==='shield') riot(d);
@@ -1567,8 +1711,9 @@
   // 转轮正对机匣，四个弹位会跟随库存明灭。换弹时左手托起新的整轮弹鼓。
   function cylinder(d,x,y,ammo) {
     const {b,r}=d;
-    b(ink,x-22,y-22,45,45,13); b(steel,x-20,y-20,41,41,12);
-    b(ice,x-19,y-20,35,30,10); b(navy,x-19,y-18,39,37,11);
+    b(ink,x-22,y-22,45,45,13); b(rust,x-20,y-20,41,41,12);
+    b(gold,x-20,y-20,40,37,11); b(navy,x-18,y-18,37,37,11);
+    r(white,x-9,y-20,13,2);r(sun,x-18,y-11,2,6);
     b(ink,x-17,y-17,35,35,10); b(night,x-15,y-15,31,31,9);
     r(rose,x-22,y-4,3,9);r(red,x-22,y-4,3,5);r(gold,x-22,y-4,3);
     r(rose,x+20,y-4,3,9);r(red,x+20,y-4,3,5);r(gold,x+20,y-4,3);
@@ -1581,8 +1726,8 @@
       r(white,u-3,v-4,6);r(sun,u-4,v-3,2,4);
       b(brown,u-2,v-2,5,5);r(orange,u-1,v-1,3,3);r(sun,u-1,v-1,2);
     }
-    b(ink,x-6,y-6,13,13,5); b(steel,x-4,y-4,9,9,3);
-    b(night,x-3,y-3,7,7,2);r(teal,x-2,y-1,5,3);r(white,x-1,y-2,3,3);
+    b(ink,x-6,y-6,13,13,4);b(teal,x-3,y-1,7,5);b(white,x-1,y-2,3,3);
+    for(let i=-1;i<=1;i++)r(ice,x+i*3-1,y-5+Math.abs(i),2,2);
   }
   function tube(d,x,y,w,u,v,h,base,side,ridge,light) {
     const {b,r,p,l}=d;
@@ -1642,7 +1787,8 @@
     for (const i of [-1,1]) {
       const e=u+i*11;
       p(ink,[e+i*3,v+3,e+i*3,v-12,e-i*5,v-6,e-i*5,v+3]);
-      p(red,[e+i,v,e+i,v-8,e-i*4,v-4,e-i*4,v]);
+      p(gold,[e+i,v,e+i,v-9,e-i*4,v-4,e-i*4,v]);
+      p(red,[e+i,v,e+i,v-6,e-i*3,v-3,e-i*3,v]);
       r(ice,e-2,v-2,5,2);
       r(teal,u+i*8-2,v+2,5,2);
     }
@@ -1828,11 +1974,17 @@
     slice(teal,[.05,-8,.18,-12,.71,-10,.96,0,.13,0]);
     slice(white,[.14,-11,.7,-10,.96,0,.7,-7,.19,-9]);
     slice('#66faff',[.14,-9,.69,-7,.93,0,.61,-3,.24,-4]);
-    slice('#3058b8',[.1,0,.94,0,.7,6,.18,9]);
+    slice('#4050bf',[.1,0,.94,0,.7,6,.18,9]);
     slice('#7cfbff',[.2,10,.7,7,.94,0,.71,10,.2,12]);
     slice(night,[.06,-6,.38,-4,.76,0,.38,4,.06,6]);
     slice('#4388f0',[.08,1,.3,-2,.65,0,.3,2]);
     slice(white,[.36,0,.48,-2,.65,0,.48,2]);
+    for(const t of [.26,.36,.72]) {
+      const w=t===.36?2:3;
+      slice(ink,[t-.06,0,t,-w,t+.06,0,t,w]);
+      slice(t===.72?white:gold,[t-.035,0,t,1-w,t+.035,0,t,w-1]);
+    }
+    line(gold,.22,-10,.43,-9,1);line(white,.3,9,.51,8,1);
     line(ice,.43,7,.59,5,1);line(white,.68,5,.84,1,1);
     // 缎带从护手末端向后飘，两个金翼护住中央爪印。
     const [sx,sy]=point(.07,19);
@@ -1936,10 +2088,14 @@
     pistol:[29,84,7,12],sheriff:[25,81,2,18],shorty:[26,83,1,18],frenzy:[22,80,4,11],
     smg:[23,81,5,13],mg:[18,78,6,15],hmg:[18,78,6,19],rocket:[23,84,0,23],launcher:[19,79,0,22]
   };
-  function muzzle(id,ads,dx,dy,ammo) {
+  function muzzlePoint(id,ads,dx,dy,ammo) {
     const [offset,height,lower,size]=muzzles[id]||[18,79,7,12];
     const tubeShift=id==='shorty'?(ammo>0?8:-8):0;
     const x=120+Math.round(offset*(1-ads))+dx+tubeShift,y=Math.round(height+dy-ads*lower);
+    return {x,y,size};
+  }
+  function muzzle(id,ads,dx,dy,ammo) {
+    const {x,y,size}=muzzlePoint(id,ads,dx,dy,ammo);
     flash(fx,x,y,size);
     if(id==='shorty'||id==='rocket'||id==='hmg') {
       for(const [a,h] of [[-20,-9],[11,-16],[-7,-21]]) {
@@ -1980,5 +2136,5 @@
     if(load>.15) reloadWeapon(id,phase,load,filled);
     return out;
   }
-  window.Art={icon,sprite,weapon};
+  window.Art={icon,sprite,weapon,muzzlePoint};
 })();

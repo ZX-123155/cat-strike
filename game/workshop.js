@@ -38,10 +38,12 @@
   }
   function offer(o,recipe){
     const hint=recipe&&recipe[o.kind]===o.id&&!o.level?'配方 · ':'';
-    return '<article class="stockCard '+o.kind+(o.sold?' sold':'')+'">'+
+    const pin=o.sold?'':'<button class="pinStock" data-pin="'+o.id+'" aria-pressed="'+!!o.locked+
+      '" aria-label="'+(o.locked?'解锁':'锁定')+o.name+'"><i></i>'+(o.locked?'解锁':'锁定')+'</button>';
+    return '<article class="stockCard '+o.kind+(o.sold?' sold':o.locked?' pinned':'')+'">'+
       '<button data-shelf="item-'+o.id+'" class="inspect" aria-label="查看'+o.name+'详情">'+
       '<span class="stockArt">'+icon(o.icon)+'</span><span class="stockName"><b>'+o.name+'</b><em>'+label(o)+'</em></span>'+
-      '<small>'+o.desc+'</small></button><footer><span>'+hint+typeNames[o.kind]+'</span>'+
+      '<small>'+o.desc+'</small></button><footer>'+pin+'<span>'+(hint?'配方'+typeNames[o.kind]:typeNames[o.kind])+'</span>'+
       '<button class="chip take'+(o.price?' gold':' free')+'" data-good="'+o.id+'"'+locked(o.disabled)+
       ' aria-label="'+(o.sold?'已购入':o.price?'购买':'免费学习')+o.name+'">'+price(o)+'</button></footer></article>';
   }
@@ -84,6 +86,7 @@
     const jump=i=>path+'1--'+((i+families.length)%families.length);
     const title=families[filter]+' · '+ordered.length+' 件';
     const live=tools?tab(jump(filter-1),'‹',false)+tab(path+'1--groups',title+' ▾',true)+tab(jump(filter+1),'›',false):
+      kind==='round'?'<b>已装 '+ids.length+' · 弹头无上限</b>'+tab('album-round-owned','查看已得弹头',owned):
       '<b>已装 '+ids.length+' / '+Rogue.limit+'</b>'+Array.from({length:Rogue.limit},(_,i)=>{
         const id=ids[i];
         if(!id)return '<span class="space">空位</span>';
@@ -102,7 +105,7 @@
     const body='<div class="shopBench guideShelf"><div class="guideLeft">'+strip+
       (current?'<div class="toolGrid">'+grid+'</div>':empty)+'</div>'+
       (current?panel(s,current,kind,null):'<div class="toolPane noKit">在六格商店购买后，可在这里查看。</div>')+'</div>';
-    const note=tools?'特殊道具自动生效 · 扳手可设为首发':kind==='skill'?'同枪可触发多个天赋 · 满槽替换最早装备的天赋':'强化命中同时触发所有可用弹头 · 满槽替换最早装备的弹头';
+    const note=tools?'特殊道具自动生效 · 扳手可设为首发':kind==='skill'?'同枪可触发多个天赋 · 满槽替换最早装备的天赋':'触发射击天赋时，所有已装弹头独立判定 · 数量不限';
     return {body:'<div class="guidePage">'+menu+body+'</div>',note};
   }
   function mini(o,path,status,selected){
@@ -120,7 +123,7 @@
     haste:'缩短两次攻击的间隔，不改变换弹时间。',leech:'按直接命中造成的实际生命损失回血，不计溢出伤害。',
     chain:'命中后从目标跳向 4.5 格内的近敌，基础 3 跳，每跳伤害衰减 25%。',
     thorns:'受到直接伤害时，将护甲吸收后的一部分伤害反弹给攻击者。',
-    magnet:'扩大自动拾取弹药包、武器箱和临时道具的范围。',
+    magnet:'扩大自动吸取经验球和拾取弹药、武器箱等掉落的范围。',
     reload:'加快换弹，换弹仍会消耗备弹。',capacity:'常规枪弹匣按基础容量累加，向上取整。购买时只补新增弹位，火箭筒仍为 5 发。',
     engineering:'每级提高炮塔伤害和治疗量 15%，耐久提高 10%。此项属于强化。'
   };
@@ -151,7 +154,7 @@
   function panel(s,a,kind,offer){
     const id=a.id,shop=!!offer,tech=craft[id],kit=!!a.counts;
     const equipped=Rogue.loadout(s,kind).includes(id);
-    const lv=offer?(offer.level+1):(a.level||1);
+    const lv=offer?(offer.level+(offer.sold?0:1)):(a.level||1);
     let action='',body='',caption='',subtitle=typeNames[kind];
     if(tech){
       const stats=Sim.deviceStats(s,id),type=id==='medicKit'?'治疗':'伤害';
@@ -160,34 +163,34 @@
         body='<div class="evolution">'+a.counts.map((n,i)=>'<div class="tier'+i+(n?' owned':'')+'">'+
           icon(a.kind+'Tower'+(i+1))+'<b>'+stats[i].name+' ×'+n+'</b><small>'+type+' '+stats[i].power+
           '<br>耐久 '+stats[i].hp+'</small></div>').join('<i>›</i>')+'</div>';
-        caption=tech+'<br>每波重建，每 5 秒造一座 · 同阶 3 合 1';
+        caption='<span class="kitBrief">'+tech+'<br>每波重建，每 5 秒造一座 · 同阶 3 合 1</span><span class="kitFull">'+a.explain+'</span>';
         if(!shop&&a.level)action='<button class="chip leadTower'+(s.eng.lead===a.kind?' chosen':'')+
           '" aria-pressed="'+(s.eng.lead===a.kind)+'" data-good="lead:'+id+'">'+(s.eng.lead===a.kind?'取消首发':'设为首发')+'</button>';
       }else{
-        body='<p>'+tech[0]+'<br>'+tech[1]+'</p>';
-        caption=(a.level===a.cap?'满级':'预览')+' Lv.'+stats.level+' · '+prediction(id,stats);
+        body='<p>'+Engineer.explain(id,shop&&!offer.sold?a.level+1:a.level||1,s)+'</p>';
+        caption=shop&&!offer.sold?'购入后 Lv.'+stats.level:a.level?'当前 Lv.'+a.level+(a.level===a.cap?' · 满级':'　下一级 '+prediction(id,stats)):'预览 Lv.1';
       }
     }else if(kind==='skill'||kind==='round'){
       const data=Rogue.info(id,lv);
       const recipes=paths.filter(r=>r[kind]===id).map(r=>r.name);
-      const pre=kind==='round'?'强化命中后，':'';
-      body='<p>'+pre+info[id]+'</p>';
-      caption='Lv.'+lv+' · '+data.detail+(recipes.length?'<br>进化材料 · '+recipes.join('、'):'');
+      body='<p>'+(data.explain||info[id])+'</p>';
+      caption='Lv.'+lv+' / 3'+(recipes.length?' · 进化材料 · '+recipes.join('、'):'');
       const list=Rogue.loadout(s,kind);
-      const replace=!equipped&&list.length===Rogue.limit?' · 换下 '+Rogue.info(list[0]).name:'';
+      const replace=kind==='skill'&&!equipped&&list.length===Rogue.limit?' · 换下 '+Rogue.info(list[0]).name:'';
       if(!shop&&a.level)action='<button class="chip '+(equipped?'remove':'gold')+'" data-good="equip:'+id+'">'+
         (equipped?'卸下'+typeNames[kind]:'装备'+typeNames[kind]+replace)+'</button>';
       else if(shop)caption+=replace;
     }else if(kind==='growth'){
-      body='<p>'+a.desc+(growthTips[id]?'<br>'+growthTips[id]:'')+'</p>';
+      body='<p>'+(a.explain||a.desc+(growthTips[id]?'<br>'+growthTips[id]:''))+'</p>';
       const now=Growth.details(s).find(g=>g.id===id);
       caption=now?'当前 Lv.'+now.level+' · '+now.desc+'<br>本局上限 Lv.10':'立即使用';
     }else{
       subtitle=a.family+'道具';
-      body='<p>'+a.detail+'</p>';
+      body='<p>'+(a.explain||a.detail)+'</p>';
       caption=a.level?'已生效 · 本局触发 '+(s.gadgets.procs[id]||0)+' 次':'本局限购 1 件 · 获得后自动生效';
     }
-    if(shop)action='<button class="chip gold purchase" data-good="'+id+'"'+locked(offer.disabled)+'>'+
+    if(shop)action=(offer.sold?'':'<button class="chip pinDetail" data-pin="'+id+'" aria-pressed="'+offer.locked+'">'+(offer.locked?'解除锁定':'锁定本格')+'</button>')+
+      '<button class="chip gold purchase" data-good="'+id+'"'+locked(offer.disabled)+'>'+
       (offer.sold?'已购入':offer.disabled?'暂不可购':offer.price?'购买 '+price(offer):price(offer))+'</button>';
     const study='<button type="button" class="readItem" data-read="'+id+'" aria-expanded="false">'+
       '<span>'+subtitle+' · </span><i>放大</i></button>';
@@ -258,7 +261,7 @@
     return '<div class="bossBook" style="--tone:'+d.color+'"><div class="bossRoster">'+faces+'</div>'+
       '<div class="bossFile" aria-live="polite"><div class="bossPair">'+portrait(id,1,4)+portrait(id,2,5)+
       '<b>'+d.name+' · '+d.skill+'</b></div><div class="bossTech"><span><b>初始</b>'+d.desc+'</span>'+
-      '<span><b>半血</b>'+d.second+'</span><span><b>应对</b>'+d.tip+'</span></div></div>'+
+      '<span><b>交替</b>'+d.alt.skill+' · '+d.alt.tip+'</span><span><b>半血</b>'+d.second+' / '+d.alt.second+'</span><span><b>应对</b>'+d.tip+'</span></div></div>'+
       '<div class="bossPrize">'+badge(id)+'<div><b>'+relic.name+loot+
       '<span class="prizePath">可进化'+options+'</span></b><span>'+relic.detail+'</span></div></div>'+
       '<div class="bossRule">'+(d.guard?d.guard.name+' · '+d.guard.hint+' · 蓝盾消失后集中攻击':'每 5 波随机出现 1 位 · 击败即获专属遗物 · 最高 Lv.3')+'</div></div>';
@@ -305,6 +308,7 @@
     const pair=['skill','round'].map(kind=>{
       const ids=Rogue.loadout(s,kind);
       if(!ids.length)return '<div class="slotNote empty">'+typeNames[kind]+'待选 · 过波后逛商店</div>';
+      if(kind==='round'&&ids.length>3)return '<div class="slotNote">已装备 '+ids.length+' 种弹头 · 下方翻页查看</div>';
       return '<div class="slotNote packSlots">'+ids.map(id=>{
         const a=Rogue.info(id,s.rogue.levels[id]);
         return '<div>'+icon(a.id)+'<b>'+a.name+' Lv.'+a.level+'</b><small>'+a.detail+'</small></div>';
@@ -314,6 +318,8 @@
     function add(art,name,stat){
       slots.push('<div class="loadCell owned">'+art+'<span>'+name+'</span><b>'+stat+'</b></div>');
     }
+    const rounds=Rogue.loadout(s,'round');
+    if(rounds.length>3)for(const id of rounds)add(icon(id),Rogue.info(id).name,'Lv.'+s.rogue.levels[id]);
     for(const id of Object.keys(Evolution.paths)){
       const stage=Evolution.stage(s,id);
       if(stage)add(icon('evo:'+id+':'+Evolution.route(s,id)+':'+stage),Evolution.recipe(s,id).name,stage+' 阶');
@@ -342,7 +348,7 @@
     }
     const a=Rogue.info(id,s.rogue.levels[id]);
     if(!a)return '';
-    return a.name+' · '+a.detail+'　'+info[id];
+    return a.name+' · '+(a.explain||a.detail+'　'+info[id]);
   }
   window.Workshop={navigation,market,extra,combo,info,detail,summary,codex};
 }());

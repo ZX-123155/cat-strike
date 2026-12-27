@@ -52,8 +52,8 @@ test('全目录 100+100、各升三级、每类独立开关、替换、保留、
     }
     assert(!R.acquire(s,id));
   }
-  for(const kind of ['skill','round']){
-    const ids=kind==='skill'?skills:rounds,old=ids.slice(-3),copy=R.loadout(s,kind);
+  {
+    const kind='skill',ids=skills,old=ids.slice(-3),copy=R.loadout(s,kind);
     assert.deepEqual(copy,old);copy.pop();assert.deepEqual(R.loadout(s,kind),old);
     assert(R.select(s,'equip:'+ids[0]).includes(R.info(old[0]).name));
     assert.deepEqual(R.loadout(s,kind),[old[1],old[2],ids[0]]);
@@ -65,6 +65,15 @@ test('全目录 100+100、各升三级、每类独立开关、替换、保留、
     assert.equal(r.equipped[kind],'');assert.equal(r.levels[old[2]],3);
     assert(R.select(s,'equip',ids[0]));
   }
+  const all=R.loadout(s,'round');
+  assert.deepEqual(all,rounds);
+  all.pop();
+  assert.deepEqual(R.loadout(s,'round'),rounds);
+  for(const id of rounds)assert.match(R.select(s,'equip',id),/卸下/);
+  assert.deepEqual(R.loadout(s,'round'),[]);
+  assert.equal(r.equipped.round,'');
+  assert.equal(r.levels.bounce,3);
+  assert.match(R.select(s,'equip:bounce'),/已装备/);
   assert.deepEqual([s.seed,p.money],[seed,coins]);
   assert.deepEqual(r.equipped,{skill:'ambush',round:'bounce'});
   for(const id of [null,'','toString','__proto__','constructor',['pawDebt']]){

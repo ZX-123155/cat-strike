@@ -355,7 +355,7 @@ test('首领打断免疫、减速减半。塔和盾牌不满足条件时采用�
 });
 
 test('图鉴 488 项的名称、价格、规则、编号与文档逐行一致',()=>{
-  const docs=readFileSync(require.resolve('../docs/GADGETS17.md'),'utf8');
+  const docs=readFileSync(require.resolve('../docs/cards18.md'),'utf8');
   const table=new Set(docs.split(/\r?\n/).filter(line=>line.includes('`gd')));
   assert.equal(table.size,488);
   for (const d of rows) assert(table.has('| '+d.name+' | '+d.price+' | '+d.detail+' | `'+d.id+'` |'),d.id);

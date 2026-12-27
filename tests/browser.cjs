@@ -314,11 +314,11 @@ async function matrix(browser) {
   assert.equal((await state(p)).player.weapon,'mg');
   await snap(p,'bio-shop');
   await p.waitForFunction(()=>JSON.parse(render_game_to_text()).alive[1]>0,null,{timeout:18000});
-  const bio=await state(p);assert.equal(bio.screen,'battle');assert(bio.timer>175 && bio.timer<=180);
+  const bio=await state(p);assert.equal(bio.screen,'battle');assert(bio.timer>85 && bio.timer<=90);
   assert.equal(bio.alive[1],1);
   await snap(p,'bio');await tap('#pause');await tap('[data-cmd=home]');
   await p.close();
-  console.log('Teams — 5v5/10v10/20v20, barriers, 10s buying, free bio movement, 180s clock and random mother passed.');
+  console.log('Teams — 5v5/10v10/20v20, barriers, 10s buying, free bio movement, 180s bomb / 90s bio clocks and random mother passed.');
 }
 async function geometry(browser) {
   const p=await open(browser,390,844,true,true);

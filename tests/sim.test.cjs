@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { test } = require('node:test');
-const context = vm.createContext({ window: {} });
+const context = { window: {} };
 for (const file of ['maps.js', 'growth.js','rogue.js','engineer.js','bounty.js', 'bosses.js', 'treasures.js', 'evolution.js', 'gadgets.js', 'market.js', 'sim.js']) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'game', file), 'utf8');
-  vm.runInContext(src, context, { filename: file });
+  vm.compileFunction(src, ['window'], { filename: file })(context.window);
 }
 const { Sim, Maps, Growth } = context.window;
 const survival = (map = 'dock') => Sim.create('survival', map, 5, '', 741);
@@ -33,7 +33,7 @@ function waitShop(s) {
     step(s, s.timer);
   }
   assert.equal(s.phase, 'fight');
-  assert.equal(s.timer, s.mode === 'survival' ? 0 : 180);
+  assert.equal(s.timer, s.mode === 'survival' ? 0 : s.mode === 'bio' ? 90 : 180);
 }
 function clearWave(s, buy) {
   for (const a of s.actors) a.dead = true;
@@ -313,7 +313,7 @@ test('安放需持续操作，离开或松开重置，进攻全灭但装置未�
   assert.equal(s.bomb, null);
 });
 
-test('防守方成功拆除，下一回合存活带甲并可购买，三胜结束', () => {
+test('防守方成功拆除，下一回合存活带甲并可购买，先到十二分结束', () => {
   const s = bomb('defend');
   Sim.buy(s, 'armor');
   waitShop(s);
@@ -326,14 +326,14 @@ test('防守方成功拆除，下一回合存活带甲并可购买，三胜结�
   assert.equal(s.player.armor, 50);
   Sim.buy(s, 'rifle');
   assert.equal(s.player.weapon, 'rifle');
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 11; i++) {
     waitShop(s);
     s.timer = .1;
     step(s, .2);
-    if (!i) step(s, 4.05);
+    if (i<10) {assert.equal(s.phase,'between');step(s, 4.05);}
   }
   assert.equal(s.phase, 'end');
-  assert.equal(s.score[0], 3);
+  assert.equal(s.score[0], 12);
   assert.ok(s.won);
 });
 
@@ -362,7 +362,7 @@ test('5/10/20 人拆除时间精确至一帧，结算后清除进度、装置和
 test('战死推进、连败补偿与换局重置', () => {
   const s = bomb();
   Sim.buy(s, 'armor');
-  for (const total of [2200, 4600, 7500]) {
+  for (const total of [2200, 4600, 7500,...Array(9).fill(9000)]) {
     waitShop(s);
     s.player.dead = true;
     step(s, .05);
@@ -402,13 +402,13 @@ test('20v20 全自动对局可以从购买至结算，双图都出现安放事�
   for (const map of ['mill', 'isle']) {
     const s = bomb('attack', 20, map);
     let planted = false;
-    for (let i = 0; i < 2300 && s.phase !== 'end'; i++) {
+    for (let i = 0; i < 10500 && s.phase !== 'end'; i++) {
       step(s, .5);
       planted = planted || !!s.bomb;
     }
     assert.equal(s.phase, 'end');
     assert.ok(planted);
-    assert.equal(Math.max(...s.score), 3);
+    assert.equal(Math.max(...s.score), 12);
   }
 });
 
@@ -468,8 +468,8 @@ test('玩家变为感染者后可用爪，少数人类可变身英雄，双方�
   step(s, .05);
   assert.equal(s.winningTeam, 2);
   assert.equal(s.player.infections, 0);
-  assert.equal(s.won, false);
-  assert.match(s.result, /未感染其他人/);
+  assert.equal(s.won, true);
+  assert.equal(s.score[1],1);
   const h = bio();
   waitShop(h);
   for (const a of h.actors.slice(0, 9)) a.team = 2;
@@ -487,7 +487,7 @@ test('玩家变为感染者后可用爪，少数人类可变身英雄，双方�
   assert.equal(h.winningTeam, 0);
 });
 
-test('中途感染玩家必须亲自感染他人才获个人胜利，击败数不抵扣', () => {
+test('中途感染玩家按感染方胜负计分，保留个人感染和击败统计', () => {
   const s = bio(), p = s.player;
   waitShop(s);
   p.kills = 3;
@@ -533,7 +533,7 @@ test('爆破和生化保留 10 秒购买窗口，不能手动提前开战，最�
     step(s, 1 / 60, { fire: true });
     assert.equal(s.phase, 'fight');
     assert.equal(p.ammo, 12);
-    assert.equal(s.timer, 180);
+    assert.equal(s.timer, s.mode==='bio'?90:180);
     assert.equal(Sim.closeShop(s), false);
     assert.equal(Sim.canBuy(s), false);
     p.money = 10000;
@@ -681,7 +681,7 @@ test('透明光幕在两侧阻挡斜走和跳跃；开战时消失，生化购�
   assert.equal(s.alive[1], 0);
 });
 
-test('生化每回合重置装备和预算，护甲抵一次感染，打满三回合后按个人累计结算', () => {
+test('生化每回合重置装备和预算，护甲抵一次感染，人类和感染分开计分', () => {
   const s = bio(), p = s.player;
   for (let i = 0; i < 3; i++) {
     assert.equal(s.round, i + 1);
@@ -724,15 +724,15 @@ test('生化每回合重置装备和预算，护甲抵一次感染，打满三�
       step(s, 1 / 60, { fire: true });
       assert.equal(s.roundInfections, 1);
     }
-    const win = i !== 2;
-    if ((p.team === 2) === win) {
+    const infectedWin = i === 0;
+    if (infectedWin) {
       for (const a of s.units) a.team = 2;
-      if (!win) p.kind = 'zombie';
+      assert.equal(p.team,2);
     } else {
       for (const a of s.units) if (a.team === 2) a.dead = true;
     }
     step(s, 1 / 60);
-    assert.equal(s.roundWon, win);
+    assert.equal(s.roundWon,(p.team===2)===infectedWin);
     assert.equal(p.infections, 1);
     if (i < 2) {
       assert.equal(s.phase, 'between');
@@ -741,26 +741,26 @@ test('生化每回合重置装备和预算，护甲抵一次感染，打满三�
       step(s, 4);
     }
   }
-  assert.equal(s.phase, 'end');
+  assert.equal(s.phase, 'between');
   assert.deepEqual(Array.from(s.score), [2, 1]);
-  assert.ok(s.won);
 });
 
-test('生化自然推进打满三回合，开局与局间无法提前结束', () => {
+test('生化自然推进至任一阵营先得十二分，开局与局间无法提前结束', () => {
   for (const id of [59, 168]) {
     const s = bio(id);
     let rounds = 0;
-    while (s.phase !== 'end' && s.time < 600) {
+    while (s.phase !== 'end' && s.time < 2400) {
       if (s.phase === 'buy') {
         waitShop(s);
         rounds++;
         assert.equal(s.alive[1], 1);
       } else step(s, .25);
     }
-    assert.equal(rounds, 3);
+    assert(rounds>=12&&rounds<=23);
     assert.equal(s.phase, 'end');
-    assert.equal(s.score[0] + s.score[1], 3);
-    assert.equal(s.won, s.score[0] >= 2);
+    assert.equal(s.score[0] + s.score[1], rounds);
+    assert.equal(Math.max(...s.score),12);
+    assert.equal(s.won, s.winningTeam===s.player.team);
   }
 });
 

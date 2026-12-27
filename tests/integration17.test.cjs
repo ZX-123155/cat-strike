@@ -168,10 +168,10 @@ test('生化母体抽中和护甲挡爪均不播报，真实感染按转阵营�
 test('生化枪击使用开火时的武器，回合切换后清空',()=>{
   const {s,p,a}=lane('bio');
   a.hp=1;p.pitch=S.aimAt(s,a,'head');step(s,{fire:true});
-  assert.equal(s.phase,'between');const [f]=s.feed;
+  assert.equal(s.phase,'fight');assert(a.reviveAt>s.time);const [f]=s.feed;
   assert(f.ally&&f.personal&&f.head&&!f.infected);
   assert.deepEqual([f.from,f.to,f.fromTeam,f.toTeam,f.weapon],['你',a.callsign,0,2,'rifle']);
-  step(s,{},4);assert.equal(s.phase,'buy');assert(!s.feed.length);
+  s.timer=1/60;step(s);assert.equal(s.phase,'between');step(s,{},4);assert.equal(s.phase,'buy');assert(!s.feed.length);
 });
 
 test('扩容从六格逐级买到十级，枪店补弹、换装、新枪、手动装填、特殊武器容量一致',()=>{

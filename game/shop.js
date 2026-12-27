@@ -14,7 +14,7 @@
   const byId=id=>document.getElementById(id);
   function shelves(s,shelf) {
     const cost=Growth.refreshCost(s);
-    const refresh='<button data-good="refresh" class="chip reroll"'+(s.player.money<cost?' disabled':'')+
+    const refresh='<button data-good="refresh" class="chip reroll"'+(s.player.money<cost||s.market.offers.every(o=>o.locked)?' disabled':'')+
       '><span data-ui="reload"></span>刷新 '+coin+cost+'</button>';
     return Workshop.navigation(s,shelf,refresh);
   }
@@ -25,7 +25,7 @@
     if(done)return '新进化 · '+m.unlocked.map(id=>Evolution.recipe(s,id).name).join('、')+'　去进化页查看';
     const hint=item?(s.player.owned.includes(key)?'':'需购'+Sim.weapons[key].name+' · ')+
       '追踪 '+item.name:'点击商品查看详情';
-    return hint+'　免费天赋 ×'+f.skill+' · 弹头 ×'+f.round;
+    return hint+'　免费弹头 ×'+f.round;
   }
   function armory(s) {
     const list=Sim.items(s), p=s.player;
@@ -68,7 +68,7 @@
     const extra=survival && Workshop.extra(s,shelf);
     const note=extra?extra.note:survival && shelf==='weapons'?'补给满匣 · 备弹无上限':survival?progress(s):
       s.mode==='bomb'?'光幕解除后商店关闭，存活保留装备':'护甲可挡一次感染，每回合重新配装';
-    const title=survival?'第 '+s.wave+' 波完成 <span class="frozen"><span data-ui="pause"></span>战场冻结</span>':
+    const title=survival?'第 '+s.wave+' 波完成 <span class="frozen"><span data-ui="pause"></span>战场冻结</span><button class="manualLink" data-cmd="manual">手册</button>':
       battlefield[s.mode]+' <span id="shopTimer"></span>';
     const tab=survival?shelves(s,shelf):'';
     const timer=survival?'':'<div class="shopClock"><i id="shopBar"></i></div>';

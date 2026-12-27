@@ -35,35 +35,41 @@ function range(skill='ambush',round='',weapon='pistol'){
 function frame(s,input={}){S.step(s,input,1/60);}
 function fire(s){frame(s,{fire:true});return s.player.lastShot;}
 function wait(s){while(s.player.cd>1/60+1e-8)frame(s);}
-test('新商店中每局按波领取天赋和弹头学习机会，积攒、满级、换装、交易校验和重置',()=>{
+test('天赋需付费，弹头可积攒每波免费机会，满级、换装、交易校验和重置',()=>{
   for(let seed=1;seed<=32;seed++){
     const s=create(seed),r=s.rogue,m=s.market;
     assert.deepEqual(m.free,{skill:0,round:0});
     shop(s);
     const drawn=JSON.stringify(m.offers);
-    assert.deepEqual(m.free,{skill:1,round:1});
+    assert.deepEqual(m.free,{skill:0,round:1});
     window.Market.open(s);frame(s);
     assert.equal(JSON.stringify(m.offers),drawn);
     for(const id of ['learn:constructor','learn:__proto__','equip:ambush','bounty:gear','learn:bogus'])S.buy(s,id);
     assert.equal(JSON.stringify(m.offers),drawn);
     next(s);shop(s);
-    assert.deepEqual(m.free,{skill:2,round:2});
+    assert.deepEqual(m.free,{skill:0,round:2});
+    s.player.money=30000;
     // 逐波买到第 37 波，再补齐其他已学项目，验证封顶后的库存。
     for(let w=2;w<=37;w++){
       if(w>2){next(s);shop(s);}
+      let spent=0;
       const money=s.player.money;
       for(const k of ['skill','round']){
         const offer=m.offers.find(o=>o.kind===k);
-        assert(offer);assert.equal(offer.price,0);
+        assert(offer);assert.equal(offer.price,k==='skill'?260+140*offer.level:0);
+        spent+=offer.price;
         const id=offer.id;S.buy(s,id);assert.equal(r.equipped[k],id);
         assert(offer.sold);assert.equal(S.buy(s,id),'当前无法购买');
       }
       if(w===2){
         S.buy(s,'refresh');
-        for(const item of m.offers.filter(o=>o.kind==='skill'||o.kind==='round'))S.buy(s,item.id);
+        for(const item of m.offers.filter(o=>o.kind==='skill'||o.kind==='round')){
+          S.buy(s,item.id);
+          spent+=item.price;
+        }
         assert.equal(m.free.skill+m.free.round,0);
       }
-      assert.equal(s.player.money,money-(w===2?100:0));
+      assert.equal(s.player.money,money-spent-(w===2?100:0));
     }
     for(const id of Object.keys(R.round)){
       while((r.levels[id]||0)<3)assert(R.acquire(s,id));

@@ -31,7 +31,7 @@ test('单批六格只允许买在架项目，拒绝跨页、伪造、空钱包�
   assert.equal(new Set(line(s)).size,6);
   assert.equal(m.tracked,'pistol');
   assert.equal(list.filter(o=>o.focus).length,2);
-  assert.equal(list.filter(o=>o.price===0).length,2);
+  assert.equal(list.filter(o=>o.price===0).length,1);
   const bad=[Object.keys(s.eng.levels),Object.keys(s.growth.levels),Object.keys(R.skill),Object.keys(R.round),D.ids]
     .map(pool=>pool.find(id=>!line(s).includes(id)));
   p.money=100000;
@@ -190,6 +190,7 @@ function volley(id,learn){
   // 卸下可变的强化弹头，只比较同一基础枪进化与否的实际扳机效果。
   s.rogue.equipped={skill:'',round:''};
   advance(s);
+  s.xpOrbs.length=0; // 靶场不拾取上一波首领经验，避免三选一打断射速计时。
   const [target,...rest]=s.actors;
   for(const a of rest)a.dead=true;
   Object.assign(target,{x:p.x+(id==='knife'?3.2:1.95),y:p.y,cd:99,hp:30000,maxHp:30000,kind:'grunt',shield:0});
