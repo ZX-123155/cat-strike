@@ -1,6 +1,6 @@
 {
   "name": "xhs-cat-strike",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "猫猫突击队 · 离线像素射击小游戏",
   "private": true,
   "engines": {
@@ -11,9 +11,13 @@
     "balance": "node tests/progression.cjs",
     "build": "node scripts/html.cjs",
     "build:platform": "node scripts/package.cjs",
-    "test:offline": "node tests/field18.cjs && node tests/effects18.cjs dist/cat-strike.html && node tests/orientation15.cjs && node tests/boss-art15.cjs && node tests/evo-art16.cjs && node tests/evo-looks17.cjs && node tests/radio17.cjs && node tests/boss-browser15.cjs && node tests/offline13.cjs && node tests/slots13.cjs dist/cat-strike.html && node tests/pixel13.cjs dist/cat-strike.html && node tests/roguelite14.cjs && node tests/natural14.cjs",
-    "test:browser": "node tests/startup.cjs && node tests/browser.cjs && node tests/visual.cjs && node tests/encounters.cjs && node tests/customize.cjs && node tests/directions.cjs && node tests/interlude.cjs && node tests/ballistics-browser.cjs && node tests/achievements.cjs && node tests/hero-pixels.cjs && node tests/map-views.cjs && node tests/awakening.cjs",
+    "test:offline": "node tests/field18.cjs && node tests/alert19.cjs dist/cat-strike.html && node tests/headshots19.cjs dist/cat-strike.html && node tests/effects18.cjs dist/cat-strike.html && node tests/orientation15.cjs && node tests/boss-art15.cjs && node tests/evo-art16.cjs && node tests/evo-looks17.cjs && node tests/radio17.cjs && node tests/boss-browser15.cjs && node tests/offline13.cjs && node tests/slots13.cjs dist/cat-strike.html && node tests/pixel13.cjs dist/cat-strike.html && node tests/roguelite14.cjs && node tests/natural14.cjs",
+    "test:browser": "node tests/startup.cjs && node tests/weapons19.cjs && node tests/browser.cjs && node tests/visual.cjs && node tests/encounters.cjs && node tests/customize.cjs && node tests/directions.cjs && node tests/interlude.cjs && node tests/ballistics-browser.cjs && node tests/achievements.cjs && node tests/hero-pixels.cjs && node tests/map-views.cjs && node tests/awakening.cjs",
     "test:host": "node tests/host.cjs",
+    "test:heads": "node --test tests/headshot19.test.cjs && node tests/headshots19.cjs",
+    "test:matches": "node tests/matches18.cjs",
+    "test:rotation": "node tests/rotation19.cjs",
+    "test:formation": "node tests/formation19.cjs --lane --spray --wave --n=3",
     "verify": "npm test && npm run build && npm run test:offline && npm run test:browser"
   },
   "devDependencies": {
