@@ -22,6 +22,8 @@ async function fallback(b) {
   assert.match(await loading.innerText(),/集结/);
   assert(await p.locator('#words').isVisible());
   assert.equal(await p.locator('.mode:visible').count(),3);
+  const button=await p.locator('[data-mode=survival]').boundingBox();
+  assert(button.height>button.width*2,'加载画面应已旋转为横屏');
   await p.close();
 }
 async function retry(b,script) {

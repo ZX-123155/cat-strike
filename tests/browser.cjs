@@ -87,13 +87,18 @@ async function desktop(browser) {
   assert.equal((await state(p)).config.difficulty,'normal');
   await p.locator('[data-value=easy]').click();
   await p.locator('[data-cmd=start]').click();
-  assert.equal((await state(p)).difficulty,'easy');
+  const before=await state(p);
+  assert.equal(before.difficulty,'easy');
   await snap(p,'survival');
   await p.mouse.move(610,340);await p.mouse.down();
   await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.kills>0);
   await p.mouse.up();
   const kill=await state(p);
-  assert(kill.player.ammo<=10 && kill.player.money>=200);
+  // 刷怪预警期间已能射击，首杀可能发生在自动换弹后的第一发。用总弹量验证消耗。
+  const spent=before.player.ammo+before.player.reserve-kill.player.ammo-kill.player.reserve;
+  assert(spent>=2 && kill.player.money-before.player.money>=200,
+    JSON.stringify({spent,ammo:kill.player.ammo,reserve:kill.player.reserve,money:kill.player.money}));
+  assert(kill.player.ammo<12,'手动换弹前需要未满的弹匣');
   await p.keyboard.press('r');
   await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.ammo===12);
   await p.keyboard.press('b');

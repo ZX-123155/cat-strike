@@ -57,17 +57,25 @@
     const onField=!!s || Editor.opened();
     // 分屏和侧栏会让桌面视口变成竖长。只有竖握的触屏才需要交换游戏坐标轴。
     const touchOnly=matchMedia('(pointer:coarse)').matches && !matchMedia('(any-hover:hover)').matches;
-    const handheld=touchOnly || !!(window.xhs && window.xhs.miniTool);
-    const turn=onField && handheld && innerWidth<innerHeight*.85;
+    const host=!!(window.xhs && window.xhs.miniTool);
+    const turn=vertical && (host || (touchOnly && (innerWidth<=1024 || innerWidth<innerHeight*.85)));
     width=turn?innerHeight:innerWidth; height=turn?innerWidth:innerHeight;
+    // 从大厅到战场使用同一横屏坐标系。CSS 的 orientation 只反映画面旋转之前的窗口。
+    const landscape=width>=height;
+    root.classList.remove('boot');
     root.classList.toggle('rotated',turn);
+    root.classList.toggle('portrait',!landscape);
+    root.classList.toggle('landscape',landscape);
+    root.classList.toggle('wide',width>=1.4*height);
+    root.classList.toggle('compact',landscape && height<=540);
+    root.classList.toggle('short',landscape && height<=360);
     root.style.width=width+'px';root.style.height=height+'px';
     const top=turn?right:head, bottom=turn?left:safe;
     root.style.setProperty('--head',top+'px');root.style.setProperty('--safe',bottom+'px');
     root.style.setProperty('--left',(turn?head:left)+'px');root.style.setProperty('--right',(turn?safe:right)+'px');
     const l=turn?head:left,r=turn?safe:right;
     const w=Math.max(1,width-l-r), h=Math.max(1,height-top-bottom);
-    const u=onField?Math.min(w/1430,h/900):vertical?Math.min(width/800,h/1130):Math.min(width/1600,h/900);
+    const u=onField?Math.min(w/1430,h/900):landscape?Math.min(w/1600,h/900):Math.min(w/800,h/1130);
     document.documentElement.style.fontSize=Math.max(.14,u)+'px';
     Controls.resize(width,height,turn);
     if(onField) Editor.resize({w:w,h:h,left:l,top:top,height:height,rotated:turn,u:Math.max(.14,u)});

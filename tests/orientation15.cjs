@@ -23,6 +23,87 @@ async function geometry(p,w,h,rot){
   assert(actual.inside);
   if(!rot)assert(actual.centered&&actual.upright);
 }
+async function lobbyGeometry(p,screen,safe) {
+  const view=await p.evaluate(([sel,keep])=>{
+    const root=document.querySelector('#root'),panel=document.querySelector('#panel');
+    const rot=innerHeight>innerWidth;
+    const isHome=sel==='#home',node=document.querySelector(isHome?'#modes .mode':'#panel');
+    const box=node.getBoundingClientRect();
+    const controls=Array.from(document.querySelectorAll(sel+' button')).filter(el=>el.offsetHeight);
+    const bad=controls.filter(el=>{
+      const r=el.getBoundingClientRect();
+      const mid=document.elementFromPoint((r.left+r.right)*.5,(r.top+r.bottom)*.5);
+      return r.left<-.5||r.right>innerWidth+.5||r.top<keep-.5||r.bottom>innerHeight+.5||!el.contains(mid);
+    }).map(el=>el.outerHTML.slice(0,76));
+    return {turn:root.classList.contains('rotated'),rot,bad,
+      inside:root.clientWidth===Math.max(innerWidth,innerHeight)&&root.clientHeight===Math.min(innerWidth,innerHeight),
+      wide:rot?box.height>box.width:box.width>box.height,
+      overflow:!isHome&&[panel.scrollWidth-panel.clientWidth,panel.scrollHeight-panel.clientHeight],
+      grid:!isHome&&getComputedStyle(panel.querySelector('.content')).gridTemplateColumns.split(' ').length,
+      size:[node.offsetWidth,node.offsetHeight,controls.length]};
+  },[screen,safe]);
+  const why=screen+' '+JSON.stringify(p.viewportSize())+' '+JSON.stringify(view);
+  assert.equal(view.turn,view.rot,why);
+  assert(view.inside&&view.wide,why);
+  assert.deepEqual(view.bad,[],why);
+  if(view.overflow){assert.equal(view.grid,2,why);assert(view.overflow[0]<=1&&view.overflow[1]<=2,why);}
+  return view.size;
+}
+// 直接点击真实控件，核对竖握、设备旋转、胶囊遮挡、进入对局和退出时的布局一致性。
+async function mobileLobby(b,host) {
+  const p=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},offline:true,reducedMotion:'reduce'});
+  p.setDefaultTimeout(15000);
+  p.on('pageerror',e=>issues.push(e.message));
+  const gap=host?47:0;
+  if(host) await p.addInitScript(()=>{
+    window.xhs={miniTool:{
+      async getLaunchOptions(){return {miniToolEnv:{buildVersion:9550000}};},
+      async getWindowInfo(){return {safeArea:{top:22,bottom:innerHeight-12},menuButtons:{capsule:{bottom:47,width:110,height:36}}};}
+    }};
+  });
+  const tap=sel=>p.locator(sel).tap();
+  const size=async(width,height)=>{
+    await p.setViewportSize({width,height});
+    await p.waitForFunction(([w,h])=>{
+      const root=document.getElementById('root');
+      return root.clientWidth===Math.max(w,h)&&root.clientHeight===Math.min(w,h)
+        &&root.classList.contains('rotated')===(h>w);
+    },[width,height]);await wait(p);
+  };
+  try {
+    await p.goto(entry);await p.waitForFunction(()=>typeof render_game_to_text==='function');
+    if(host)await p.waitForFunction(()=>getComputedStyle(document.getElementById('root')).getPropertyValue('--left')==='47px');
+    for(const [w,h] of [[390,844],[320,568],[768,1024],[412,460]]){
+      await size(w,h);
+      const first=await lobbyGeometry(p,'#home',gap);
+      if(w===390&&!host)await p.screenshot({path:path.join(out,'lobby21-turn.png')});
+      for(const mode of ['bio','bomb','survival']){
+        await tap('[data-mode='+mode+']');
+        const panels=await lobbyGeometry(p,'#panel',gap);
+        const map=p.locator('[data-choice=map]').last(),val=await map.getAttribute('data-value');
+        await map.tap();
+        await size(h,w);
+        const upright=await lobbyGeometry(p,'#panel',gap);
+        if(!host) assert.deepEqual(panels,upright,'同尺寸的横屏选图页应保持一致');
+        assert.equal((await state(p)).config.map,val);
+        if(w===390&&!host)await p.screenshot({path:path.join(out,'setup21-'+mode+'.png')});
+        await tap('header [data-cmd=back]');
+        const returned=await lobbyGeometry(p,'#home',gap);
+        if(!host)assert.deepEqual(returned,first);
+        if(w===390&&!host&&mode==='bio')await p.screenshot({path:path.join(out,'lobby21.png')});
+        await size(w,h);
+      }
+    }
+    await size(390,844);
+    await tap('#settings');await wait(p);
+    assert.equal((await state(p)).screen,'settings');await tap('[data-setting=cancel]');
+    await tap('[data-mode=survival]');await tap('[data-cmd=start]');
+    await p.waitForFunction(()=>JSON.parse(render_game_to_text()).steps>3);
+    await geometry(p,390,844,true);
+    await tap('#pause');await tap('[data-cmd=home]');assert.equal((await state(p)).screen,'home');
+    await lobbyGeometry(p,'#home',gap);
+  } finally {await p.close();}
+}
 async function run(b,touch){
   const p=await b.newPage({isMobile:touch,hasTouch:touch,viewport:touch?{width:390,height:844}:{width:1300,height:1333},offline:true,reducedMotion:'reduce'});
   p.setDefaultTimeout(8500);
@@ -55,6 +136,6 @@ async function run(b,touch){
 (async()=>{
   fs.mkdirSync(out,{recursive:true});
   const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
-  try{await run(b,false);await run(b,true);assert.deepEqual(issues,[]);console.log('桌面七种宽高、水平和垂直轴、按键编辑与四种触屏方向通过。');}
+  try{await mobileLobby(b,false);await mobileLobby(b,true);await run(b,false);await run(b,true);assert.deepEqual(issues,[]);console.log('手机大厅、三种选图、旋转、胶囊区、战斗往返、桌面七种宽高、方向轴与按键编辑通过。');}
   finally{await b.close();}
 })().catch(e=>{console.error(e,issues);process.exitCode=1;});

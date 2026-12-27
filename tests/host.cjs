@@ -57,12 +57,23 @@ async function main() {
       await sim.loadZip(release);
     });
     await page.waitForTimeout(850);
-    await page.screenshot({path:path.join(out,'host-home.png')});
     const frame=page.frames().find(f=>f.url().includes('/index.html'));
     assert(frame, 'Missing game frame: '+page.frames().map(f=>f.url()).join(', '));
     const state=()=>frame.evaluate(()=>JSON.parse(window.render_game_to_text()));
     await frame.waitForFunction(()=>typeof window.render_game_to_text==='function');
     assert.equal((await state()).screen,'home');
+    const landscape=async label=>{
+      const layout=await frame.evaluate(()=>{
+        const root=document.getElementById('root'),visible=document.querySelector('#overlay[hidden]')?'#modes .mode':'#panel';
+        const el=document.querySelector(visible),r=el.getBoundingClientRect();
+        return {horizontal:root.offsetWidth>=root.offsetHeight,turn:root.classList.contains('rotated'),
+          expected:innerHeight>innerWidth,wide:el.offsetWidth>el.offsetHeight,
+          inside:r.left>=-1&&r.top>=-1&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1};
+      });
+      assert(layout.horizontal&&layout.turn===layout.expected&&layout.wide&&layout.inside,label+' '+JSON.stringify(layout));
+      await page.screenshot({path:path.join(out,'host-'+label+'.png')});
+    };
+    await landscape('home');
     await frame.locator('#rewards').tap();
     await frame.locator('[data-charm="8"]').tap();
     assert.equal(await frame.locator('.charmTile canvas').count(),8);
@@ -78,6 +89,7 @@ async function main() {
     assert.equal((await state()).screen,'home');
     await frame.locator('[data-mode="survival"]').tap();
     assert.equal(await frame.locator('.mapSet .map').count(),8);
+    await landscape('survival-setup');
     await frame.locator('[data-cmd="intel"]').tap();
     assert.equal(await frame.locator('button[data-enemy]').count(),12);
     await frame.locator('[data-enemy="frost"]').tap();
@@ -123,6 +135,7 @@ async function main() {
     assert.equal((await state()).screen,'home');
     for (const mode of ['bomb','bio']) {
       await frame.locator('[data-mode='+mode+']').tap();
+      await landscape(mode+'-setup');
       if (mode==='bomb') {
         await frame.locator('[data-value="20"]').tap();
         await frame.locator('[data-value="rail"]').tap();
