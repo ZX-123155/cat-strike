@@ -912,11 +912,15 @@
     r(green,u-6,v+15,13,2);r(mint,u-4,v+15,6);
   }
 
-  // 刃尖先向左下切，手腕随后收回。月牙和羽片共享刀身的局部坐标。
+  // 九种近战外观共用一条准星下方的圆弧。挥刀、残光、飞轮从同一个握点求姿势。
+  function knifeMotion(d,f,c) {
+    const pen={r:d.r,p:(col,pts)=>d.p(col,...pts)};
+    const [,x,y,tx,ty]=Art.knifePose(pen,round((1-f)*18),true,[c.shade,c.edge,white]);
+    return [round(x),round(y),tx-x,ty-y];
+  }
   function moon(d,f) {
     const {p,b,l,r,glint}=d;
-    const x=round(181-47*f),y=round(106+f*5);
-    const dx=round(139-75*f)-x,dy=round(67+40*Math.sqrt(f))-y;
+    const [x,y,dx,dy]=knifeMotion(d,f,snow);
     function point(t,w) {
       return [round(x+(dx*t-dy*w)/60),round(y+(dy*t+dx*w)/60)];
     }
@@ -924,12 +928,6 @@
       const coords=[];
       for(let j=0;j<pts.length;j+=2)coords.push(...point(pts[j],pts[j+1]));
       p(c,...coords);
-    }
-    if(f>.16){
-      const sx=round(142-69*f),sy=round(74+18*f);
-      p(azure,sx-6,sy+9,sx+15,sy,sx+55,sy-9,sx+83,sy-10,sx+58,sy-5,sx+18,sy+4);
-      p(frost,sx,sy+6,sx+17,sy+1,sx+65,sy-7,sx+20,sy+3);
-      glint(sx+64,sy-7,aqua,4);glint(sx+35,sy+5,aqua);
     }
     paw(d,x+18,y+18,false);
     blade(ink,-31,-6,4,-6,4,6,-31,6);blade(blue,-30,-3,1,-3,1,3,-30,3);
@@ -1975,36 +1973,23 @@
   }
   function slash(d,f,c,stage) {
     const {p,b,l,r,glint}=d;
-    const x=round(176-42*f),y=round(104+8*f),dx=round(130-72*f)-x,dy=round(73+35*Math.sqrt(f))-y;
+    const [x,y,dx,dy]=knifeMotion(d,f,c);
     const point=(t,w)=>[round(x+(dx*t-dy*w)/60),round(y+(dy*t+dx*w)/60)];
     function edge(color,...pts) {
       const coords=[];
       for(let i=0;i<pts.length;i+=2)coords.push(...point(pts[i],pts[i+1]));
       p(color,...coords);
     }
-    if(f>.16){
-      const t=round(133-72*f),z=round(80+16*f);
-      if(c===volt){
-        p(violet,t-4,z+8,t+26,z-5,t+23,z,t+61,z-8,t+53,z-2,t+89,z-6,
-          t+43,z+5,t+48,z,t+15,z+8,t+19,z+4);
-        l(aqua,t+3,z+6,t+21,z-1,2);l(frost,t+21,z+3,t+50,z-3,2);
-        bolt(d,t+66,z+2,6);
-      }else{
-        p(c.face,t-8,z+7,t+19,z-6,t+47,z-10,t+89,z-7,t+42,z-5,t+15,z+1);
-        p(c.edge,t-5,z+7,t+16,z-3,t+59,z-7,t+43,z-5,t+14,z+2);
-        glint(t+56,z-6,c.glow,3);if(c===coal)ember(d,t+34,z+6,4);
-      }
-    }
     paw(d,x+18,y+18,false);
     edge(ink,-29,-6,3,-6,3,6,-29,6);edge(navy,-28,-3,1,-3,1,3,-28,3);
     if(stage===3&&c===coal){
-      const h=round(152-74*f),z=round(82+27*Math.sqrt(f)+8*Math.sin(f*Math.PI));
+      const [h,z]=point(44,0);
       const angle=Math.atan2(y-z,x-h);
       const ax=h+round(13*Math.cos(angle)),ay=z+round(13*Math.sin(angle));
       l(ink,x-3,y-3,ax-3,ay-3,8);l(orange,x-1,y-1,ax-1,ay-1,4);
       fireWheel(d,h,z,f);
     }else if(stage===3){
-      const t=round(34+f*13),w=round(-8*f);
+      const t=34,w=-2;
       edge(ink,t-14,w-6,t+10,w-15,t+31,w-8,t+6,w-3,t+15,w+15,t+10,w+23,t-11,w+9);
       edge(violet,t-11,w-5,t+10,w-13,t+25,w-9,t+2,w-4,t+13,w+14,t+10,w+19,t-9,w+8);
       edge(aqua,t-7,w-5,t+10,w-11,t+22,w-9,t-2,w-5,t+11,w+15,t+8,w+14);
@@ -2274,7 +2259,7 @@
     const ctx=out.ctx,kick=clamp(recoil);
     ctx.clearRect(0,0,240,135);
     if(id==='knife'){
-      ctx.drawImage(layer(id,null,0,round(kick*12)/12,route,stage),0,0);
+      ctx.drawImage(layer(id,null,0,round(kick*18)/18,route,stage),0,0);
       return out.canvas;
     }
     phase=id==='rocket'?0:clamp(phase);

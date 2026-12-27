@@ -45,9 +45,9 @@ function inspect(){
     for(let i=0;i<a.length;i++)sum=Math.imul(sum^a[i],16777619);
     return sum>>>0;
   }
-  // 1.6 原稿的图标及六张动作图取样。像素次序和姿势固定，覆盖了后坐、举枪、换弹及挥刀。
+  // 1.6 枪械和 2.1.1 圆弧挥刀的图标及六张动作图取样。变更基准前要检查连续动作与准星遮挡。
   const old={pistol:'d596506f',sheriff:'3b2c6a9c',shorty:'d1e1a2fc',frenzy:'ecc715ae',smg:'ecec9066',
-    knife:'5b2c6de4',rifle:'c165640e',mg:'98aff7e6',hmg:'5a41bd0e',sniper:'2c0dcd5e'};
+    knife:'62b8cb5f',rifle:'c165640e',mg:'98aff7e6',hmg:'5a41bd0e',sniper:'2c0dcd5e'};
   function legacy(id){
     let sum=digest(EvoArt.icon(id));
     for(const f of [[0,0,0],[0,1,0],[0,.7,1],[.45,0,0],[.82,.25,0],[0,.33,0]])

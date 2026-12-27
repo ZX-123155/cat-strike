@@ -92,7 +92,7 @@ function sheet(){
   Sim.step(f,{fire:true},.2);
   Sim.step(f,{},.17);
   ok(f.projectiles.some(q=>q.heavy)&&p.lastShot.heavy,'重击未产生剑气');
-  const charged=draw(f,5,'重击 · 金色贯穿剑气');
+  const charged=draw(f,5,'重击 · 紫电交叉剑气');
   f.projectiles[0].heavy=false;
   count.wave=diff(charged,draw(f));
   ok(count.wave>300,'轻重剑气难以区分');

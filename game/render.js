@@ -901,17 +901,6 @@
         rect(v.x - w / 2 - 1, y - 1, w + 2, 4, '#122038');
         rect(v.x - w / 2, y, w * a.hp / a.maxHp, 2, accent);
         if (guards) rect(v.x - w / 2, y + 3, w * a.shield / 95, 1, '#75c7ff');
-        if(a.awakenAt>s.time&&a.awakenAt-s.time<=Sim.heroDelay+1e-8 && side>=16){
-          const f=1-(a.awakenAt-s.time)/Sim.heroDelay;
-          rect(v.x-w/2-1,y-6,w+2,5,'#101b3a');
-          rect(v.x-w/2,y-5,w*f,3,'#ffbf2e');
-          const k=v.x-w/2+w*f;
-          rect(k-1,y-6,2,5,'#fff7c2');
-          if(w>=18){
-            rect(v.x-5,y-10,10,2,'#d07628');
-            for(const n of [-1,0,1])rect(v.x+n*4-1,y-12-(n?0:1),2,4,'#ffdc55');
-          }
-        }
         if (a.kind==='mother' && time<a.protectedUntil) rect(v.x-w/2,y+3,w,1,'#c7ff97');
       }
       if(big && side>=12 && a.charge>0) {
@@ -1554,71 +1543,108 @@
     }
     c.restore();
   }
-  // 剑气的左右端点取攻击判定的半宽。将弯月形刃口、晶体脊线和后拖的细弧分别投影，
-  // 镜头转向时仍留在原来的发射方向，逐列墙深测试不让尖端越过掩体。
+  // 剑气在世界坐标中飞行。两条弧线属于同一弹体，只结算一次伤害。
+  // 让剑光在准星周围淡出，所有攻击共用屏幕比例，横屏缩放时保持同一视野。
+  function arcVisibility(x,y){
+    const r2=((x-mid)**2+(y-H*.494)**2)/(H*H);
+    return .024+.976*clamp((r2-.002)/.027,0,1);
+  }
+  // 刃口沿上升曲线收尖。逐段投影和测试墙深，避免摄像机转向或遮挡时贴在屏幕上。
   function waveFX(q,v) {
-    const age=q.age||0,power=q.heavy;
-    if(age<.025 || v.d<.33)return;
+    if(q.age<.022 || v.d<.33)return;
+    const power=q.heavy,reduced=still&&still.matches,age=q.age||0;
     const cos=Math.cos(q.a),sin=Math.sin(q.a),half=Sim.weapons.blade.halfWidth;
-    const count=clamp(Math.round(v.scale*half*2),36,132), phase=Math.floor(age*31);
-    const alpha=clamp((age-.025)*18,0,1)*clamp(q.life*12,0,1);
-    c.save();
-    for(let layer=2;layer>=0;layer--) {
-      // 残影只在飞行物身后，起手时跟随刀身展开，末端逐层收束。
-      const back=layer*Math.min(.39,age*2.3);
-      if(v.d-back<.46&&layer)continue;
-      c.globalAlpha=alpha*[1,.5,.22][layer];
-      let last=null;
-      for(let i=0;i<=count;i++) {
-        const f=2*i/count-1, curve=f*f;
-        const u=half*f*(1-layer*.035), lag=back+.12*curve;
-        const z=q.z-.115+.11*f+.43*curve-layer*.05*(1-curve);
-        const pt=project(q.x-sin*u-cos*lag,q.y+cos*u-sin*lag,z);
-        if(!pt||pt.d<.23||!Number.isFinite(pt.x)){last=null;continue;}
-        const n=last?clamp(Math.max(Math.abs(pt.x-last.x),Math.abs(pt.y-last.y)),1,16):1;
-        const w=clamp(pt.scale*(power?.184:.116)*(1-curve),power?1.5:.8,power?21:14);
-        for(let j=0;j<n;j++) {
-          const x=last?Math.round(pt.x+(last.x-pt.x)*j/n):pt.x;
-          const y=last?Math.round(pt.y+(last.y-pt.y)*j/n):pt.y;
-          if(!(depthAt(x,y)>pt.d)||y<-35||y>H+35)continue;
-          if(layer) {
-            if(layer===2&&(i+phase)%11<3)continue;
-            rect(x,y-w*.2,1,Math.max(1,w*.72),power?'#ff6426':'#196bff');
-            rect(x,y,1,Math.max(1,w*.32),power?'#ffdf61':'#74ffff');
-          } else {
-            rect(x,y-w*1.5,1,3.2*w,power?'#ffb61076':'#10bfff5f');
-            rect(x,y-w*.94,1,w*2.12,power?'#a82d30':'#17388a');
-            rect(x,y-w*.8,1,w*1.73,power?'#ff7623':'#176ee6');
-            rect(x,y-w*.45,1,w*1.28,power?'#ffdb44':'#09e5f8');
-            rect(x,y-w*.32,1,Math.max(1,w*.74),'#f7ffff');
-            if(w>2.5)rect(x,y+w*.62,1,Math.max(1,w*.17),power?'#fff880':'#90ffff');
-          }
-        }
-        last=pt;
-        if(!layer&&(i+phase)%8===0&&depth[pt.x]>pt.d) {
-          const y=pt.y+(i%3===0?-1:1)*w*(1.5+(phase+i)%4);
-          rect(pt.x,y,1,Math.max(1,w*.62),'#f1ffff');
-          rect(pt.x,y+w*.6,1,1,i%3?'#48ecff':'#ffdf69');
-        }
+    const z=Sim.groundAt(world,q.x,q.y)+q.z,phase=reduced?0:Math.floor(age*30);
+    const alpha=clamp((age-.047)*14,0,1)*clamp(q.life*13,0,1);
+    if(!alpha)return;
+    const turns=clamp(Math.round(v.scale*half*1.42),24,105);
+    function shard(x,y,d,n){
+      if(x-n<0||x+n>=W||y-n<0||y+n>=H||arcVisibility(x,y)<.5)return;
+      for(let u=-n;u<=n;u++){
+        if(depthAt(x+u,y)>d)rect(x+u,y,1,1,u?'#d6a3ff':'#ffffff');
+        if(depthAt(x,y+u)>d)rect(x,y+u,1,1,Math.abs(u)>n*.5?'#d7aaff':'#ffffff');
       }
     }
+    function arc(dir,ghost){
+      const secondary=dir<0,weak=secondary&&!power;
+      const back=ghost*Math.min(.285,age*1.9)+(secondary?.058:0);
+      if(ghost&&v.d-back<.52)return;
+      const gain=weak?.54:secondary?.72:1;
+      const opacity=alpha*(ghost?.14:weak?.42:secondary?.59:.76);
+      let prev=null;
+      for(let i=0;i<=turns;i++) {
+        const t=2*i/turns-1,curve=t*t;
+        const reach=weak?.75:1,front=1-curve;
+        // 横向和高度向相反两侧弯曲。主弧更饱满，细副弧在弹道中线上与之相交。
+        const u=half*dir*(t+(secondary?.055:.23)*front)*reach*(1-ghost*.045);
+        const lag=back+.135*curve;
+        const height=z+(secondary?.158:.278)+((secondary?.657:.74)*t+.095*curve)*reach-ghost*.035*front;
+        const pt=projectZ(q.x-sin*u-cos*lag,q.y+cos*u-sin*lag,height);
+        if(!pt||pt.d<.25){prev=null;continue;}
+        const dx=prev?pt.x-prev.x:0,dy=prev?pt.y-prev.y:0;
+        const steps=Math.min(28,Math.max(1,Math.abs(dx),Math.abs(dy)));
+        const w=clamp(pt.scale*(power?.055:.04)*gain*front,.68,power?8:6);
+        for(let j=0;j<steps;j++){
+          const x=Math.round(pt.x-dx*j/steps),y=Math.round(pt.y-dy*j/steps);
+          if(x<0||x>=W||y<-32||y>H+32||depthAt(x,y)<=pt.d)continue;
+          const focus=arcVisibility(x,y);
+          c.globalAlpha=opacity*focus;
+          if(ghost) {
+            if(focus<.65)continue;
+            rect(x,y-w*.62,1,Math.max(1,w*1.3),'#6233e9');
+            rect(x,y-w*.25,1,Math.max(1,w*.54),'#e5acff');
+          }else{
+            // 透明外辉、深紫边、淡紫折光、白热刃线。
+            if(focus>.26)rect(x,y-w*1.6,1,w*3.2,'#853ffa54');
+            rect(x,y-w,1,w*2.1,'#7737ea');
+            rect(x,y-w*.88,1,Math.max(1,w*1.64),'#c375ff');
+            if(w>2&&focus>.28)rect(x,y-w*.66,1,Math.max(1,w*1.24),'#f4bcff');
+            rect(x,y-w*.51,1,Math.max(1,w*.9),'#fffaff');
+            if(w>2)rect(x,y+w*.65,1,Math.max(1,w*.19),'#b7a3ff');
+            // 细脊与飞屑不占用新的模拟弹体。
+            const ripple=Math.sin(t*13+age*7);
+            const strand=Math.round(y+w*(2.55+.68*ripple)*dir);
+            if(!reduced && focus>.7 && w>1.7 && depthAt(x,strand)>pt.d){
+              rect(x,strand,1,1,'#ce9aff');
+              if((i*7+phase)%23===4)rect(x,strand-2,1,3,'#f4daff');
+            }
+          }
+        }
+        if(!ghost&&!reduced&&front>.08&&(i+phase)%11===3){
+          const y=pt.y+Math.round((i%2?1:-1)*(1.4+(i%3))*w);
+          shard(pt.x,y,pt.d,clamp(Math.round(w*.42),1,4));
+        }
+        prev=pt;
+      }
+    }
+    c.save();
+    if(!reduced&&power)arc(1,1);
+    arc(-1,0);arc(1,0);
+    c.globalAlpha=alpha;
+    const center=projectZ(q.x,q.y,z+.122);
+    if(center)shard(center.x,center.y,center.d,clamp(Math.round(center.scale*(power?.14:.086)),2,14));
     c.restore();
   }
-  function slashFX(e,v) {
+  function slashFX(e,v,s) {
+    // 自己的剑光直接画在武器层，避免叠一条不跟手的假轨迹。
+    if(e.owner===s.player.id)return;
     const t=clamp(1-e.life/e.duration,0,1);
     const r=clamp(v.scale*e.radius,13,H*.54);
-    if(!clipFX(v,r*1.15))return;
-    // 近身挥砍只保留手边的短弧，约 0.12 秒后让位于飞出的弯月。
-    c.globalAlpha=clamp((.63-t)*2,0,.88);
-    const n=Math.ceil(r*1.7), start=1.14-4.1*t;
-    for(let i=0;i<n;i++) {
-      const u=i/n, f=start+u*1.04;
-      if(f<-1||f>1)continue;
-      const w=1+Math.sin(Math.PI*u)*r*(e.heavy?.108:.066);
-      const x=v.x+r*f, y=v.y+r*(.44-f*.4-f*f*.28);
-      rect(x,y-w,1,w*2.3,e.heavy?'#ed5229':'#0760c9');rect(x,y-w*.72,1,w*1.48,e.heavy?'#ffce35':'#04d2e8');
-      rect(x,y-w*.44,1,w*.86,'#fafff9');
-      if(i%19===0) star(x,y+w*(2+i%3),clamp(r*.012,1,3));
+    if(t>=.78||!clipFX(v,r*1.15))return;
+    const u=clamp(t/.52,0,1),end=-.63-u*1.93;
+    const start=end+Math.min(1.63,u*1.93)*clamp((.78-t)*4,0,1);
+    const n=Math.max(1,Math.ceil((start-end)*r*1.45));
+    const opacity=clamp((.78-t)*3,0,.64);
+    // 旁观时按像素沿圆周着色，不用直线拼出几段弦。
+    for(const [color,m] of [['#692ee5',1],['#c58fff',.72],['#fffaff',.34]]){
+      const width=r*(e.heavy?.061:.04)*m;
+      for(let i=0;i<=n;i++){
+        const k=i/n,a=start+(end-start)*k;
+        const x=v.x+r*Math.cos(a),y=v.y+r*(.8+Math.sin(a));
+        const span=Math.max(1,width*Math.sqrt(k)*(.83+.17*Math.sin(Math.PI*k)));
+        c.globalAlpha=opacity*arcVisibility(x,y);
+        rect(x-span*.5,y-span*.5,span+1,span+1,color);
+      }
     }
     c.restore();
   }
@@ -2415,18 +2441,20 @@
   function gunAndSight(s, aim, moving) {
     const p = s.player, zoomed = aim && !p.reload;
     const sniper = p.weapon === 'sniper' && zoomed;
-    const recoil = Math.min(1, p.shot / (p.weapon==='blade' ? .36 : .105));
     const charge=p.weapon==='blade'?clamp(p.bladeCharge/Sim.weapons.blade.chargeTime,0,1):0;
+    const swing=p.lastShot&&p.lastShot.weapon===p.weapon&&p.lastShot.swingAt!=null?p.lastShot:null;
+    const recoil=swing?clamp(1-(s.time-swing.swingAt)/swing.duration,0,1):
+      Math.min(1,p.shot/(p.weapon==='blade'?.36:.105));
     if (!sniper) {
       const stride = moving && !aim ? Math.sin(s.time * 10) * 2.5 : Math.sin(s.time*2)*.75;
-      const stage=Evolution.stage(s,p.weapon), model=stage?EvoArt:Art;
-      const gun = model.weapon(p.weapon, p.reload, recoil, zoomed ? 1 : 0, p.ammo, p.reserve,
-        Evolution.route(s,p.weapon),stage);
-      const h = Math.ceil(Math.min(H * 1.07, W * .725)), w = Math.round(h * 16 / 9);
+      const stage=Evolution.stage(s,p.weapon);
+      const gesture=charge||swing&&recoil?{left:swing&&swing.left,heavy:swing&&swing.heavy,wind:swing&&swing.wind,charge}:null;
+      const gun = stage ? EvoArt.weapon(p.weapon,p.reload,recoil,zoomed?1:0,p.ammo,p.reserve,Evolution.route(s,p.weapon),stage)
+        :Art.weapon(p.weapon,p.reload,recoil,zoomed?1:0,p.ammo,p.reserve,gesture);
+      const h = Math.ceil(Math.min(p.weapon==='blade'?H:H*1.07, W*.725)), w = Math.round(h*16/9);
       const x=Math.round(mid - w / 2 + stride), y=H-h+Math.round(Math.abs(stride)+1);
       bulletFX(s,zoomed,recoil,{x,y,w,h});
-      const wind=charge && !(still&&still.matches)?Math.round(charge*H*.06):0;
-      c.drawImage(gun,x+wind,y+wind,w,h);
+      c.drawImage(gun,x,y,w,h);
       if (window.Charms && Sim.weapons[p.weapon].mag) Charms.hang(c,s,x,y,w,h,zoomed,recoil);
     } else {
       const radius = Math.floor(H * .46),ice=Evolution.stage(s,'sniper');
@@ -2450,8 +2478,8 @@
       const width=Math.round(clamp(H*.21,38,70)),x=mid-width/2,y=sight+18;
       rect(x-2,y-2,width+4,9,'#142441');
       rect(x,y,width,5,'#435778');
-      rect(x,y,width*charge,5,'#ff9a26');
-      rect(x,y,width*charge,2,'#fff498');
+      rect(x,y,width*charge,5,'#9751ed');
+      rect(x,y,width*charge,2,'#f4bcff');
       for(let i=1;i<4;i++)rect(x+width*i/4,y,1,5,'#15243f');
       c.save();
       c.font='11px Fusion, sans-serif';c.textAlign='center';
