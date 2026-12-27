@@ -37,7 +37,7 @@
 
 | 入口或字段 | 规则 |
 | --- | --- |
-| `Rogue.loadout(s,'skill')` 和 `Rogue.loadout(s,'round')` | 读取各自的有序副本，最多三项。新购自动装备，满槽换下最早装备项。等级和已学材料另存。再次调用 `Sim.buy(s,'equip:ice')` 可卸下已穿戴的冰爪 |
+| `Rogue.loadout(s,'skill')` 和 `Rogue.loadout(s,'round')` | 读取各自的有序副本。天赋同时最多三项，弹头不限。新购自动装备，天赋满槽换下最早装备的天赋。等级和已学材料另存。再次调用 `Sim.buy(s,'equip:ice')` 可卸下已穿戴的冰爪 |
 | `p.lastShot.talents`、`rounds` 和 `applied` | 分别记录当枪触发天赋、进入判定的弹头和实际执行的弹头。弹头按固定顺序只各判一次。伤害加成取最高项全额加其余一半，最多 160%。短炮先保留每个直击目标，对尚未计算的目标延后执行溅射 |
 | `s.headGold`、`p.lastShot.headGold` | 仅生存直接枪击爆头击败时，按难度折算后的赏金乘 0.5 取整。分别记全局和本枪额外金币，不占用记录射击加成的 `bonus` |
 | `Sim.capacity(p,id)` | 常规枪按 `ceil(基础容量 × (100 + 12 × 等级) ÷ 100)` 计算。枪店、换弹、补给、已消耗弹位及弹头返匣共用此口径。特殊武器使用原容量。仅真实完成装填才增加 `p.loads` |
@@ -45,7 +45,7 @@
 | `render_game_to_text()` | 增加 `routes`、`magazine`、`headGold`、`rogue.slots` 与 `killFeed`。大字模式只改变展示。预览和转线都不刷新现货 |
 | `s.feed` | 爆破、生化各自创建。最多三条，名称、双方阵营、武器、爆头、感染和个人标记按事发瞬间记录。先记录再改变感染者阵营。八倍观战时按真实步进累计 `radioTime`。切换回合清空 |
 
-更多实现见[弹头与触发](ROGUE17.md)、[特殊道具](GADGETS17.md)、[三阶段路线](PATHS17.md)、[人机交火](TACTICS17.md)。
+更多实现见[天赋和弹头触发](cards18.md)、[特殊道具](GADGETS17.md)、[三阶段路线](PATHS17.md)、[人机交火](ai18.md)。
 
 ## 1.3 配装、掉落和时钟
 
@@ -56,13 +56,15 @@
 
 ## 生存商店、进化、首领和专属遗物
 
-规则脚本依次加载 `maps → growth → rogue → engineer → bounty → bosses → treasures → evolution → gadgets → market → sim`。生存开局创建 `s.growth`、`s.rogue`、`s.eng`、`s.bounty`、`s.bosses`、`s.treasures`、`s.evolution`、`s.gadgets` 和 `s.market`。其他模式跳过初始化。交易、换装与追踪均由 `Sim.buy` 统一检查阶段。切换页面不消费随机数。
+规则脚本依次加载 `maps → growth → rogue → engineer → bounty → bosses → treasures → evolution → gadgets → market → sim`。生存开局创建 `s.growth`、`s.rogue`、`s.eng`、`s.bounty`、`s.bosses`、`s.treasures`、`s.evolution`、`s.gadgets`、`s.market`、`s.xp` 和 `s.xpOrbs`。其他模式跳过初始化。交易、换装与追踪均由 `Sim.buy` 统一检查阶段。切换页面不消费随机数。
 
 | 商店调用 | 条件和效果 |
 | --- | --- |
 | `Market.items(s)` | 读取六件商品的编号、类别、图标、说明、价格、等级、售出和禁用状态。只读快照，重复调用不改变库存 |
-| `Sim.buy(s,'refresh')` | 花费 `Growth.refreshCost(s)` 整批刷新。初次 100，每次多 100，下一波重置。余额不足不改库存 |
-| `Sim.buy(s,'triple')` | 商品在本批中才可学，优先使用本栏一次免费机会，否则扣除标价。学后自动装备，最高三级。旧的 `learn:` 路径已关闭 |
+| `Sim.buy(s,'refresh')` | 花费 `Growth.refreshCost(s)` 刷新未锁格。全锁时不扣费。初次 100，每次多 100，下一波重置。余额不足不改库存 |
+| `Sim.buy(s,'triple')` | 商品在本批中才可学，天赋始终按标价扣金币。学后自动装备，最高三级。旧的 `learn:` 路径已关闭 |
+| `Sim.buy(s,'lock:triple')` | 切换未售出商品的锁定状态。`Market.items(s)` 返回 `locked`，刷新及跨波维持原价和格位，购买后自动解锁 |
+| `Sim.claim(s,id)` | 仅接受当次 `s.xp.choices` 中的编号，成功时返回 `true`。若剩余经验足够，立即生成下一组三张卡 |
 | `Sim.buy(s,'equip:ice')` | 免费切换冰爪的装备状态，保留另一栏 |
 | `Sim.buy(s,'track:rifle')` | 切换到步枪配方，下一批优先补齐未学的材料。传入 `track:off` 暂停、`track:auto` 恢复自动推荐。追踪不改现货、首领或持有状态 |
 | `Sim.buy(s,'engineering')` | 仅在强化格出现且可购买时生效，等级记在 `s.growth.levels.engineering`，四系炮塔按等级结算 |
@@ -73,7 +75,8 @@
 | `Sim.buy(s,'bounty:rush')` | 选择当前提供的闪电追缉。可在关店前免费改选 |
 | `Sim.buy(s,'bounty:gear')` | 只有待领遗物中有发条齿轮时才能领取。等级、候选和展示金币取自 `Bounty.view(s)` |
 
-- 清场时 `Market.open` 每波执行一次。通常抽两项强化、一项天赋、一项弹头、两件特殊道具。抽完的有限池使用补给或其他道具补足，扳手可以反复合成，确保六件互异。售出不补货。天赋与弹头的免费次数分开累积，耗尽后单价为 260 加已学等级乘 140。波内首批及每第三次刷新优先提供追踪缺项，切换追踪也会触发下一批优先。图鉴列出整个目录，不生成报价或购买入口。
+- `Sim.xpValues` 按兵种定义经验。`s.xpOrbs` 的球在无遮挡且足够近时飞向玩家，抵达后才累计到 `s.xp.points`。`Market.draft` 只消费独立的 `s.xp.rng`，跳过锁定商品。在 `s.xp.choices` 非空时 `Sim.frozen(s)` 为真，`Sim.canBuy(s)` 仍为假。
+- 清场时 `Market.open` 每波执行一次。通常抽两项强化、一项天赋、一项弹头、两件特殊道具。抽完的有限池使用补给或其他道具补足，扳手可以反复合成，确保六件互异。售出不补货。天赋最多同时装备三个，弹头不限。弹头每波可累积一次免费机会，其他报价为 260 加已学等级乘 140。波内首批及每第三次刷新优先提供追踪缺项，切换追踪也会触发下一批优先。图鉴列出整个目录，不生成报价或购买入口。
 - 自动追踪先匹配已获遗物，其次匹配下一位首领。已有武器和已学材料优先。新购材料、基础武器或获得首领专属遗物时调用 `Evolution.sync(s)`。进化键为基础武器编号，武器槽和弹药库存不变。战斗中取得最后材料时，当前扳机及其他弹丸不会倒算进化伤害。详见[三阶段进化](PATHS17.md)。
 - 正式开波重置射击连段、应用开波遗物、登记本波首领，启动工程队列、进化攻击和当前道具事件。倒计时不扣建造冷却。我方击败首领时立即通过 `Treasures.award` 结算专属遗物。清场后由 `Bounty.open` 支付悬赏、生成奖励选项或下一波委托。时停冻结敌方技能进度，玩家部署、悬赏时钟、进化追击和焰芯引信继续。
 - `Bosses.peek(s)` 只读下个首领 ID。`Bosses.spawn(s,a)` 在指定波次消费首领序列。`a.kind` 为 `boss`，按 `bossId`、`stage`、`charge` 和 `shot` 选择像素帧。跨半血后 `Bosses.phase` 清掉上个技能及护盾。地板与雷达共用 `s.bosses.marks` 的坐标、形状、尺寸和生效时间。炮塔拦截沿途先接触的目标。
@@ -87,8 +90,8 @@
 | 模式 | 正常顺序 |
 | --- | --- |
 | 生存 | `fight` 清场后进入 `buy`，战场冻结。界面先显示 `clear`，过渡后显示 `shop`。手动关店后进入 `countdown`，3 秒到时波次加一并进入 `fight`。阵亡进入 `end`。 |
-| 爆破 | `buy` 持续 10 秒，双方受 `s.barriers` 限制。随后 `fight` 最多 180 秒。安放后另计 30 秒，回合分胜负后进入 4 秒 `between` 或整场 `end`。 |
-| 生化 | `buy` 开始即抽取母体，10 秒可购买和全图走位。`fight` 开始揭晓身份，战斗最多 180 秒，回合间 `between` 持续 4 秒。满 3 回合进入 `end`。 |
+| 爆破 | `buy` 持续 10 秒，双方受 `s.barriers` 限制。随后 `fight` 最多 180 秒。安放后另计 30 秒，单方满 12 分即 `end`，否则进入 4 秒 `between`。 |
+| 生化 | `buy` 开始即抽取母体，10 秒可购买和全图走位。`fight` 开始揭晓身份，战斗最多 90 秒。非英雄的普通枪击杀感染体后 `reviveAt` 指向 4 秒后，有待复活角色时不判全灭。回合间 `between` 持续 4 秒。人类或感染方达到 12 分进入 `end`。 |
 
 任何消费都先检查 `Sim.canBuy(s)`，再由 `Sim.buy(s,id)` 检验余额、库存、售出和等级上限。常规货架用 `Sim.items(s)`，生存六格用 `Market.items(s)`，刷新传入 `refresh`。只有生存商店会使 `Sim.frozen(s)` 为真。此时 `Sim.step` 不推进，`Sim.closeShop(s)` 仅第一次生效。另两种模式关闭面板仍维持原有购买时间。
 
