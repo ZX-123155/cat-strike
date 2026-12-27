@@ -87,6 +87,123 @@
     '爆心5.2格内520点，冰封1.4秒。首领仅减速35%持续2秒。');
   path('rocket','毒沼云爆','pawFinish','acid','frog','毒雾向外扩散',
     '爆心毒雾从2.8格扩至5.2格，立即喷发，间隔0.45秒，每次225点，共5次。');
+  // 每把常规枪的分支由战术、枪型加成和材料组成。图标和持枪图读取同一份编号。
+  // 明确列出材料编号，不依赖天赋表的加载顺序，也不会随新卡插入而改变存量路线。
+  const tactics=[
+    ['索敌','分弹寻找旁敌',
+      'pawCourier pawJuggle pawSwitch hunt pawDrop pawTrio pawLoop pawMedic',
+      'capHunter capDuel capViper capHive capFlank scatter bounce capMagnet capFlip capSwitch',[
+      ['双燕','分击最近两敌',88,62,'4格内最近2名旁敌各受#点'],
+      ['飞鸢','远射后排两敌',89,54,'6格内最远2名旁敌各受#点'],
+      ['猎隼','补刀残血旁敌',95,103,'5格内血量最低的旁敌再受#点'],
+      ['追鲸','锁定高血量旁敌',97,93,'5格内血量最高的旁敌再受#点'],
+      ['飞梭','三跳连锁',80,47,'再跳3次，每次选3格内未中招的最近敌人，造成#点']]],
+    ['贯穿','扫射直线或交叉火力',
+      'pawBearing pawDodge pawChamber pawBreach pawLadder scope pawTag pawPeek',
+      'capRange capSplit capHorn capMirror capRuin capFan capCross capHull capPin pierce',[
+      ['长矛','破阵穿后排',91,119,'向后贯穿10格，宽1格，旁敌各受#点'],
+      ['横锯','横切两侧',99,83,'向左右各扫5格，宽1.5格，旁敌各受#点'],
+      ['双叉','分叉扫后排',89,108,'向后左右各偏25°贯穿7格，宽1.4格，旁敌各受#点'],
+      ['四棱','斜向交叉扫射',88,86,'斜向四臂各扫4格，宽1.2格，旁敌各受#点'],
+      ['倒钩','沿来路宽幅回扫',103,90,'沿来路扫回枪口，宽2.8格，旁敌各受#点']]],
+    ['爆破','弹着点周围炸开',
+      'pawRamp pawSpicy pawElement pawLast pawPeak pawCrowd pawDive pawFuse',
+      'capSpark capEmber capAfter fuse capTwin capSkull capQuake capStorm capScald capMist',[
+      ['绣球','弹着四周爆破',91,75,'2.4格内的旁敌各受#点'],
+      ['日冕','外环高爆',112,82,'1.5至3.5格环带内旁敌各受#点'],
+      ['破浪','身后扇面爆破',98,102,'向后5格80°扇区内旁敌各受#点'],
+      ['并蒂','双翼同时炸开',96,83,'左右各1.8格处爆炸，半径2格，旁敌各受#点一次'],
+      ['逆潮','向来路反喷',95,118,'朝枪口方向4格100°扇区内旁敌各受#点']]],
+    ['追击','延迟锁定移动目标',
+      'pawReply focus pawLoot pawLift pawRage pawFinish pawSteady pawJam',
+      'capBolt capEcho capWatch capTide acid capRime capBriar capGlue capWarrant capAnchor',[
+      ['落槌','延迟重击',39,85,'0.35秒后追击目标#点'],
+      ['双拍','两次追击',50,36,'0.15和0.3秒后各追击目标#点'],
+      ['蝉鸣','减速连击',42,22,'减速35%共1秒，每0.2秒再追击#点，共3次'],
+      ['逐星','追踪爆炸',44,61,'0.4秒后目标身边2格爆炸，各受#点，死亡则在倒地点炸'],
+      ['分蜂','追踪再分弹',96,60,'0.3秒后从存活目标处追击4格内最近3名旁敌各#点']]],
+    ['布阵','延时覆盖命中位置',
+      'pawPatrol pawFort pawEscort pawWall pawAnchor pawClock pawSet pawSiege',
+      'capNet capFuse capThorns capBase capPulse capPatch capOrbiter capSilk capBeacon capMine',[
+      ['地雷','定点延时引爆',48,72,'0.45秒后原地爆炸，半径3格，各受#点'],
+      ['涟漪','三次扩张脉冲',41,24,'原处每0.2秒震击#点，半径依次为1、2、3格'],
+      ['焰井','四轮定点热浪',39,21,'原处1.6格内每0.25秒受#点，共4次'],
+      ['收网','两轮减速收网',50,32,'0.2和0.5秒后原处半径3、1.5格内各受#点，减速40%共1秒'],
+      ['风车','纵横依次扫射',43,37,'原处0.2秒横扫、0.4秒纵扫，每臂4格，宽1.4格，各受#点']]],
+    ['护卫','护身或拦截近敌',
+      'rescue reprisal pawIron pawUnderdog pawRetreat pawPure pawSweep pawBuff',
+      'mend cleanse capRear capSweep capWard capShell capHeart capTonic capSeal capTrade',[
+      ['圆盾','贴身环击',76,48,'自己身边3.5格内敌人再受#点'],
+      ['尾针','扫清背后',109,122,'自己背后5格半圆内敌人再受#点'],
+      ['前锋','正面压制',65,62,'自己前方5格90°扇面内再受#点'],
+      ['浪花','随身移动震荡',67,66,'0.3秒后随身震荡4格，再造成#点'],
+      ['岗哨','攻击贴身旁敌',98,83,'再射击自己5格内最近的旁敌#点，并减速45%共1秒']]],
+    ['特勤','破盾、迟滞和补给',
+      'pawIll pawCool pawGlass pawBackup pawSprint pawAlone pawDash pawLuck',
+      'capAntidote shatter capSap capShock capMute capPanic capStop fish ice capSip',[
+      ['破甲','先破盾再追打',104,59,'先清盾，原有护盾再加#点'],
+      ['冰钉','钉住目标',97,0,'目标减速65%共1.1秒'],
+      ['静电','打断非首领',102,0,'打断非首领0.45秒，每敌冷却2秒'],
+      ['甘泉','附伤回血',91,0,'附伤扣血时回复5生命，冷却1秒'],
+      ['磐石','附伤回甲',85,0,'附伤扣血时回复4甲，上限50，冷却1.2秒']]],
+    ['连击','累积命中解锁追招',
+      'pawDry pawCrown pawShuffle pawFresh pawTwin pawHalf pawSpare triple',
+      'capCache capFill capFeeder capRun capClock capKill capCombo capSupply capTempo recycle',[
+      ['双印','同敌两击重创',75,85,'同敌每中2枪再受#点，逐敌计数'],
+      ['火种','转火引爆上个点',97,95,'换敌命中引爆上个命中点，半径2.5格，各受#点'],
+      ['三叠','第三击震荡',80,92,'每中3枪在目标周围震荡2.8格，各受#点'],
+      ['脉冲','第四击贯穿',86,129,'每中4枪沿枪口向前贯穿10格，宽2.4格，各受#点'],
+      ['滚雷','转火扯出电弧',103,125,'换敌命中时两次命中点间放电，宽2格，其他敌人各受#点']]],
+    ['狩猎','看准距离与弱点',
+      'pinpoint pawOpening pawKing pawFlank pawPristine ambush pawHorizon pawFeet',
+      'capChest capFrozen capBloom capTap capDispel capFoot capPreserve capSight bell capBeaconShot',[
+      ['重拳','贴身暴击',87,58,'距离不超过2.5格再加#点'],
+      ['长弓','远射钉脚',90,49,'距离至少6格再加#点，且减速50%共1秒'],
+      ['银冠','爆头溅射',104,118,'爆头时3格内旁敌各受#点'],
+      ['独狼','落单目标增伤',92,45,'目标周围4格无可见旁敌再加#点'],
+      ['绝响','收割残敌',101,57,'附伤前生命不超过40%再加#点']]],
+    ['变招','移动与换招换来回报',
+      'pawStride skate pawBrake leap refit tail pawRelay pawLand',
+      'capPack capCool capWire capBravery capGlide capHome capShift capHaze capReturn capRoulette',[
+      ['疾风','移动散射',97,70,'跑动时再射击4格内最近2名旁敌各#点'],
+      ['飞跃','跳射震地',98,88,'空中命中在目标处震荡3格，各受#点'],
+      ['定海','站定加力',88,36,'地面站定时再加#点，并减速35%共0.7秒'],
+      ['归零','末发清场',99,169,'弹匣末发在目标处震荡4格，各受#点'],
+      ['日月','切换瞄准增伤',94,52,'本枪相较上次命中切换开镜状态，再加#点']]]
+  ];
+  // 配方含原有编号，和同种武器无关的专属天赋不作为新路线的门槛。
+  const frames=[
+    ['pistol',82,30,'每敌首次命中','蜜桃 赤糖 暖阳 紫电 薄荷 霜铃'],
+    ['sheriff',266,35,'爆头','金章 红莲 熔金 裂空 青铜 极昼'],
+    ['shorty',430,30,'3格内','蜂窝 赤焰 火山 狂雷 沼王 雪崩'],
+    ['frenzy',95,50,'每中3枪','金闪 朱雀 烈焰 幻影 毒牙 冷锋'],
+    ['smg',76,23,'跑动','花蜜 赤霞 流火 霓虹 青柠 细雪'],
+    ['rifle',88,25,'4至10格','蜂王 红隼 燎原 星轨 碧影 寒星'],
+    ['mg',85,30,'换敌命中','金沙 赤鳞 焰潮 雷云 棘林 冰原'],
+    ['hmg',98,22,'地面站定','黄铜 玄铁 熔岩 暴雷 钢藤 冻土'],
+    ['sniper',917,30,'至少8格','日轮 赤霄 星火 天狼 密林 极光']
+  ];
+  const relics=['queen','rhino','bear','wolf','frog','owl'];
+  function extend() {
+    frames.forEach(([id,power,bonus,condition,prefixes],gun)=>{
+      const prefix=prefixes.split(' ');
+      tactics.forEach(([, ,talents,rounds,moves],form)=>{
+        const skills=talents.split(' '),caps=rounds.split(' ');
+        moves.forEach(([suffix,desc,main,extra,text],model)=>{
+          const list=paths[id],route=list.length;
+          const base=Math.round(power*main/100),side=Math.round(power*extra/100);
+          const element=(50*gun+form*5+model)%6, relic=relics[element];
+          const name=prefix[element]+suffix,skill=skills[(gun+model)%8],round=caps[(gun*2+model)%10];
+          const trait=condition+'+'+bonus+'%';
+          const detail='命中+'+base+'。'+text.replace('#',side)+'。'+trait+'，对首领+50%。';
+          list.push(Object.freeze({id,route,name,skill,round,relic,desc,detail,trait,
+            form,model,base,side,bonus,color:colors[relic]}));
+        });
+      });
+    });
+  }
+  extend();
+  const families=Object.freeze(tactics.map(([name,desc])=>Object.freeze({name,desc})));
   const ids = Object.keys(paths);
   for (const id of ids) Object.freeze(paths[id]);
   Object.freeze(paths);
@@ -102,21 +219,23 @@
     if (s.mode !== 'survival' || !e || e.run && e.run.wave === s.wave) return;
     e.run = { wave:s.wave, blocked:{}, hit:null, fired:null, focus:null, lastHeat:-1,
       heat:0, gas:0, bees:0, fireDrum:0, stomp:0, vine:0, swarm:0, sip:0, marks:new Map(),
-      thorn:null, net:null, pending:[], pools:[], waves:[] };
+      thorn:null, net:null, pending:[], pools:[], waves:[], patterns:{} };
   }
   function end(s) {
     if (s.evolution) s.evolution.run = null;
   }
-  const validIndex = i => i===0 || i===1 || i===2;
+  const validIndex = (id,i) => Number.isInteger(i)&&i>=0&&i<paths[id].length;
   function route(s,id) {
-    return ids.includes(id) && s.evolution ? s.evolution.selected[id] || 0 : 0;
+    if (!ids.includes(id) || !s.evolution) return 0;
+    const i=s.evolution.selected[id];
+    return validIndex(id,i) ? i : 0;
   }
   function recipe(s,id) {
     return ids.includes(id) ? paths[id][route(s,id)] : null;
   }
   // 预览也以本局所持材料为准，不修改选择、商店或终阶通知。
   function stage(s,id,index=route(s,id)) {
-    if (s.mode!=='survival' || !s.evolution || !ids.includes(id) || !validIndex(index) ||
+    if (s.mode!=='survival' || !s.evolution || !ids.includes(id) || !validIndex(id,index) ||
         !s.player.owned.includes(id) || !s.rogue) return 0;
     const row=paths[id][index], lv=s.rogue.levels;
     const count=Number(lv[row.skill]>0)+Number(lv[row.round]>0);
@@ -140,7 +259,7 @@
   function choose(s,id,index) {
     if (s.mode!=='survival' || s.phase!=='buy' || !s.evolution || !s.player ||
         s.player.dead || !(s.player.hp>0) || !ids.includes(id) ||
-        !validIndex(index) || route(s,id)===index) return false;
+        !validIndex(id,index) || route(s,id)===index) return false;
     s.evolution.selected[id]=index;
     update(s,id);
     return true;
@@ -152,9 +271,10 @@
     for (const id of ids) {
       if (update(s,id)!==3) continue;
       // 通知按路线去重。切回已完成的路线只恢复能力。
-      const bit=1<<route(s,id);
-      if (e.unlocked[id]&bit) continue;
-      e.unlocked[id]=(e.unlocked[id]||0)|bit;
+      // 每枪可能有 53 条路线。位移运算只保留 32 位，不能记录高编号。
+      const index=route(s,id),done=e.unlocked[id]||(e.unlocked[id]=[]);
+      if (done[index]) continue;
+      done[index]=true;
       added.push(id);
     }
     return added;
@@ -526,7 +646,7 @@
     const r=active(s);
     // 最后一发离膛时库存已移除。只认弹体快照，不读取当前手持枪或爆炸之后的材料。
     if (!r || !q || q.kind!=='rocket' || !q.report || q.report.weapon!=='rocket' ||
-        q.evoDone || !validIndex(q.evoRoute) || !Number.isInteger(q.evoStage) ||
+        q.evoDone || !validIndex('rocket',q.evoRoute) || !Number.isInteger(q.evoStage) ||
         !power[q.evoStage] || ![q.x,q.y,q.z].every(Number.isFinite)) return false;
     const k=power[q.evoStage];
     q.evoDone=true;
@@ -552,6 +672,270 @@
     }
     return true;
   }
+  // 远近和圆形效果按脚下地形计入高差。扇区和贯穿宽度投影到地面，再逐敌核实视线。
+  function gap(s,api,a,b) {
+    const d=api.dist(a,b),sim=window.Sim;
+    return s.map.elev && sim && sim.foot ? Math.hypot(d,sim.foot(s.map,a)-sim.foot(s.map,b)) : d;
+  }
+  function reach(s,api,o,radius,ignore) {
+    const list=[];
+    for (const actor of s.actors) {
+      if (actor===ignore || !hostile(s,actor)) continue;
+      const d=gap(s,api,o,actor);
+      if (d<=radius+eps && visible(s,api,o,actor)) list.push({actor,d});
+    }
+    return list;
+  }
+  const nearer=(a,b)=>a.d-b.d||a.actor.id-b.actor.id;
+  const ranks=[nearer,(a,b)=>b.d-a.d||a.actor.id-b.actor.id,
+    (a,b)=>a.actor.hp-b.actor.hp||nearer(a,b),(a,b)=>b.actor.hp-a.actor.hp||nearer(a,b)];
+  function scatter(s,api,q,o,range,limit,mode=0,slow=false) {
+    const list=reach(s,api,o,range,q.actor).sort(ranks[mode]).slice(0,limit);
+    for (let i=0;i<list.length;i++) {
+      const b=list[i].actor;
+      api.arc(s,'bounce',o,b,q.id,i%2?1:-1);
+      if (slow) api.slow(b,.45,q.k);
+      damage(s,api,b,q.n,q.force);
+    }
+  }
+  function seeker(s,api,q) {
+    const v=q.v;
+    if (v<4) {
+      scatter(s,api,q,q.actor,[4,6,5,5][v],v<2?2:1,v);
+      return;
+    }
+    let from=q.actor;
+    const struck=new Set([from]);
+    for (let i=0;i<3;i++) {
+      const next=reach(s,api,from,3,from).sort(nearer).find(h=>!struck.has(h.actor));
+      if (!next) break;
+      const b=next.actor;
+      api.arc(s,'chain',from,b,q.id);
+      damage(s,api,b,q.n,q.force);
+      struck.add(b);
+      from=b;
+    }
+  }
+  const rails20=[
+    [[0],10,1], [[-90,90],5,1.5], [[-25,25],7,1.4],
+    [[-135,-45,45,135],4,1.2], [[180],0,2.8]
+  ];
+  function sweep(s,api,q,o,arms,len,width,skip,includeOrigin=false) {
+    const lines=arms.map(deg=>{
+      const angle=q.angle+deg*Math.PI/180;
+      ray(s,api,o,angle,len,q.id);
+      return stripLine(o,angle,len,width);
+    });
+    // 多臂交叠处仅一次伤害。双向扫描还包含位于原点截线上的敌人。
+    for (const b of s.actors) {
+      if (b===skip || !hostile(s,b)) continue;
+      const axis=includeOrigin && api.dist(o,b)<=width/2+eps;
+      if ((axis || lines.some(check=>check(b))) && visible(s,api,o,b)) damage(s,api,b,q.n,q.force);
+    }
+  }
+  function cutter(s,api,q) {
+    const [dirs,len,width]=rails20[q.v];
+    sweep(s,api,q,q.actor,dirs,len||api.dist(s.player,q.actor),width,q.actor,q.v===1||q.v===3);
+  }
+  function pulse(s,api,q,o,radius,skip,min=0,slow=0) {
+    ring(s,o,slow?'pulse':'break',radius,.24);
+    for (const {actor,d} of reach(s,api,o,radius,skip)) {
+      if (d+eps<min) continue;
+      if (slow) api.slow(actor,slow,q.k);
+      damage(s,api,actor,q.n,q.force);
+    }
+  }
+  function spreadArc(s,api,q,o,angle,span,len,skip) {
+    const half=span*Math.PI/360;
+    for (const offset of [-half,0,half]) ray(s,api,o,angle+offset,len,q.id);
+    for (const {actor} of reach(s,api,o,len,skip)) {
+      if (Math.cos(api.angle(o,actor)-angle)>=Math.cos(half)-eps) damage(s,api,actor,q.n,q.force);
+    }
+  }
+  function breaker(s,api,q) {
+    const a=q.actor;
+    if (q.v===0) pulse(s,api,q,a,2.4,a);
+    if (q.v===1) {
+      ring(s,a,'battery',1.5,.23);
+      pulse(s,api,q,a,3.5,a,1.5);
+    }
+    if (q.v===2) spreadArc(s,api,q,a,q.angle,80,5,a);
+    if (q.v===3) {
+      const lobes=[-1,1].map(i=>point(a,q.angle+i*Math.PI/2,1.8)).filter(o=>api.visible(s.map,a,o));
+      for (const o of lobes) ring(s,o,'break',2,.28);
+      for (const b of s.actors) {
+        if (b===a || !hostile(s,b)) continue;
+        if (lobes.some(o=>gap(s,api,o,b)<=2+eps&&api.visible(s.map,o,b)) && visible(s,api,a,b))
+          damage(s,api,b,q.n,q.force);
+      }
+    }
+    if (q.v===4) spreadArc(s,api,q,a,q.angle+Math.PI,100,4,a);
+  }
+  // 延迟项只携带当枪参数。重新选枪、同枪升阶均不能更改已发出的攻击。
+  function after(s,q,delay,radius=0) {
+    s.evolution.run.pending.push(Object.assign({},q,{delay,radius,delayMarker:delay}));
+  }
+  function lockOn(s,api,q) {
+    const a=q.actor;
+    if (!hostile(s,a) && q.v!==3) return;
+    if (q.v===2) api.slow(a,.35,q.k);
+    ring(s,a,q.v===2?'pulse':'battery',q.v===3?2:.52,.3);
+    for (const t of [[.35],[.15,.3],[.2,.4,.6],[.4],[.3]][q.v]) after(s,q,t);
+  }
+  function deploy(s,api,q) {
+    const rows=[[[.45,3]],[[.2,1],[.4,2],[.6,3]],[[.25,1.6],[.5,1.6],[.75,1.6],[1,1.6]],
+      [[.2,3],[.5,1.5]],[[.2,4],[.4,4]]][q.v];
+    ring(s,q,'battery',rows[0][1],rows[0][0]);
+    for (const [t,radius] of rows) after(s,q,t,radius);
+  }
+  function sentry(s,api,q) {
+    const p=s.player;
+    if (q.v===0) pulse(s,api,q,p,3.5);
+    if (q.v===1) spreadArc(s,api,q,p,p.a+Math.PI,180,5);
+    if (q.v===2) spreadArc(s,api,q,p,p.a,90,5);
+    if (q.v===3) {
+      ring(s,p,'battery',.9,.3);
+      after(s,q,.3,4);
+    }
+    if (q.v===4) scatter(s,api,q,p,5,1,0,true);
+  }
+  function release(s,api,q) {
+    if (q.form===5) {
+      pulse(s,api,q,s.player,q.radius);
+      return;
+    }
+    if (q.form===4) {
+      if (q.v===4) sweep(s,api,q,q,q.delayMarker===.2?[-90,90]:[0,180],4,1.4,null,true);
+      else pulse(s,api,q,q,q.radius,null,0,q.v===3?.4:0);
+      return;
+    }
+    const a=q.actor;
+    if (!s.actors.includes(a) || !api.visible(s.map,s.player,a) || !api.visible(s.map,q.start,a)) return;
+    if (q.v===3) {
+      pulse(s,api,q,a,2);
+    } else if (hostile(s,a)) {
+      if (q.v===4) scatter(s,api,q,a,4,3);
+      else {
+        api.arc(s,'bounce',s.player,a,q.id,q.delayMarker<.3?-1:1);
+        damage(s,api,a,q.n,q.force);
+      }
+    }
+  }
+  function aid(s,api,q,tracker) {
+    const p=s.player,a=q.actor;
+    if (q.v===1 && hostile(s,a)) {
+      api.slow(a,.65,1.1*q.k);
+      ring(s,a,'pulse',.62,.26);
+    }
+    if (q.v===2 && hostile(s,a) && a.kind!=='boss') {
+      const ready=tracker.jammed.get(a)||0;
+      if (ready<=s.time+eps) {
+        api.interrupt(a,.45*q.k);
+        tracker.jammed.set(a,s.time+2);
+        ring(s,a,'battery',.62,.25);
+      }
+    }
+    if (q.v<3 || !q.drained || s.time+eps<tracker.ready) return;
+    if (q.v===3 && p.hp<p.maxHp) {
+      api.heal(p,5*q.k);
+      tracker.ready=s.time+1;
+    } else if (q.v===4 && (p.armor||0)<50) {
+      p.armor=Math.min(50,(p.armor||0)+Math.round(4*q.k));
+      tracker.ready=s.time+1.2;
+    } else return;
+    api.arc(s,'mend',a,p,q.id);
+  }
+  function combo(s,api,q,tracker) {
+    const a=q.actor,p=s.player,last=tracker.last;
+    if (q.v===0) {
+      if (tracker.struck.get(a)%2===0) {
+        ring(s,a,'shatter',.6,.25);
+        damage(s,api,a,q.n,q.force);
+      } else ring(s,a,'battery',.36,.21);
+    }
+    if (q.v===1) {
+      ring(s,a,'battery',.55,.24);
+      if (last && a!==last.actor) pulse(s,api,q,last,2.5);
+    }
+    if (q.v===2 && tracker.count%3===0) pulse(s,api,q,a,2.8);
+    if (q.v===3 && tracker.count%4===0) {
+      const line=stripLine(p,p.a,10,2.4);
+      ray(s,api,p,p.a,10,q.id);
+      for (const b of s.actors)
+        if (line(b) && visible(s,api,p,b)) damage(s,api,b,q.n,q.force);
+    }
+    if (q.v!==4 || !last || a===last.actor || !api.visible(s.map,a,last)) return;
+    const length=api.dist(a,last);
+    if (length<eps) return;
+    const between=stripLine(a,api.angle(a,last),length,2);
+    api.arc(s,'chain',last,a,q.id);
+    for (const b of s.actors) {
+      if (b!==a && b!==last.actor && between(b) && visible(s,api,a,b) && api.visible(s.map,last,b))
+        damage(s,api,b,q.n,q.force);
+    }
+  }
+  function hunter(s,api,q) {
+    const a=q.actor;
+    if (q.v===2 && s.player.lastShot.zone==='head') {
+      pulse(s,api,q,a,3,a);
+      return;
+    }
+    if (q.v===1 && q.dist>=6-eps && hostile(s,a)) api.slow(a,.5,q.k);
+    if (q.v===0 && q.dist<=2.5+eps || q.v===1 && q.dist>=6-eps ||
+        q.v===3 && !reach(s,api,a,4,a).length || q.v===4 && q.low) {
+      ring(s,a,'shatter',.65,.21);
+      damage(s,api,a,q.n,q.force);
+    }
+  }
+  const planted=p=>!p.jump&&!(p.moving>.22);
+  function stance(s,api,q,tracker) {
+    const p=s.player,a=q.actor;
+    if (q.v===0 && p.moving>.22) scatter(s,api,q,a,4,2);
+    if (q.v===1 && p.jump>0) pulse(s,api,q,a,3);
+    if (q.v===2 && planted(p) && hostile(s,a)) {
+      api.slow(a,.35,.7*q.k);
+      damage(s,api,a,q.n,q.force);
+    }
+    if (q.v===3 && p.lastShot.empty) pulse(s,api,q,a,4);
+    if (q.v===4 && tracker.last && !!p.zoom!==tracker.last.zoom) {
+      api.arc(s,'chain',p,a,q.id);
+      damage(s,api,a,q.n,q.force);
+    }
+  }
+  const attacks=[seeker,cutter,breaker,lockOn,deploy,sentry,aid,combo,hunter,stance];
+  const tracers=['bounce','pierce','scatter','bounce','mend','thorns','chain','chain','pierce','scatter'];
+  // 命中奖励只乘本枪的进化附伤，治疗、控制时间和削盾仍只读实际进化阶。
+  function primed(p,a,dist,t) {
+    switch (p.weapon) {
+      case 'pistol':return t.struck.get(a)===1;
+      case 'sheriff':return p.lastShot.zone==='head';
+      case 'shorty':return dist<=3+eps;
+      case 'frenzy':return t.count%3===0;
+      case 'smg':return p.moving>.22;
+      case 'rifle':return dist>=4-eps && dist<=10+eps;
+      case 'mg':return t.last && t.last.actor!==a;
+      case 'hmg':return planted(p);
+      case 'sniper':return dist>=8-eps;
+    }
+  }
+  function pattern(s,api,row,a,k) {
+    const r=s.evolution.run,p=s.player,{id,form,model:v,base,side,bonus}=row;
+    const t=r.patterns[id]||(r.patterns[id]={count:0,last:null,struck:new Map(),jammed:new Map(),ready:0});
+    t.count++;
+    t.struck.set(a,(t.struck.get(a)||0)+1);
+    const dist=gap(s,api,p,a),charged=primed(p,a,dist,t);
+    const force=k*(charged?1+bonus/100:1),before=a.hp;
+    const q={type:'pattern',id,form,v,x:a.x,y:a.y,k,actor:a,n:side,force,dist,start:pos(p),
+      angle:api.angle(p,a),low:a.hp<=.4*a.maxHp+eps};
+    const pierce=form===6 && !v && a.shield>0;
+    if (pierce) strip(a,k);
+    api.arc(s,tracers[form],p,a,id,v%2?1:-1);
+    if (charged) ring(s,a,'shatter',.39,.16);
+    damage(s,api,a,base+(pierce?side:0),force);
+    q.drained=a.hp<before;
+    attacks[form](s,api,q,t);
+    t.last={actor:a,x:a.x,y:a.y,zoom:!!p.zoom};
+  }
   function every(r,field,count) {
     r[field]=(r[field]+1)%count;
     return !r[field];
@@ -564,6 +948,10 @@
     if (!k || (p.lastShot.id!=null && p.lastShot.id!==a.id) ||
         !s.actors.includes(a) || !api.visible(s.map,p,a)) return;
     r.hit=p.lastShot;
+    if (i>=3) {
+      pattern(s,api,paths[p.weapon][i],a,k);
+      return;
+    }
     switch (p.weapon) {
       case 'pistol':
         if (i===0) stingers(s,api,a,k);
@@ -649,6 +1037,7 @@
   function resolve(s,api,q) {
     const k=q.k;
     switch (q.type) {
+      case 'pattern': release(s,api,q); break;
       case 'cross': iceCross(s,api,q); break;
       case 'bee': hunt(s,api,q.lane,k); break;
       case 'blade': blade(s,api,q,k,true); break;
@@ -694,5 +1083,5 @@
       if (w.radius>=4.5-eps) r.waves.splice(i,1);
     }
   }
-  window.Evolution={recipes,paths,init,begin,end,route,stage,recipe,choose,has,sync,hit,fire,rocket,tick};
+  window.Evolution={recipes,paths,families,init,begin,end,route,stage,recipe,choose,has,sync,hit,fire,rocket,tick};
 }());

@@ -24,7 +24,10 @@
     sniper:[snow,coal,horn],rocket:[horn,snow,bog]
   };
   const supported=id=>Object.prototype.hasOwnProperty.call(kits,id);
-  const index=n=>n===1||n===2?n:0;
+  const pigments={queen:bee,rhino:horn,bear:coal,wolf:volt,frog:bog,owl:snow};
+  const design=(id,n)=>window.Evolution&&window.Evolution.paths[id]&&window.Evolution.paths[id][n];
+  const index=(id,n)=>n===1||n===2||Number.isInteger(n)&&n>2&&design(id,n)?n:0;
+  const pigment=(id,n)=>n<3?kits[id][n]:pigments[design(id,n).relic];
   const tier=n=>n===1||n===2||n===3?n:0;
 
   // 整数扫描线保持所有轮廓不透明。镜像只使用整数平移与翻转。
@@ -514,13 +517,154 @@
       }
     }
   }
+  // 侧视图把枪托、弹仓、瞄具、枪口放在互不遮盖的轮廓带上。枪型决定握把和供弹方式，
+  // 十类战术共用辨识物，同组五条路线再分别使用锥口、双管、制退器、涡轮或开叉导轨。
+  function crest(d,x,y,c,kind) {
+    const {r,b,l,p}=d;
+    if(kind===0){
+      p(ink,x-6,y,x-10,y-7,x-4,y-7,x,y-4,x+4,y-9,x+9,y-9,x+6,y-1);
+      p(c.face,x-5,y-1,x-7,y-6,x-4,y-6,x,y-2,x+5,y-8,x+7,y-8,x+5,y-1);
+      l(c.edge,x+1,y-3,x+5,y-7);b(ink,x-3,y-5,7,6,2);r(c.glow,x-2,y-3,5,2);
+    }else if(kind===1){
+      p(ink,x-7,y,x+3,y-11,x+8,y-11,x+6,y-3,x+1,y+1);
+      p(steel,x-4,y-1,x+3,y-9,x+6,y-9,x+5,y-4,x,y);
+      l(white,x-3,y-1,x+5,y-9);l(c.edge,x+1,y-2,x+3,y-4);
+    }else if(kind===2){
+      for(const j of [-1,0,1]){
+        const u=x+j*5,t=y-10+Math.abs(j)*3;
+        b(ink,u-3,t,7,y-t+1,2);r(c.face,u-2,t+2,4,y-t-2);
+        r(white,u-1,t+1,2);r(c.shade,u-2,t+4,4);r(c.edge,u-1,t+2,1,2);
+      }
+    }else if(kind===3){
+      cog(d,x,y-4,c,6);r(white,x-1,y-6,2,4);r(c.glow,x,y-4,3,2);
+      r(ink,x-2,y-11,5,2);
+    }else if(kind===4){
+      b(ink,x-6,y-4,13,5);r(c.face,x-5,y-3,10,2);
+      l(ink,x-6,y-10,x+1,y-3,3);l(ink,x+4,y-10,x-2,y-3,3);
+      l(c.edge,x-5,y-9,x+1,y-3);l(c.glow,x+5,y-9,x-1,y-3);
+      b(ink,x-2,y-7,5,5);r(white,x-1,y-6,3,2);
+    }else if(kind===5){
+      p(ink,x-8,y-7,x,y-10,x+7,y-7,x+5,y+1,x-6,y+1);
+      p(c.face,x-6,y-6,x,y-8,x+5,y-6,x+4,y,x-5,y);
+      l(c.edge,x-5,y-6,x,y-8);r(ink,x-4,y-5,8,3);r(c.glow,x-3,y-4,6);
+    }else if(kind===6){
+      b(ink,x-5,y-8,11,10,2);r(ink,x-2,y-11,5,5);
+      b(c.face,x-4,y-7,9,7);r(white,x-1,y-6,3,6);r(white,x-3,y-4,7,2);
+      r(c.glow,x-1,y-10,3,2);
+    }else if(kind===7){
+      b(ink,x-8,y-6,17,6);r(c.shade,x-7,y-5,15,4);
+      for(let j=-6;j<=6;j+=4){
+        b(ink,x+j-1,y-8,4,9);r(c.edge,x+j,y-7,2,5);r(white,x+j,y-7);
+      }
+    }else if(kind===8){
+      b(ink,x-9,y-7,16,6);r(c.shade,x-8,y-6,13,3);r(c.edge,x-8,y-6,13);
+      b(ink,x+3,y-9,6,10);r(c.face,x+4,y-8,3,7);r(c.glow,x+6,y-7,2,5);
+      r(ink,x-5,y-3,8,4);r(steel,x-3,y-3,3,2);
+    }else{
+      for(let j=-5;j<=5;j+=5){
+        const h=y-9+Math.round(j/2);
+        p(ink,x+j,y,x+j-4,h,x+j+1,h+2,x+j+6,y);
+        p(c.face,x+j,y-1,x+j-2,h+2,x+j+1,h+4,x+j+3,y-1);
+        r(c.edge,x+j-1,h+3,2,2);
+      }
+    }
+  }
+  function muzzleIcon(d,c,v) {
+    const {r,b,p,l}=d;
+    if(v===0){
+      p(ink,22,9,32,14,32,16,22,22);
+      p(c.shade,23,11,31,15,23,20);p(c.face,23,11,31,15,23,16);l(white,23,11,28,14);
+      r(ink,24,14,4,3);r(c.glow,24,15,4);
+    }else if(v===1){
+      for(const y of [8,17]){
+        b(ink,21,y,11,6);r(c.face,22,y+1,8,3);r(c.edge,23,y+1,6);
+        r(ink,27,y+1,1,4);r(c.glow,30,y+2,1,2);
+      }
+    }else if(v===2){
+      b(ink,23,8,9,14,2);r(c.shade,24,10,7,10);r(c.face,24,9,6,9);r(c.edge,24,9,5);
+      for(const y of [11,14,17]){r(ink,26,y,5,2);r(c.glow,29,y,2);}
+    }else if(v===3){
+      cog(d,25,15,c,6);b(ink,23,13,5,5);r(c.glow,24,14,3,3);r(white,24,14);
+      for(const x of [24,27])r(ink,x,7,2,3);
+    }else{
+      p(ink,20,12,31,6,31,11,26,15,31,20,31,25,20,18);
+      l(c.face,22,13,28,9,2);l(c.edge,22,13,29,9);
+      l(c.face,22,16,29,21,2);l(c.edge,22,16,29,21);r(ink,23,14,9,3);r(c.glow,24,15,7);
+    }
+  }
+  function profile(d,id,c,row,stage) {
+    const {r,b,l,p}=d,v=row.model;
+    const face=stage===1?steel:c.face,edge=stage===1?sky:c.edge;
+    const small=id==='pistol'||id==='sheriff'||id==='shorty'||id==='frenzy';
+    if(small)grip(d,id==='pistol'?7:6,18,face,dark);
+    else stock(d,face,edge);
+    if(id==='rifle'||id==='frenzy'){
+      const x=id==='rifle'?14:12;
+      p(ink,x,17,x+6,17,x+11,28,x+4,30);l(face,x+2,19,x+6,27,3);l(edge,x+2,20,x+5,27);
+    }else if(id==='mg'){
+      cog(d,15,24,c,7);r(gold,12,23,7,2);r(white,14,23,2);
+    }else if(id==='hmg'){
+      for(let x=9;x<23;x+=4){
+        b(ink,x-2,18,6,12);r(gold,x,21,2,7);r(white,x,21,1,4);r(rust,x,27,2,2);
+      }
+    }else if(id==='smg'){
+      b(ink,13,19,8,12);r(navy,14,20,6,9);r(face,14,23,6,4);r(edge,15,23,2,3);
+    }else if(id==='sniper'){
+      l(ink,18,19,14,29,2);l(ink,18,19,21,29,2);l(steel,18,19,21,27);
+    }else if(id==='shorty'){
+      b(ink,11,17,12,8);r(navy,11,20,11,4);r(edge,13,21,9);
+    }
+    if(stage>1){
+      // 下护木先装上独立供能件，终阶展开过载散热片。
+      b(ink,22,20,8,9,2);r(c.face,23,21,6,6);r(c.edge,24,22,4,2);
+      r(ink,24,25,4);r(white,24,22,2);
+      if(stage===3){
+        p(ink,19,21,27,23,31,31,24,29,21,31);
+        l(c.face,22,23,26,27,2);l(c.edge,23,23,27,27);
+        b(ink,0,6,7,12);r(c.face,1,7,4,8);r(c.edge,1,7,3);r(white,1,8,1,3);
+      }
+    }
+    const left=small?2:5;
+    b(ink,left,11,26-left,10,2);r(navy,left+2,12,21-left,7);
+    r(face,left+1,12,21-left,5);r(edge,left+2,12,19-left);r(white,left+2,12,4);
+    if(id==='shorty'||id==='hmg')r(ink,11,16,13,2);
+    if(id==='sniper'){r(ink,19,11,8,3);r(edge,20,12,7);}
+    r(ink,8,14,12,4);r(c.glow,9,15,10,2);
+    for(let j=0;j<stage;j++)r(ink,11+3*j,14,1,4);
+    crest(d,12,12,c,row.form);
+    muzzleIcon(d,c,v);
+    if(id==='sheriff'){
+      cog(d,9,17,c,6);
+      for(const [x,y] of [[7,15],[10,15],[8,18]])r(gold,x,y,2,2);
+    }else if(id==='shorty'){
+      b(ink,3,11,18,11);r(face,4,12,15,3);r(edge,4,12,14);r(c.shade,4,17,15,3);
+      r(c.glow,5,17,10);for(const y of [12,17])r(white,16,y,3,2);
+    }else if(id==='mg'||id==='hmg'){
+      for(const x of [7,11,15,19]){
+        b(ink,x-1,13,5,8);r(gold,x,14,3,5);r(white,x,14,2,2);r(rust,x,18,3);
+      }
+    }else if(id==='sniper'){
+      r(ink,6,13,17,6);r(c.shade,7,14,16,3);r(c.glow,8,14,14);
+      b(ink,5,12,6,7);r(c.edge,6,13,3,5);r(white,6,13,2,2);
+    }else if(id==='smg'||id==='rifle'){
+      for(let i=0;i<3;i++){
+        const x=8+4*i;
+        l(ink,x+2,13,x,17,2);r(c.glow,x,16,2,2);
+      }
+      if(id==='smg')r(ink,19,15,2,6);
+    }else{
+      r(ink,6,15,2,5);r(white,6,16);
+      for(let j=0;j<stage;j++)r(c.glow,10+j*3,19,2);
+    }
+  }
   function icon(id,route=0,stage=3) {
     if(!supported(id)||!tier(stage))return Art.icon(id);
-    route=index(route);
+    route=index(id,route);
     const key=id+route+stage;
     if(!icons[key]){
-      const d=sheet(32),c=kits[id][route];
-      if(!route&&stage===3&&side[id])side[id](d);
+      const d=sheet(32),c=pigment(id,route);
+      if(route>2)profile(d,id,c,design(id,route),stage);
+      else if(!route&&stage===3&&side[id])side[id](d);
       else if(stage===1)ionIcon(d,id,c);
       else if(id==='knife')knifeIcon(d,c,stage===3);
       else if(id==='rocket')rocketIcon(d,c,stage===3);
@@ -1537,6 +1681,274 @@
     for(const t of [-4,4])r(jade,u+t-1,v-10,3,2);
     meter(d,u,v+10,n,bog);
   }
+  // 近端两个挂点在开镜时向外分开，保证中央视野。战术机关在右，五类前机件在左。
+  const receiver={pistol:14,sheriff:19,shorty:25,frenzy:16,smg:18,rifle:19,mg:22,hmg:23,sniper:19};
+  function bracket(q,id,stage) {
+    const w=receiver[id],left=q.u-w-4-stage*2;
+    // 腰射时左侧机件高出护木；举枪经过准星前平滑压到视线下方。
+    const rise=clamp((left-139)/20),high=84-stage*2;
+    return {w,left,y:round(100+(high-100)*rise),
+      x:Math.max(144,Math.min(224,q.u+w+stage*2+(id==='sheriff'?9:0))),z:q.v-8-stage*5};
+  }
+  function rotor(d,x,y,c,theta,n) {
+    const {p,l,b}=d;
+    for(let k=0;k<n;k++){
+      const a=theta+k*Math.PI*2/n;
+      const xy=(t,u)=>[round(x+t*Math.cos(a)-u*Math.sin(a)),round(y+t*Math.sin(a)+u*Math.cos(a))];
+      p(ink,...xy(1,-3),...xy(12,-5),...xy(15,2),...xy(4,5));
+      p(c.face,...xy(3,-1),...xy(11,-3),...xy(13,1),...xy(3,3));
+      l(c.edge,...xy(5,-1),...xy(10,-3));l(white,...xy(10,-1),...xy(11,1));
+    }
+    b(ink,x-5,y-5,11,11,3);b(c.edge,x-3,y-3,7,7,2);rivet(d,x,y);
+  }
+  function rivet(d,x,y) {
+    d.b(ink,x-2,y-2,5,5);
+    d.r(steel,x-1,y-1,3,3);
+    d.r(white,x-1,y-1,2);
+  }
+  function gadget(d,x,y,c,form) {
+    const {r,l,b,p,pair}=d;
+    if(form===0){
+      // 追踪蜂翼。中间的小镜头负责标记旁敌。
+      pair(x,()=>{
+        p(ink,x,y+1,x+3,y-14,x+14,y-20,x+12,y-6,x+5,y+1);
+        p(c.face,x+2,y-2,x+5,y-13,x+12,y-17,x+10,y-7);
+        l(c.edge,x+4,y-5,x+10,y-14,2);l(white,x+5,y-11,x+10,y-15);
+        b(ink,x+6,y+1,8,12,3);r(c.shade,x+7,y+3,5,8);r(c.edge,x+8,y+3,4,4);
+      });
+      eye(d,x,y,c,6);r(c.glow,x-2,y+9,5,2);
+    }else if(form===1){
+      // 锻造矛尖和双刃倒刺。
+      p(ink,x-13,y+9,x-8,y-9,x-4,y-5,x+9,y-24,x+12,y-4,x+8,y+1,x+14,y-1,x+6,y+13);
+      p(steel,x-10,y+8,x-7,y-5,x-4,y-2,x+8,y-18,x+10,y-4,x+3,y+5,x+10,y+2,x+4,y+11);
+      p(ice,x-7,y+7,x+8,y-18,x+5,y-5,x-2,y+8);
+      l(white,x-6,y+5,x+7,y-15);l(c.glow,x+2,y+1,x+7,y-7,2);
+      l(ink,x-8,y+4,x+5,y+8,6);l(c.face,x-7,y+5,x+6,y+9,3);rivet(d,x,y+8);
+    }else if(form===2){
+      // 三联发射巢，弹头高低错开。
+      for(const col of [-1,1,0]){
+        const u=x+col*9,v=y+(col?0:-7);
+        cap(d,u,v,6,13,steel,navy,sky,4);
+        b(ink,u-4,v-8,9,14,2);r(c.shade,u-3,v-7,7,11);
+        r(c.face,u-2,v-6,5,8);r(c.glow,u-2,v-6,5,3);r(white,u-1,v-6,2,2);
+        r(ink,u-4,v+6,9,2);r(c.edge,u-3,v+9,6);
+      }
+    }else if(form===3){
+      // 发条计时器，圆盘上保留两根可辨的指针。
+      b(ink,x-4,y-19,9,8,2);r(c.face,x-2,y-17,5,5);r(c.edge,x-2,y-17,5);
+      l(ink,x-12,y-13,x-7,y-8,5);l(steel,x-11,y-12,x-6,y-7,2);
+      cog(d,x,y,c,14);
+      for(let j=0;j<8;j++){
+        const a=j*Math.PI/4;
+        r(j%2?c.edge:white,x+9*Math.cos(a)-1,y+9*Math.sin(a)-1,2,2);
+      }
+      l(c.glow,x,y,x-4,y-6,2);l(white,x,y,x+6,y-3,2);rivet(d,x,y);
+    }else if(form===4){
+      cog(d,x,y,c,10);
+      r(ink,x-1,y+11,3,8);r(c.edge,x,y+12,1,5);
+    }else if(form===5){
+      // 整块盾面与视窗。
+      p(ink,x-14,y-11,x,y-17,x+14,y-11,x+12,y+7,x,y+17,x-12,y+7);
+      p(c.shade,x-12,y-10,x,y-15,x+12,y-10,x+10,y+5,x,y+14,x-10,y+5);
+      p(c.face,x-11,y-8,x,y-14,x+10,y-9,x+8,y+3,x,y+11,x-9,y+3);
+      p(c.edge,x-10,y-7,x,y-13,x,y+9,x-8,y+3);l(white,x-9,y-8,x-1,y-12,2);
+      b(ink,x-9,y-5,19,8,2);r(c.glow,x-7,y-3,15,3);r(white,x-6,y-3,7);
+      rivet(d,x,y+6);
+    }else if(form===6){
+      // 急救电池。十字与两侧接脚相连。
+      cap(d,x,y,10,13,c.face,c.shade,c.edge,5);
+      b(ink,x-4,y-18,9,7);r(c.glow,x-2,y-16,5,3);
+      for(const sign of [-1,1]){
+        b(ink,x+sign*11-2,y-5,6,15,2);r(steel,x+sign*11,y-3,3,11);r(white,x+sign*11,y-3,2,3);
+      }
+      r(ink,x-4,y-9,9,17);r(ink,x-8,y-5,17,9);
+      r(white,x-2,y-7,5,13);r(white,x-6,y-3,13,5);r(c.glow,x-4,y-2,9,3);
+    }else if(form===7){
+      for(let i=0;i<3;i++){
+        const u=x-10+i*9;
+        cap(d,u,y,5,11,steel,dark,ice,3);
+        for(let j=-7;j<8;j+=4){
+          l(ink,u-3,y+j,u+1,y+j-2,3);
+          l(c.face,u-3,y+j,u+1,y+j-2,2);r(c.edge,u-2,y+j,3);
+        }
+        r(c.glow,u-1,y-10,3,2);
+      }
+      bolt(d,x,y,9);
+    }else if(form===8){
+      b(ink,x-13,y-14,25,27,6);b(c.shade,x-11,y-12,21,23,5);
+      b(ink,x-15,y-5,31,11,3);r(steel,x-13,y-3,27,6);
+      eye(d,x,y,c,9);l(white,x-6,y-2,x-2,y-6,2);
+      r(ink,x-4,y-17,9,5);r(c.edge,x-3,y-16,7,2);
+    }else{
+      // 三枚朝后的推进翼。
+      for(let i=0;i<3;i++){
+        const v=y-12+i*9;
+        p(ink,x-13,v+5,x+15,v-10,x+9,v+5,x-7,v+12);
+        p(c.face,x-9,v+5,x+11,v-6,x+7,v+4,x-5,v+9);
+        l(c.edge,x-6,v+4,x+10,v-5,2);l(white,x+2,v-1,x+9,v-5);
+        l(c.shade,x-5,v+7,x+5,v+2,2);
+      }
+    }
+  }
+  function muzzleRig(d,x,y,c,v) {
+    const {p,r,l,b}=d;
+    if(v===0){
+      p(ink,x-13,y-18,x+7,y-4,x+10,y+12,x-6,y+5);
+      p(c.shade,x-10,y-13,x+5,y-3,x+7,y+9,x-4,y+3);
+      p(c.face,x-10,y-13,x+5,y-3,x+7,y+7,x-4,y);
+      l(white,x-9,y-12,x+4,y-3);l(c.edge,x-5,y-5,x+1,y,2);
+      l(ink,x-7,y+2,x+2,y+7,5);l(c.glow,x-6,y+3,x+2,y+8,2);
+    }else if(v===1){
+      for(const i of [-1,1]){
+        const u=x+i*6;
+        cap(d,u,y,5,13,c.face,c.shade,c.edge,3);
+        r(ink,u-3,y-9,7,15);r(c.glow,u-1,y-8,3,12);
+        r(white,u-1,y-7,2,5);r(steel,u-2,y+7,5,2);
+      }
+    }else if(v===2){
+      cap(d,x,y,12,11,c.face,c.shade,c.edge,3);
+      for(let i=0;i<3;i++){
+        const v=y-7+i*5;
+        b(ink,x-10,v,19,5);r(steel,x-8,v+1,14,3);r(c.glow,x-8,v+1,9,2);
+        r(white,x-8,v+1,4);
+      }
+      r(ink,x-12,y-7,2,15);r(c.edge,x-11,y-6,1,13);
+    }else if(v===3){
+      cog(d,x,y,c,13);
+    }else{
+      cap(d,x,y,6,8,c.face,dark,c.edge,3);
+      for(let j=0;j<2;j++){
+        const flip=j?-1:1;
+        p(ink,x+8,y+5*flip,x-6,y+3*flip,x-15,y+18*flip,x+4,y+13*flip);
+        p(c.face,x+6,y+7*flip,x-5,y+5*flip,x-11,y+15*flip,x+3,y+11*flip);
+        l(c.edge,x-9,y+13*flip,x,y+8*flip,2);r(white,x-6,y+11*flip,2);
+      }
+      b(ink,x-12,y-3,20,7,2);r(c.glow,x-10,y-1,17,3);r(white,x-8,y-1,10);
+    }
+  }
+  function casing(d,id,q,n,c,stage) {
+    const {u,v}=q,{b,r,p,l,pair}=d,w=receiver[id];
+    const light=stage===1?sky:c.edge,face=stage===1?steel:c.face;
+    if(id==='sheriff'){
+      cylinder(d,u,v,n,c);
+      if(stage>1)cap(d,u,v-20,8,4,face,c.shade,light,2);
+      return;
+    }
+    if(id==='shorty'){
+      twoCaps(d,q,n,c);
+      if(stage>1)jewel(d,u,v-13,c.face,c.edge,5);
+      return;
+    }
+    port(d,u,v,c,w,13);
+    if(id==='sniper'){
+      lens(d,q,c);
+      if(stage>1){
+        b(ink,u-12,v+4,26,9,2);r(c.glow,u-9,v+6,19,3);r(white,u-9,v+6,8);
+      }
+      return;
+    }
+    if(id==='pistol'){
+      b(ink,u-9,v-18,19,10,2);r(face,u-7,v-16,15,6);
+      r(ink,u-3,v-18,7,7);r(c.glow,u-1,v-15,3,3);
+    }
+    if(id==='frenzy'){
+      pair(u,()=>{
+        p(ink,u+2,v-10,u+13,v-25,u+16,v-8);
+        p(face,u+5,v-11,u+12,v-20,u+14,v-10);
+        l(c.glow,u+7,v-11,u+12,v-18);
+      });
+      for(let i=0;i<4;i++)l(c.edge,u-11+i*6,v-4,u-7+i*6,v+4,2);
+    }else if(id==='mg'||id==='hmg'){
+      const count=id==='mg'?3:4;
+      for(let i=0;i<count;i++){
+        const x=u-(count-1)*4+8*i;
+        cap(d,x,v-4,5,id==='mg'?10:13,face,c.shade,light,3);
+        r(ink,x-3,v-9,7,12);r(c.glow,x-2,v-8,4,9);r(white,x-2,v-8,2,5);
+      }
+      b(ink,u-15,v+6,31,8,2);r(steel,u-13,v+8,27,3);r(c.edge,u-9,v+8,16);
+    }else if(id==='smg'){
+      b(ink,u-13,v-19,27,12,3);r(navy,u-11,v-17,23,8);
+      for(let j=-1;j<2;j++)r(c.glow,u+8*j-2,v-15,5,4);
+      for(let j=0;j<5;j++)r(j%2?c.glow:c.face,u-11+j*5,v-4,3,9);
+    }else if(id==='rifle'){
+      cap(d,u,v-13,14,9,navy,dark,light,5);
+      b(ink,u-11,v-19,23,12,3);r(c.glow,u-9,v-14,6,2);r(c.glow,u+4,v-14,6,2);
+      r(white,u-1,v-17,3,6);r(c.edge,u-3,v-15,7,2);
+      for(let j=0;j<2;j++){
+        const y=v+2+j*5;
+        l(face,u-7,y+2,u,y-2,2);l(face,u,y-2,u+7,y+2,2);
+      }
+    }
+    if(stage===3)badge(d,u,v+1,c);
+    else if(id==='pistol'||id==='rifle')jewel(d,u,v+1,face,c.glow,4);
+  }
+  function customArm(d,id,q,n,c,row,stage) {
+    const {u,v}=q,{r,l,b,p,pair}=d;
+    const {x,y,z,w,left}=bracket(q,id,stage);
+    const frame=stage===1?{face:steel,shade:navy,edge:ice,glow:c.edge}:c;
+    skeleton(d,id,q,frame);
+    // 二阶打开下方装甲。终阶从右侧机构到枪管形成完整回路和可折叠的副翼。
+    if(stage>1){
+      pair(u,()=>{
+        const t=u+w+5;
+        p(ink,u+w-6,v-4,t+6,v-2,t+10,v+13,t-1,v+20,u+w-8,v+10);
+        p(c.shade,u+w-4,v-2,t+5,v,t+7,v+12,t,v+16,u+w-6,v+9);
+        l(c.edge,u+w,v+2,t+1,v+12,3);l(white,u+w,v+2,t,v+9);
+      });
+    }
+    if(stage===3){
+      const a=round(q.x+(u-q.x)*.36),h=round(q.y+(v-q.y)*.36);
+      if(q.a<.75){
+        l(ink,a-6,h+4,left,y+5,6);l(c.face,a-5,h+5,left,y+6,4);
+        l(c.glow,a-4,h+5,left,y+6,2);
+      }
+      pair(u,()=>{
+        const m=u+w+3;
+        p(ink,m-11,v+2,m-3,v-19,m+11,v-27,m+9,v-8,m+18,v-10,m+12,v+7,m,v+13);
+        p(c.shade,m-8,v+1,m-2,v-17,m+9,v-23,m+6,v-5,m+14,v-7,m+10,v+5,m,v+11);
+        l(c.face,m-4,v+3,m+7,v-18,3);l(c.edge,m-2,v-2,m+7,v-20);
+        l(white,m+2,v-14,m+7,v-19);l(c.glow,m+1,v+8,m+10,v-4,2);
+      });
+    }
+    for(const [rx,ry] of [[left,y],[x,z]]){
+      l(ink,u-3,v-5,rx-3,ry-2,10);l(steel,u,v-3,rx-1,ry,6);
+      l(c.edge,u,v-3,rx,ry,2);rivet(d,rx,ry);
+    }
+    casing(d,id,q,n,c,stage);
+    muzzleRig(d,left,y,c,row.model);
+    gadget(d,x,z,c,row.form);
+    if(stage===3){
+      b(ink,u-10,v+11,21,6,2);
+      for(const t of [-1,0,1])r(c.glow,u+t*6-2,v+13,5,2);
+    }
+  }
+  // 活动件独立叠在固定枪身上，射击驱动棘轮、转子、脉冲灯；不会按每一帧分配枪身缓存。
+  function movingParts(id,q,row,stage,dx,dy,kick,ammo) {
+    const c=pigment(id,row.route),{x,z,y,left}=bracket(q,id,stage),{r,l,b}=out;
+    const t=x+dx,v=z+dy,m=left+dx,h=y+dy;
+    const step=Math.floor(kick*6),turn=(ammo||0)%6*Math.PI/3+kick*1.2;
+    if(row.form===3){
+      l(ink,t-1,v-1,t+8*Math.cos(turn)-1,v+8*Math.sin(turn)-1,3);
+      l(c.glow,t,v,t+8*Math.cos(turn),v+8*Math.sin(turn));
+    }
+    if(row.form===4)rotor(out,t,v,c,turn,4);
+    if(row.model===3)rotor(out,m,h,c,-turn,3);
+    if(!step)return;
+    const pulse=step>3?white:c.glow;
+    if(row.form===0||row.form===8){
+      b(c.glow,t-4,v-4,9,9,3);r(pulse,t-1,v-3,3,7);
+    }else if(row.form===2||row.form===7){
+      const at=t+9*(((ammo||0)+step)%3-1);
+      out.glint(at,v-8,pulse,4);
+    }else if(row.form===9){
+      for(const i of [-1,0,1])l(pulse,t+5,v+i*9,t+10+step,v-4+i*9,2);
+    }else if(row.form!==3&&row.form!==4){
+      out.glint(t+3,v-3,pulse,step+1);
+    }
+    if(row.model!==3){
+      for(let j=0;j<3;j++)r(j<step?pulse:c.face,m-6+j*5,h+5-step,3,2);
+    }
+  }
   const finalArms={
     pistol:[queen,arcPistol,heartPistol],sheriff:[verdict,hammer,warrant],shorty:[furnace,ram,tide],
     frenzy:[wolf,skull,drum],smg:[marsh,needles,quake],rifle:[spear,twinRail,briar],
@@ -1647,7 +2059,7 @@
     r(gold,x+8,y+7,10,3);for(const a of [7,13])l(rust,x+a,y+10,x+a+3,y+13,2);
     l(ink,x-3,y+6,x+5,y+14,5);l(orange,x-2,y+7,x+6,y+15,3);
   }
-  // 99 组外观不预生成。姿势和弹匣分别复用固定数量的透明画布，后坐、装填时钟不进入键。
+  // 外观按需绘制。姿势和弹匣分别复用固定数量的透明画布，后坐、装填时钟不进入键。
   function take(cache,key,limit,w,h) {
     let d;
     if(cache.size===limit){
@@ -1664,8 +2076,9 @@
   function layer(id,q,n,f,route,stage,released) {
     const key=id+route+stage+'/'+(q?q.a:f)+'/'+n+(released?'/free':'');
     if(layers.has(key))return layers.get(key).canvas;
-    const d=take(layers,key,48,240,145),c=kits[id][route];
-    if(id==='knife'){
+    const d=take(layers,key,48,240,145),c=pigment(id,route);
+    if(route>2)customArm(d,id,q,n,c,design(id,route),stage);
+    else if(id==='knife'){
       if(classic(id,route,stage))moon(d,f);
       else slash(d,f,c,stage);
     }else if(stage===1)fitted(d,id,q,n,c,released);
@@ -1757,7 +2170,7 @@
     if(!clips.has(key)){
       const d=take(clips,key,16,96,100);
       if(classic(id,route,stage))cartridges(d,48,9,id,n);
-      else reloadPart(d,id,n,kits[id][route],stage);
+      else reloadPart(d,id,n,pigment(id,route),stage);
     }
     const x=round(58+111*phase),y=round(143-load*53);
     out.ctx.drawImage(clips.get(key).canvas,x-48,y-9);
@@ -1810,11 +2223,22 @@
     }
   }
   // 开镜时从枪管两侧向外展开，中间留给准星。每种能源有独立的喷射轮廓。
-  function burst(id,q,x,y,n,c,stage) {
+  function burst(id,q,x,y,n,c,stage,custom=false) {
     const {p,r,l,b,glint}=out;
-    if(id==='shorty'&&stage!==1)x+=n>0?9:-9;
+    if(id==='shorty'&&(stage!==1||custom))x+=n>0?9:-9;
     const heavy=id==='rocket'||id==='hmg'||id==='sniper',size=8+stage*2+(heavy?5:0);
     const center=q.a>=.25;
+    if(custom){
+      const t=Math.max(138,x+9),h=y-20-stage*2;
+      l(c.face,Math.max(133,x+3),y-6,t,h,3);l(c.glow,t-4,h+8,t,h,2);
+      glint(t,h,c.edge,5);r(white,t-1,h-1,3,3);
+      if(center)glint(Math.min(105,x-15),h+3,c.glow,4);
+      else {
+        const u=Math.max(132,x-12);
+        l(c.face,u,h-3,x,y-3,3);l(c.glow,u+1,h-3,x,y-6,2);
+        glint(u,h-3,c.edge,4);
+      }
+    }
     for(const k of [-1,1]){
       // 移枪朝向中心的中间几帧，左侧火花从准星左边升起。
       const base=center?(k<0?Math.min(x,116):Math.max(x,124)):x;
@@ -1846,7 +2270,7 @@
   }
   function weapon(id,phase,recoil,aim,ammo,reserve,route=0,stage=3) {
     if(!supported(id)||!tier(stage))return Art.weapon(id,phase,recoil,aim,ammo,reserve);
-    route=index(route);
+    route=index(id,route);
     const ctx=out.ctx,kick=clamp(recoil);
     ctx.clearRect(0,0,240,135);
     if(id==='knife'){
@@ -1860,18 +2284,35 @@
     const n=phase>.72?filled:phase>.26?0:now;
     // 移枪靠近中线时先下压两格，让枪口和两侧装甲从准星下方经过。
     const dx=round(kick*4*(1-a)+load*10);
-    const dy=stage===1?round(-kick*6+load*22):round(-kick*(q.kick*(1-a)+3*a)+load*22+2*Math.sin(Math.PI*a));
+    const fitted=route<3&&stage===1;
+    const dy=fitted?round(-kick*6+load*22):round(-kick*(q.kick*(1-a)+3*a)+load*22+2*Math.sin(Math.PI*a));
     if(kick>.42&&!phase){
-      if(stage===1){
+      if(fitted){
         // 一阶复用基础枪的瞄准姿势，出焰点也跟随基础枪，双管按消耗的弹位切换。
         const tip=Art.muzzlePoint(id,a,dx,dy+round(a*6),now);
         burst(id,q,tip.x,tip.y,now,kits[id][route],stage);
       }else if(classic(id,route,stage))muzzle(id,q.x+dx,q.y+dy,now,a);
-      else burst(id,q,q.x+dx,q.y+dy,now,kits[id][route],stage);
+      else burst(id,q,q.x+dx,q.y+dy,now,pigment(id,route),stage,route>2);
     }
-    ctx.drawImage(layer(id,q,n,0,route,stage,stage===1&&load>.15),dx,dy);
+    ctx.drawImage(layer(id,q,n,0,route,stage,fitted&&load>.15),dx,dy);
+    if(route>2)movingParts(id,q,design(id,route),stage,dx,dy,kick,ammo);
     if(load>.15)refill(id,phase,load,phase<.24?0:filled,route,stage);
     return out.canvas;
   }
-  window.EvoArt={icon,weapon};
+  function muzzlePoint(id,ads,kick,ammo,route=0,stage=3) {
+    const a=round(clamp(ads)*8)/8,dx=round(clamp(kick)*4*(1-a));
+    if(!poses[id]||!tier(stage)||route<3&&stage===1)
+      return Art.muzzlePoint(id,a,dx,round(-clamp(kick)*6)+round(a*6),ammo);
+    const q=pose(id,a),dy=round(-clamp(kick)*(q.kick*(1-a)+3*a)+2*Math.sin(Math.PI*a));
+    const lateral=id==='shorty'?(ammo>0?9:-9):id==='rifle'&&classic(id,route,stage)?-round(7*(1-a)):0;
+    return {x:q.x+dx+lateral,y:q.y+dy};
+  }
+  const sample=sheet(128,76);
+  function preview(id,route=0,stage=3) {
+    const frame=weapon(id,0,0,0,chambers[id]||12,15,route,stage);
+    sample.ctx.clearRect(0,0,128,76);
+    sample.ctx.drawImage(frame,id==='knife'?89:108,59,128,76,0,0,128,76);
+    return sample.canvas;
+  }
+  window.EvoArt={icon,weapon,muzzlePoint,preview};
 }());

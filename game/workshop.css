@@ -171,3 +171,59 @@
 #bossWard.active{background:#85f7ff;color:#0e3157;box-shadow:inset 0 0 0 2rem #d6ffff;text-shadow:none}
 #bossAlert{position:absolute;top:calc(var(--head) + 148rem);left:50%;transform:translateX(-50%);font-size:27rem;line-height:1.18;background:#0c2340ed;color:#fff6e7;white-space:nowrap;letter-spacing:.25rem;border-left:8rem solid var(--tone);border-right:8rem solid var(--tone);border-radius:5rem;padding:6rem 13rem 8rem}
 .mapping #bossAlert,.wave-cleared #bossAlert{display:none}
+
+/* 2.0 进化台。左栏始终按基础枪选中，右栏在五条路线、分类目录和三阶段立绘之间切换。 */
+#panel .entry .toRecipe{font-size:24rem;line-height:1.15;padding:5rem 10rem 7rem;border:2rem solid #77eee1;background:#0b625e;color:#ceffec;white-space:nowrap;border-radius:5rem}
+#panel .pathBook{grid-template-columns:392rem minmax(0,1fr);gap:14rem}
+#panel .pathBook .toolCard{grid-template-columns:35% 65%;line-height:1}
+#panel .pathBook .toolCard b{font-size:26rem}
+#panel .pathBook .toolCard small{font-size:21rem}
+#panel .pathBook .recipe{padding:9rem 13rem 11rem;justify-content:space-between;gap:7rem;min-height:0}
+#panel .pathBook .recipe>*{flex-shrink:0}
+.evoBar,.evoIndexHead,.modelName{display:flex;align-items:center;width:100%;justify-content:space-between;gap:8rem}
+#panel .pathBook .evoBar .chip,#panel .pathBook .evoIndexHead .chip{--sz:3rem;height:58rem;margin:0;min-width:0;padding:0 6rem 5rem;font-size:27rem;line-height:1;white-space:nowrap}
+#panel .pathBook .evoBar .prevSet,#panel .pathBook .evoBar .nextSet{flex:0 0 66rem;font-size:39rem}
+#panel .pathBook .evoBar .pickSet{flex:1.4;--face:#0b7177;--edge:#08485e;--light:#35bab0}
+#panel .pathBook .evoBar .activeSet{flex:.66}
+#panel .pathBook .evoBar .bestSet{flex:1.1}
+#panel .pathBook .evoBar .viewSet:not(.chosen){--face:#554783;--edge:#36295c;--light:#9987d5}
+.singleSet{font-size:28rem;flex:1;color:#94ffe6}
+#panel .pathBook .pathTabs{gap:7rem}
+#panel .pathBook .pathTabs .chip{height:65rem;padding:0 3rem 4rem;font-size:25rem;line-height:1.08;letter-spacing:0}
+#panel .pathBook .pathTabs canvas{width:47rem;height:47rem;margin-right:4rem;display:block}
+#panel .pathBook .pathTabs i{position:absolute;left:0;bottom:0;margin:0;padding:0 2rem 1rem;font-size:18rem;line-height:1.05;border:2rem solid #062a36;background:#0e5a64;color:#d0fff6}
+#panel .pathBook .pathTabs .liveRoute i{background:#922b42;color:#ffe9c8}
+#panel .pathBook .assembly{gap:4rem}
+#panel .pathBook .recipe .assembly .material{padding:5rem 3rem;min-width:0;flex:1;flex-direction:row;justify-content:center;text-align:left;gap:7rem;height:76rem;font-size:25rem;white-space:nowrap}
+#panel .pathBook .material canvas{display:block;width:48rem;height:48rem}
+#panel .pathBook .material small,#panel .pathBook .material b{display:block;line-height:1.13}
+#panel .pathBook .material small{font-size:21rem;margin-bottom:3rem}
+#panel .pathBook .material.available{background:#22537a;border-color:#78c5e5}
+#panel .pathBook .material.available small{color:#ffe062}
+#panel .pathBook .stageLine{font-size:24rem}
+#panel .pathBook .stageLine b{color:#ffdf64}
+#panel .pathBook .recipe p{font-size:26rem;line-height:1.15}
+#panel .pathBook .recipe p b{color:#ffdf64}
+#panel .pathBook .recipe .trackLine{font-size:25rem}
+#panel .pathBook .recipe .trackLine .chip{font-size:27rem;height:60rem;padding:0 15rem 5rem}
+#panel .pathBook .evoIndex{display:grid;grid-template-rows:56rem minmax(0,1fr);gap:13rem;min-width:0}
+.evoIndexHead b{font-size:34rem;color:#16365d}
+#panel .pathBook .evoIndexHead .chip{flex:0 0 200rem}
+.evoGenres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:10rem}
+.evoGenre{min-width:0;display:grid;grid-template-columns:36% 64%;grid-template-rows:1fr 1fr;align-items:center;text-align:left;background:#15375c;border:4rem solid #0c213f;border-radius:8rem;box-shadow:inset 0 5rem #4473a0,inset 0 -6rem #102847,0 4rem #0d1e39;color:#fff6d7;font-size:27rem;padding:6rem 4rem 9rem}
+.evoGenre>span{grid-row:span 2}
+.evoGenre canvas{display:block;width:61rem;height:61rem;margin:auto}
+.evoGenre b,.evoGenre small{white-space:nowrap}
+.evoGenre small{font-size:22rem;color:#9edff9}
+.evoGenre.previewed{background:#0d635f;box-shadow:inset 0 5rem #32af9f,inset 0 -6rem #084a53,0 4rem #0d1e39}
+.evoGenre:first-child{background:#ffdb52;color:#362b35;box-shadow:inset 0 5rem #fff6a2,inset 0 -6rem #c88329,0 4rem #0d1e39}
+.evoGenre:first-child small{color:#653824}
+#panel .pathBook .modelName{justify-content:center;font-size:30rem;color:#ffda58;line-height:1.1}
+.modelName canvas{display:block;width:46rem;height:46rem}
+.evoFigures{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:11rem}
+.evoFigure{border:3rem solid #5d81a2;background:#0b2341;border-radius:7rem;text-align:center;font-size:25rem;color:#e8f8ff;line-height:1.25}
+.evoFigure.acquired{border-color:#62ebc5;background:#0b5f60;color:#b9ffdf}
+.evoFigure b,.evoFigure small{display:block;padding:3rem 0 4rem}
+.evoFigure small{font-size:23rem}
+.evoFigure canvas{display:block;margin:auto;width:100%;height:139rem;object-fit:contain;background:#b5ddf1}
+@media(hover:hover){.evoGenre:hover,#panel .pathBook .material.available:hover,#panel .entry .toRecipe:hover{filter:brightness(1.15)}}
