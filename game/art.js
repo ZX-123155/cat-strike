@@ -1254,7 +1254,7 @@
     }
   }
 
-  function turned(d,g,kind,f,team,dir) {
+  function turned(d,g,kind,f,team,dir,gear) {
     const {b,r}=d, ally=team===0, shield=kind==='shield';
     const bio=kind==='zombie'||kind==='mother', big=kind==='boss';
     const col=bio?grass:ally?navy:specialistColors[kind]||red;
@@ -1267,6 +1267,7 @@
     if (big) {turnedMech(d,dir);return;}
     if (dir>2) {
       if (shield) turnedShield(d,dir);
+      else if(gear) heroArm(d,dir,gear);
       else if(dir===3) sideArm(d,kind,dir,col);
     }
     b(ink,dir===2?11:8,22,dir===2?18:24,13,3);
@@ -1279,6 +1280,7 @@
     r(ally?steel:ice,shoulder+2,25,4);
     if(dir>=3) fieldPack(d,kind,dir,col);
     else if(shield) turnedShield(d,dir);
+    else if(gear) heroArm(d,dir,gear);
     else sideArm(d,kind,dir,ally?orange:col);
     if(dir===4) {b(ink,27,24,7,10);r(col,28,26,5,4);}
   }
@@ -1406,13 +1408,43 @@
       l(ink,0,17,7,20,3);l(gold,1,18,7,21);r(red,3,19,3);
     }
   }
-  function sprite(kind, frame, team, direction) {
-    const f=frame&3, dir=direction&7, key=kind+f+team+':'+dir;
+  // 遥望英雄也能从武器轮廓判断威胁。转身时手柄和炮口随肩膀移动，背向时藏到背包后面。
+  function heroArm(d,dir,gear) {
+    const {b,l,p,r}=d;
+    const front=dir===0, far=dir>2;
+    const x=[21,23,22,26,24][dir], y=far?21:front?27:26;
+    if(gear==='launcher'){
+      const end=front?x+6:dir===2?x+13:x+10;
+      b(ink,x-10,y-6,end-x+13,13,3);b(rust,x-8,y-4,end-x+9,9,2);
+      r(gold,x-7,y-4,end-x+6,4);r(sun,x-6,y-4,6);
+      b(ink,x-4,y-9,8,5);r(teal,x-2,y-8,4,2);
+      for(let k=x-3;k<end-4;k+=5)r(navy,k,y-4,2,8);
+      const half=front?7:dir===2?3:5;
+      b(ink,end-half,y-7,2*half+1,14,2);b(steel,end-half+1,y-6,2*half-1,12);
+      r(ice,end-half+2,y-6,2*half-3,2);
+      if(dir!==2){
+        b(ink,end-half+2,y-4,2*half-3,9);r(orange,end-2,y-2,4,5);r(sun,end-1,y-1,2,3);
+      }else r(orange,end,y-3,2,7);
+    }else{
+      const power=gear==='power', cold=power?orange:teal,shine=power?sun:ice;
+      const tx=power?x+8:38,ty=power?1:dir===2?11:5;
+      l(ink,x-7,y+5,x+4,y-4,4);l(gold,x-6,y+6,x+5,y-4,2);
+      p(ink,[x-1,y-5,tx-6,ty+3,tx,ty,tx+1,ty+7,x+7,y+1]);
+      p(cold,[x+1,y-5,tx-5,ty+5,tx-1,ty+3,tx-1,ty+7,x+6,y]);
+      l(shine,x+2,y-4,tx-2,ty+4,2);l(white,x+2,y-4,tx-3,ty+5);
+      l(ink,x-3,y-9,x+8,y+1,4);l(gold,x-2,y-8,x+9,y+2,2);
+      b(ink,x,y-6,7,7,2);r(cold,x+2,y-4,3,3);r(white,x+2,y-4,2);
+    }
+    b(ink,x-8,y,10,9,2);b(orange,x-6,y+2,6,5);r(sun,x-5,y+2,4,2);
+  }
+  function sprite(kind, frame, team, direction, gear) {
+    if(kind!=='hero'||!['blade','power','launcher'].includes(gear))gear='';
+    const f=frame&3, dir=direction&7, key=kind+f+team+':'+dir+gear;
     if (sprites[key]) return sprites[key];
     const c=canvas(40), g=c.getContext('2d'), d=pen(c), {b,r,l}=d;
     if (dir>4) {
       g.translate(40,0);g.scale(-1,1);
-      g.drawImage(sprite(kind,f,team,8-dir),0,0);
+      g.drawImage(sprite(kind,f,team,8-dir,gear),0,0);
       return (sprites[key]=c);
     }
     if (kind==='runner'||kind==='bomber') {
@@ -1421,7 +1453,7 @@
       return (sprites[key]=c);
     }
     if (dir) {
-      turned(d,g,kind,f,team,dir);
+      turned(d,g,kind,f,team,dir,gear);
       if(kind==='hero')heroCrest(d,dir);
       return (sprites[key]=c);
     }
@@ -1456,6 +1488,7 @@
         g.translate(0,2);
       } else soldier(d,kind==='sniper');
       if (kind==='shield') riot(d);
+      else if(gear) heroArm(d,dir,gear);
       else carriedGun(d,kind==='sniper',ally);
     }
     return (sprites[key]=c);

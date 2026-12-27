@@ -15,12 +15,13 @@ function fire(map,from,to,zone){
   assert.equal(a.hp<2000,p.lastShot.zone===zone);
   return p.lastShot.zone;
 }
-for(const [map,low,high,body] of [['school',[17,14],[17,7],false],['tower',[6,15],[12,15],true]]){
-  test(map+' 上下层互射，能瞄准露出的头，台阶挡住脚',()=>{
+for(const [map,low,high,body] of [['school',[17,14],[17,7],false],['tower',[6,15],[12,15],true],['tower',[6,15],[13,15],false]]){
+  test(map+' 上下层互射，核对站位 '+high+' 处楼梯对身体和脚的遮挡',()=>{
     for(const [from,to] of [[low,high],[high,low]]){
       assert.equal(fire(map,from,to,'head'),'head');
       assert.equal(fire(map,from,to,'body'),body?'body':'');
-      assert.equal(fire(map,from,to,'feet'),'');
+      // 大楼上口前缘可向下瞄到脚，后退一格则重新被楼板遮挡。
+      assert.equal(fire(map,from,to,'feet'),body&&from===high?'feet':'');
     }
   });
 }

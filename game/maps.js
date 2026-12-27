@@ -18,7 +18,7 @@
       Array.from({ length: w }, (v, x) => x && y && x < w - 1 && y < h - 1 ? 0 : 1));
     const empty = () => grid.map(row => row.map(() => 0));
     const m = {
-      id, name, w, h, grid, elev: empty(), terrain: empty(),
+      id, name, w, h, grid, elev: empty(), terrain: empty(), steps: empty(),
       spawn: { x: 3.5, y: depth / 2 + oy, a: 0 },
       enemy: { x: w - 3.5, y: depth / 2 + oy, a: Math.PI },
       sites: sites.map(([x, y], i) => ({ x: x + ox + .5, y: y + oy + .5, name: i ? 'B' : 'A' }))
@@ -30,8 +30,8 @@
     return m;
   }
 
-  // 每层高 1.5。五格楼梯与上下平台之间共六次升降，每步 0.25。
-  // 宽度始终向坐标正方向延伸，起点为最低一级。梯子放在下方入口。
+  // 每层高 1.5。保留原楼梯上口，五级半格踏面占 2.5 格，腾出的下方空间归还给平台。
+  // steps 存上升方向，东西为 ±1，南北为 ±2。elev 存每格高半边的高度。
   function layout(m) {
     function area(x, y, width, depth, place) {
       for (let j = y; j < y + depth; ++j) {
@@ -47,6 +47,7 @@
       area(x, y, w, h, (i, j) => {
         m.elev[j][i] = z;
         m.terrain[j][i] = type;
+        m.steps[j][i] = 0;
       });
     }
     function bridge(x, y, w, h, z = 1.5) {
@@ -54,8 +55,14 @@
     }
     function stairs(x, y, direction, width = 2, base = 0) {
       const [dx, dy] = { E: [1,0], W: [-1,0], N: [0,-1], S: [0,1] }[direction];
+      const w=dx?1:width, h=dy?1:width;
       for (let n = 0; n < 5; n++) {
-        level(x + n * dx, y + n * dy, dx ? 1 : width, dy ? 1 : width, base + (n + 1) / 4, 1);
+        const u=x+n*dx,v=y+n*dy;
+        if(n<2)level(u,v,w,h,base,base?4:0);
+        else {
+          level(u,v,w,h,base+(n-2)*.5+.25,1);
+          area(u,v,w,h,(i,j)=>{m.steps[j][i]=dx+2*dy;});
+        }
       }
     }
     function ladders(points) {

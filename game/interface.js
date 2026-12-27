@@ -86,8 +86,8 @@
       (Controls.isTouch()?'':'['+n+'] ')+'选择装备</strong></button>';
     show('awakening','猫猫英雄觉醒','<p>生命回满至 200 · 你击杀的感染体本回合无法复活</p><div class="heroPair">'+
       card('launcher',1,'sun','每匣 4 发 · 触碰爆炸','爆炸半径 3.3 格')+
-      card('blade',2,'ice','近身重斩 · 弧形剑气','射程 10 格 · 无限次')+
-      '</div><small>战斗已暂停，关闭后仍可觉醒</small>','awakening','bio');
+      card('blade',2,'ice','近斩 500 · 剑气 200','长按 0.5 秒伤害翻倍')+
+      '</div><small>战斗已暂停 · 剑气穿透 10 格并减速 · 关闭后仍可选</small>','awakening','bio');
   }
   function mutation() {
     const card=(id,i)=>{
@@ -192,7 +192,7 @@
       ['战场标记','右上金框显示你的交战。爆头有金光和脆响，击杀亮猫耳勋章。'],
       ['装置交接','商店点持包人换人。阵亡或点外按住安拆 0.65 秒丢包，攻方靠近拾取。'],
       ['近敌方位','爪印指向近敌，上前下后。双箭头表示贴近，红弧表示受击。'],
-      ['生化对决','剩 3 人可觉醒。感染体倒地 4 秒复活，英雄或近战可终结。'],
+      ['生化对决','余 3 人时，玩家自选，人机每 4 秒觉醒一名。英雄或近战击杀可阻止复活。'],
       ['键鼠操作',moveKeys()+' 移动，右键拖动瞄准，左键或 '+key('fire')+' 开火。'+key('lookUp')+' / '+key('lookDown')+' 调高低，'+key('level')+' 回正。']
     ];
     const list=entries.map(pair=>'<div><b>'+pair[0]+'</b><span>'+pair[1]+'</span></div>');
@@ -633,7 +633,7 @@
     const stage=Evolution.stage(s,p.weapon);
     label('gun',stage?Evolution.recipe(s,p.weapon).name+(stage<3?['','Ⅰ','Ⅱ'][stage]:''):gun.name);
     label('bullets',gun.mag?p.ammo:'');
-    label('stock',p.weapon==='rocket'?' 限定':gun.mag?' / '+p.reserve:p.weapon==='blade'?'剑气':'近战');
+    label('stock',p.weapon==='rocket'?' 限定':gun.mag?' / '+p.reserve:p.weapon==='blade'?(p.bladeCharge?'蓄力中':'长按重击'):'近战');
     $('bullets').style.color=p.ammo<=3?'#ffac45':'#fffbe6';
     const canBuy=Sim.canBuy(s);
     $('buy').hidden=s.mode==='bio' && !canBuy;$('buy').disabled=!canBuy;
@@ -674,7 +674,7 @@
     $('progress').style.width=(100*(s.progress||dropping||p.reload||0))+'%';
     label('notice',hint);
     label('keys',s.time<15 && !s.pickup && !Controls.isTouch()?moveKeys()+' 移动   右键拖动   '+
-      (m?'左键爪击   '+key('hero')+' 技能':'左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正'):'');
+      (m?'左键爪击   '+key('hero')+' 技能':p.weapon==='blade'?'点按挥剑   按住 0.5 秒重击':'左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正'):'');
     weaponSlots(s,p);
     touchBtns.aim.hidden=!Sim.weapons[p.weapon].mag;
     touchBtns.reload.hidden=touchBtns.aim.hidden || p.weapon==='rocket';

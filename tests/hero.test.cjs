@@ -107,6 +107,8 @@ test('最后一人用输入选择重剑，回合结束清除在途剑气，新�
   frame({ hero: 'blade' });
   assert.deepEqual([p.kind,p.heroWeapon,p.hp], ['hero','blade',200]);
   frame({ fire: true });
+  assert.ok(!s.projectiles.length && p.bladeCharge>0);
+  frame();
   assert.equal(s.projectiles[0].kind, 'wave');
   s.timer = 1 / 60;
   frame();
@@ -209,22 +211,22 @@ test('榴弹在墙前炸开，墙后目标虽在爆炸半径内仍无伤', () =>
   assert.ok(exposed.hp < 1000);
 });
 
-test('近斩和剑气对同一敌人只结算一次，剑气穿透到十格，均不附加压制', () => {
+test('近斩和剑气对同一敌人只结算一次，剑气穿透到十格，远端命中分别附加压制', () => {
   const { s, p, mother, zombies: [a,b,c], place, frame } = hero('blade');
   place(mother, 4, p.y);
   place(a, 6.5, p.y);
   place(b, 12.4, p.y);
   place(c, 13.1, p.y);
-  const slash = Math.round(520 * s.buff), wave = Math.round(225 * s.buff);
-  frame({ fire: true });
+  const slash = Math.round(500 * s.buff), wave = Math.round(200 * s.buff);
+  frame({ fire: true },2);
   assert.deepEqual([mother.hp,a.hp,b.hp], [2000 - slash,1000,1000]);
   assert.equal(mother.stacks, 0);
   frame({}, 16);
-  assert.deepEqual([a.hp,a.stacks], [1000 - wave,0]);
+  assert.deepEqual([a.hp,a.stacks], [1000 - wave,1]);
   frame({}, 24);
   assert.deepEqual([mother.hp,a.hp,b.hp,c.hp], [2000 - slash,1000 - wave,1000 - wave,1000]);
   assert.deepEqual([s.projectiles.length,p.lastShot.hits,p.lastShot.damage], [0,3,slash + 2 * wave]);
-  assert.equal(b.stacks, 0);
+  assert.equal(b.stacks, 1);
 });
 
 test('墙体同时挡住近斩和剑气，墙后两名敌人无伤', () => {

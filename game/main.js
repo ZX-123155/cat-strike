@@ -162,7 +162,7 @@
     if(which==='start') start();
     if (!s) return;
     if(which==='pause' && !Sim.frozen(s) && (!shown || shown==='shop')) {
-      Screens.pause(s,Sfx.enabled());stop();
+      Controls.reset();Screens.pause(s,Sfx.enabled());stop();
     } else if(which==='build' && shown==='pause' && s.mode==='survival') {
       Screens.build(s);
     } else if(which==='shop') {
@@ -365,7 +365,9 @@
       treasures:s.treasures ? {items:Treasures.view(s),last:s.treasures.last} : null,
       eng:s.eng||null,bounty:s.bounty?Object.assign(Bounty.view(s),{hud:Bounty.hud(s)}):null,
       freeze:s.freeze,drops:s.drops,clearGold:s.clearGold,pickup:s.pickup,
-      projectiles:s.projectiles.map(q=>({kind:q.kind,x:q.x,y:q.y,z:q.z})),
+      heroes:s.mode==='bio'?s.actors.filter(a=>!a.dead&&(a.awakenAt||a.kind==='hero')).map(a=>({
+        id:a.id,weapon:a.heroWeapon||'',wait:a.awakenAt?Math.max(0,a.awakenAt-s.time):0,charge:a.bladeCharge||0})):[],
+      projectiles:s.projectiles.map(q=>({kind:q.kind,x:q.x,y:q.y,z:q.z,owner:q.owner,heavy:q.heavy})),
       target:s.phase==='fight' && !!Sim.target(s),
       incoming:(s.arrivals||[]).map(a=>({kind:a.kind,x:a.x,y:a.y,warning:a.warning,eta:a.enterAt-s.aiTime})),
       others:s.actors.filter(a=>!a.dead).map(a=>[a.kind,a.team,a.x,a.y,a.hp])

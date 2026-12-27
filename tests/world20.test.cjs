@@ -24,7 +24,7 @@ function walkGraph(m) {
   const keys=[],neighbours=Array.from({length:m.w*m.h},()=>[]);
   const counts=[0,0,0,0,0];
   let high=0,max=0;
-  for(const key of ['grid','elev','terrain']) {
+  for(const key of ['grid','elev','terrain','steps']) {
     assert.equal(m[key].length,m.h);
     assert.ok(m[key].every(r=>r.length===m.w),m.id+' '+key);
   }
@@ -44,12 +44,25 @@ function walkGraph(m) {
       if(m.grid[v][u])continue;
       const d=m.elev[v][u]-z;
       const climb=Math.abs(d)<=1.8&&(d>0 ? type : m.terrain[v][u])===2;
-      const allowed=Math.abs(d)<=.36||climb;
+      // 独立采样共边两侧的真实高度，不以粗格中心的高差代替踏面。
+      const allowed=climb||[.25,.75].every(f=>{
+        const a=x+(dx?(dx+1)/2:f),b=y+(dy?(dy+1)/2:f);
+        const z1=Sim.groundAt(m,a-.01*dx,b-.01*dy);
+        const z2=Sim.groundAt(m,a+.01*dx,b+.01*dy);
+        return Math.abs(z2-z1)<=.36;
+      });
       assert.equal(Sim.canStep(m,x,y,u,v),allowed,pos);
       assert.equal(Sim.canStep(m,u,v,x,y),allowed,pos+' 逆向');
       if(allowed){neighbours[index].push(u+v*m.w);delta.push(d);}
+      else {
+        // 护栏提示移动边界，两侧在上层地面以上 0.3 格的子弹仍可飞过。
+        const high=Math.max(z,m.elev[v][u]);
+        assert.ok(Sim.rayStop(m,x+.5,y+.5,high+.3,dx,dy,0,1)>=1,pos+' 护栏不应阻挡弹道');
+      }
     }
-    if(type===1)assert.ok(delta.includes(.25)&&delta.includes(-.25),pos+' 缺台阶');
+    if(type===1){
+      assert.ok(m.steps[y][x]&&delta.some(d=>d>0)&&delta.some(d=>d<0),pos+' 缺台阶');
+    }
     if(type===2)assert.ok(delta.includes(1.5),pos+' 梯口无可达平台');
   }
   return {keys,neighbours,counts,high,max};
@@ -78,14 +91,14 @@ test('14 图逐格核对高差，所有空地双向可达，旧图可走面积�
     const field=distances(g,toCell(m,m.spawn));
     for(const k of g.keys)assert.ok(field[k]>=0,id+' 不可达 '+k%m.w+','+Math.floor(k/m.w));
     const z=m.elev.flat();
-    const withoutClimb={neighbours:g.neighbours.map((links,k)=>links.filter(j=>Math.abs(z[k]-z[j])<=.36))};
+    const withoutClimb={neighbours:g.neighbours.map((links,k)=>links.filter(j=>Math.abs(z[k]-z[j])<=.5))};
     const stairOnly=distances(withoutClimb,toCell(m,m.spawn));
     assert.ok(g.keys.every(k=>stairOnly[k]>=0),id+' 出现必须依赖梯子的孤岛');
     if(prior)assert.ok(open>=prior*1.95&&open<=prior*2.05,id+' 可走面积变化 '+open/prior);
     assert.ok(g.high>=open*.16,id+' 缺少高地区域');
     assert.ok(g.counts[1]>=20&&g.counts[2]>=2&&g.counts[3]>=4&&g.counts[4]>=24,id);
     assert.equal(g.max,id==='tower'?3:1.5,id);
-    assert.ok(g.counts[1]%5===0,id+' 台阶未成组');
+    assert.ok(g.counts[1]%3===0,id+' 台阶未成组');
     const route=Sim.create(bomb.includes(id)?'bomb':'survival',id,5,'attack',79,'normal');
     assert.equal(route.cells.length,open,id+' AI 路图缺格');
     rows.push({id,prior,open,ratio:prior?(open/prior).toFixed(3):'-',high:g.high,
@@ -155,8 +168,21 @@ test('通过实际移动输入逐条上下楼梯与爬梯，普通断崖不得�
         if(m.terrain[y][x]===2&&d===1.5) {
           follow(x,y,dx,dy,1);follow(u,v,-dx,-dy,1);ladderFaces++;
         } else if(d===.25&&z%1.5===0&&m.terrain[v][u]===1&&
-            m.elev[v+dy]&&m.elev[v+dy][u+dx]===z+.5) {
-          follow(x,y,dx,dy,6);follow(x+6*dx,y+6*dy,-dx,-dy,6);stairLanes++;
+            m.steps[v][u]===dx+2*dy&&m.elev[v+dy][u+dx]===z+.75) {
+          // 入口与上口中心相距四格，包含下平台最后的半格平地。
+          follow(x,y,dx,dy,4);follow(x+4*dx,y+4*dy,-dx,-dy,4);stairLanes++;
+          for(let i=0;i<=6;i++){
+            const t=.75+i*.5;
+            const ax=x+.5+t*dx,ay=y+.5+t*dy;
+            for(const shift of [-.24,.24]){
+              const px=ax+shift*dx,py=ay+shift*dy;
+              assert.equal(Sim.groundAt(m,px,py),z+i*.25,id+' 踏面长度应为半格');
+              assert.equal(Sim.terrainAt(m,px,py)===1,i>0&&i<6,id+' 平台与楼梯边界');
+            }
+            if(i===6)break;
+            const stop=Sim.rayStop(m,ax,ay,z+i*.25+.125,dx,dy,0,.6);
+            assert.ok(Math.abs(stop-.25)<1e-6,id+' 射线需命中半格立面');
+          }
         } else if(!stopped&&d===1.5&&m.terrain[y][x]!==2) {
           Object.assign(p,{x:x+.5,y:y+.5,a:Math.atan2(dy,dx)});
           Sim.step(s,{forward:1},1);
@@ -167,7 +193,7 @@ test('通过实际移动输入逐条上下楼梯与爬梯，普通断崖不得�
     }
     assert.ok(stopped,id);
   }
-  assert.equal(stairLanes,Object.values(graphs).reduce((n,g)=>n+g.counts[1]/5,0));
+  assert.equal(stairLanes,Object.values(graphs).reduce((n,g)=>n+g.counts[1]/3,0));
   if(show)console.log({stairLanes,ladderFaces,cliffs});
 });
 test('教室课桌、分层中庭与主楼梯保持可用，梯子中段有真实高度',()=>{
@@ -190,7 +216,7 @@ test('教室课桌、分层中庭与主楼梯保持可用，梯子中段有真�
   for(const [x,y,dx,dy,z] of [[6,15,1,0,0],[6,23,1,0,0],[5,11,0,-1,1.5],[5,27,0,1,1.5]]) {
     for(let i=0;i<=6;i++) {
       assert.equal(tower.grid[y+i*dy][x+i*dx],0);
-      assert.equal(tower.elev[y+i*dy][x+i*dx],z+i/4);
+      assert.equal(tower.elev[y+i*dy][x+i*dx],z+[0,0,0,.25,.75,1.25,1.5][i]);
     }
   }
 });

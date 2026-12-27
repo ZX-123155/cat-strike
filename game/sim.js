@@ -34,7 +34,7 @@
       adsSpeed: 1.29, hip: .2, ads: .04, walk: .7, kick: .55, limit: .9, recover: 1.8, radius: 4.3 },
     launcher: { name: '榴弹枪', mag: 4, damage: 282, interval: .65, load: 1.85, speed: 2.46,
       adsSpeed: 1.46, hip: .32, ads: .08, walk: 1.04, kick: .52, limit: 1.25, recover: 1.72 },
-    blade: { name: '星辉重剑', mag: 0, damage: 520, waveDamage: 225, interval: .54, speed: 3.45,
+    blade: { name: '星辉重剑', mag: 0, damage: 500, waveDamage: 200, chargeTime: .5, interval: .54, speed: 3.45,
       reach: 1.95, arcCos: .54, waveSpeed: 16, range: 10, halfWidth: .8, depth: .15 },
     pistol: { name: '标配', slot: 'secondary', price: 0, mag: 12, damage: 26, interval: .155, load: 1.25,
       speed: 3.05, adsSpeed: 1.75, hip: .32, ads: .09, walk: 1.35, kick: .36, limit: 1.4, recover: 1.65,
@@ -139,20 +139,48 @@
     return message;
   }
 
-  const groundAt=(m,x,y)=>m.elev&&m.elev[Math.floor(y)]&&m.elev[Math.floor(y)][Math.floor(x)]||0;
-  const terrainAt=(m,x,y)=>m.terrain&&m.terrain[Math.floor(y)]&&m.terrain[Math.floor(y)][Math.floor(x)]||0;
-  const canStep=(m,x,y,u,v)=>{
+  // 寻路保留整格节点。只有楼梯格沿上升方向细分，碰撞和渲染取同一个半格高度。
+  const progress=(k,x,y)=>k===1?x:k===-1?1-x:k===2?y:1-y;
+  const stairHeight=(z,k,x,y)=>progress(k,x,y)<.5?z-.25:z;
+  const stairAt=(m,i,j)=>m.steps&&m.terrain&&m.terrain[j][i]===1?m.steps[j][i]:0;
+  function groundAt(m,x,y) {
+    const i=Math.floor(x),j=Math.floor(y);
+    if(!m.elev||!m.elev[j])return 0;
+    const z=m.elev[j][i]||0,k=stairAt(m,i,j);
+    return k?stairHeight(z,k,x-i,y-j):z;
+  }
+  function terrainAt(m,x,y) {
+    const i=Math.floor(x),j=Math.floor(y),t=m.terrain&&m.terrain[j]&&m.terrain[j][i]||0;
+    if(t!==1)return t;
+    const z=groundAt(m,x,y);
+    return z%1.5?1:z?4:0;
+  }
+  // 沿共边的两个半格各检查一次。梯面相邻处只差一级，不能从台阶侧面跳上整层。
+  function canStep(m,x,y,u,v) {
     if(!m.elev)return true;
     const z=m.elev[y][x],h=m.elev[v][u],gap=Math.abs(z-h);
-    return gap<=.36001||gap<=1.80001&&m.terrain&&(z<h?m.terrain[y][x]:m.terrain[v][u])===2;
-  };
-  // 走到梯面时，脚部在下方格的后半段随前进量抬升。回退可下梯，角色没有瞬移。
+    if(gap<=1.80001&&m.terrain&&(z<h?m.terrain[y][x]:m.terrain[v][u])===2)return true;
+    if(!m.steps || !m.terrain || m.terrain[y][x]!==1 && m.terrain[v][u]!==1)return gap<=.36001;
+    const k=stairAt(m,x,y),l=stairAt(m,u,v),dx=u-x,dy=v-y;
+    for(let f=.25;f<1;f+=.5){
+      const a=dx?(dx+1)/2:f,b=dy?(dy+1)/2:f;
+      const left=k?stairHeight(z,k,a,b):z;
+      const right=l?stairHeight(h,l,a-dx,b-dy):h;
+      if(Math.abs(left-right)>.36001)return false;
+    }
+    return true;
+  }
+  // 镜头平滑经过每个高度仅 0.25 的半格踏面。梯子仍在入口格的后半段抬升。
   function foot(m,p) {
-    const x=Math.floor(p.x),y=Math.floor(p.y),base=groundAt(m,x,y);
-    if(!m.elev||!m.grid[y]||m.grid[y][x]!==0)return base;
-    const ladder=terrainAt(m,x,y)===2;
-    let lift=0;
+    const x=Math.floor(p.x),y=Math.floor(p.y);
+    if(!m.elev||!m.grid[y]||m.grid[y][x]!==0)return groundAt(m,p.x,p.y);
+    const base=m.elev[y][x],type=m.terrain&&m.terrain[y][x];
     const fx=p.x-x,fy=p.y-y;
+    if(type===1&&m.steps&&m.steps[y][x]){
+      return base-.25+progress(m.steps[y][x],fx,fy)*.5;
+    }
+    const ladder=type===2;
+    let lift=0;
     for(let dir=0;dir<2;dir++){
       const local=dir?fy:fx;
       const t=Math.abs(local-.5);
@@ -161,6 +189,7 @@
       if(!m.grid[v]||m.grid[v][u]!==0)continue;
       const step=m.elev[v][u]-base;
       if(step<=0||step>(ladder?1.80001:.36001))continue;
+      if(!ladder&&m.terrain&&m.terrain[v][u]===1&&m.steps&&m.steps[v][u])continue;
       const f=(t-.05)/.45;
       lift=Math.max(lift,step*(step>.36?f*f*(3-2*f):f*.70));
     }
@@ -180,8 +209,21 @@
     for(let n=0;n<m.w+m.h+2;n++){
       if(!m.grid[j]||i<0||i>=m.w)return near;
       const tile=m.grid[j][i],base=m.elev?m.elev[j][i]:0;
-      const top=tile?base+window.Textures.height(m.id,tile):base;
       const end=Math.min(nx,ny,limit);
+      let top=tile?base+window.Textures.height(m.id,tile):base;
+      const k=!tile&&m.elev&&stairAt(m,i,j);
+      if(k){
+        const mid=Math.abs(k)===1?(rx?nx-ix*.5:Infinity):(ry?ny-iy*.5:Infinity);
+        const cut=mid>near+1e-9&&mid<end-1e-9?mid:end;
+        const t=(near+cut)*.5;
+        top=stairHeight(base,k,x+t*rx-i,y+t*ry-j);
+        if(cut<end){
+          if(top>=z+near*rz-1e-6)return near;
+          if(rz<0&&top>=z+cut*rz-1e-6)return (top-z)/rz;
+          near=cut;
+          top=top===base?base-.25:base;
+        }
+      }
       if(top>=z+near*rz-1e-6)return near;
       if(rz<0&&top>=z+end*rz-1e-6)return (top-z)/rz;
       if(end>=limit-1e-8)return Infinity;
@@ -316,6 +358,7 @@
   function slots(p) { return Object.assign({}, p.slots); }
   function equip(p, id) {
     if (!id || !p.owned.includes(id) || p.weapon === id || p.slots[weapons[id].slot] !== id) return;
+    cancelBlade(p);
     p.weapon = id;
     p.reload = p.shot = p.bloom = p.spread = 0;
     p.lastShot = null;
@@ -339,6 +382,7 @@
     equip(p, id);
   }
   function loadout(p, ids) {
+    cancelBlade(p);
     p.stock = {};
     p.owned = [];
     p.slots = { primary: '', secondary: '', melee: '' };
@@ -534,7 +578,7 @@
     s.player.spread = spread(s.player);
     for (const a of s.units) {
       a.flash = a.shot = a.charge = 0;
-      if (s.mode === 'bio') { clearSuppression(a); a.mutation = null; }
+      if (s.mode === 'bio') { clearSuppression(a); cancelBlade(a); a.mutation = null; a.awakenAt=0; }
     }
     s.projectiles.length = s.effects.length = 0;
   }
@@ -1068,9 +1112,9 @@
     }
     s.units = [p].concat(s.actors);
     radioCheck(s);
-    // 两条独立随机流。抽签仅依赖房间和初始种子，走位、感染和复活不影响下一轮身份。
+    // 母体、变异技能、英雄武器独立抽签，走位和觉醒不会影响下一轮身份。
     if (!bioLuck.has(s)) {
-      bioLuck.set(s, { draw:{seed:s.seed}, skill:{seed:s.seed^0xb98715a3} });
+      bioLuck.set(s, { draw:{seed:s.seed}, skill:{seed:s.seed^0xb98715a3}, hero:{seed:s.seed^0x91aa6c2b} });
       s.seed=(s.seed^0xa1ec6bd9)>>>0;
     }
     const luck = bioLuck.get(s), seats = s.units.slice();
@@ -1089,6 +1133,17 @@
     a.kind = mother ? 'mother' : 'zombie';
     const id = mother ? (a===s.player?'':motherSkill(s,a)) : (rand(bioLuck.get(s).skill)<.5?'sprint':'guard');
     a.mutation = {id, until:0, readyAt:0};
+    // 只清除被感染者发出的攻击，不中断其他幸存者的剑气或榴弹。
+    if(a.heroWeapon) {
+      for(let i=s.projectiles.length-1;i>=0;i--) {
+        if(s.projectiles[i].owner===a.id)s.projectiles.splice(i,1);
+      }
+    }
+    cancelBlade(a);
+    a.heroWeapon='';
+    a.awakenAt=0;
+    a.reload=0;
+    a.tracer=a.heroTrack=null;
     if(a!==s.player)a.weapon='claw';
     a.maxHp = a.hp = mother ? 2000 : 1000;
     clearSuppression(a);
@@ -1102,9 +1157,7 @@
     a.target = null;
     a.flash = .23;
     if (a === s.player) {
-      a.heroWeapon = '';
       s.canHero = false;
-      s.projectiles.length = 0;
       loadout(a, ['claw']);
       notice(s, mother ? '你是母体 · 初始减伤 1.5 秒' : '已感染 · 获得'+mutations[id].name+'技能', 2.6);
     }
@@ -1234,18 +1287,43 @@
     s.canHero = !p.team && !p.dead && s.alive[0] <= 3 && p.kind !== 'hero';
     if (!s.alive[0] || (!s.alive[1] && !waitingInfected(s)) || s.timer <= 0) return settleBio(s);
     s.objective = p.team ? '近战感染 · 已感染 ' + s.roundInfections : '抵御感染';
+    if (s.alive[0] <= 3) awakenBots(s);
     if (input.hero) awaken(s, input.hero);
   }
 
+  // 同一残局中的人机错峰觉醒。前一位被感染时，其余人向前递补，已累计的时间不清零。
+  const heroDelay=4;
+  function awakenBots(s){
+    let next=s.time+heroDelay;
+    for (const a of s.actors) {
+      if(a.dead || a.team || a.kind!=='human') continue;
+      a.awakenAt=Math.min(a.awakenAt||Infinity,next);
+      next=a.awakenAt+heroDelay;
+      if(s.time+1e-8<a.awakenAt)continue;
+      const id=rand(bioLuck.get(s).hero)<.5?'blade':'launcher';
+      becomeHero(a,id);
+      a.weapon=id;
+      a.ammo=weapons[id].mag;
+      a.reserve=a.ammo*4;
+      a.reload=a.burst=a.shot=a.loud=0;
+      a.tracer=a.lockId=a.heroTrack=null;
+      a.cd=Math.max(a.cd,.35*skill(s,a).reaction);
+    }
+  }
+  function becomeHero(a,id) {
+    a.awakenAt=0;
+    a.kind='hero';
+    a.heroWeapon=id;
+    a.hp=a.maxHp=200;
+    cancelBlade(a);
+  }
   function awaken(s, id) {
     const p = s.player;
     if (s.mode !== 'bio' || s.phase !== 'fight' || !s.canHero || p.dead ||
         p.team !== 0 || p.kind !== 'human' || (id !== 'blade' && id !== 'launcher')) return false;
     recount(s);
     if (s.alive[0] > 3 || (!s.alive[1] && !waitingInfected(s))) return false;
-    p.kind = 'hero';
-    p.heroWeapon = id;
-    p.hp = p.maxHp = 200;
+    becomeHero(p,id);
     give(p, id);
     p.cd = 0;
     p.spread = spread(p);
@@ -1360,9 +1438,9 @@
         if (a.dead || a.team === p.team) continue;
         const x = a.x - p.x, y = a.y - p.y, along = x * u + y * v, d = dist(a,p);
         if (d >= best || along <= 0) continue;
-        const melee = d <= blade.reach && along >= blade.arcCos * d;
+        const melee = d <= blade.reach && along >= blade.arcCos * d && reachableHand(s.map,p,a);
         const wave = along <= blade.range + blade.depth && Math.abs(y * u - x * v) <= blade.halfWidth;
-        if ((melee || wave) && visible(s.map, p, a)) {
+        if (melee || (wave && visible(s.map,p,a) && shortPath(s.map,p,a,0))) {
           best = d; closest = a;
         }
       }
@@ -1805,11 +1883,15 @@
   function heroHit(s, q, a, zone, base) {
     if (a.dead || a.team !== 2 || q.hit.indexOf(a.id) >= 0) return;
     q.hit.push(a.id);
-    const p = s.player, before = a.hp, report = q.report;
-    strike(s, p, a, Math.round(base * q.buff), true,zone,report.weapon);
-    if (!a.dead && zone === 'blast') suppress(a);
-    if (!report.hits) sound('hit');
-    p.hit = .15;
+    const source = q.owner===s.player.id ? s.player : s.actors.find(b=>b.id===q.owner);
+    if(!source || source.dead || source.team!==0) return;
+    const before = a.hp, report = q.report;
+    strike(s, source, a, Math.round(base * (q.heavy?2:1) * q.buff), true,zone,report.weapon);
+    if (!a.dead && (zone === 'blast' || zone === 'wave')) suppress(a);
+    if(source===s.player){
+      if (!report.hits) sound('hit');
+      source.hit = .15;
+    }
     report.time = s.time;
     report.zone = report.zone === 'slash' ? 'slash' : zone;
     report.id = a.id;
@@ -1822,7 +1904,7 @@
     s.effects.push({ kind: 'detonation', x: q.x, y: q.y, z: q.z, a: q.a,
       radius: radius, life: .4, duration: .4 });
     sound('detonation');
-    for (const a of s.actors) {
+    for (const a of s.units) {
       if (a.dead || a.team !== 2) continue;
       const d = Math.hypot(q.x - a.x, q.y - a.y, q.z+foot(s.map,q)-foot(s.map,a)-heightOf(a)*.42);
       if (d > radius || !visible(s.map, q, a)) continue;
@@ -1830,12 +1912,12 @@
       heroHit(s, q, a, 'blast', weapons.launcher.damage * power);
     }
   }
-  function heroProjectile(s, x, y) {
-    const p = s.player, blade = p.weapon === 'blade';
+  function heroProjectile(s, x, y, p=s.player, heavy=false) {
+    const blade = p.weapon === 'blade';
     const a = p.a + Math.atan(x), speed = blade ? weapons.blade.waveSpeed : 18;
-    return { kind: blade ? 'wave' : 'grenade', x: p.x, y: p.y, z: blade ? .43 : eyeHeight(p),
+    return { owner:p.id, heavy, kind: blade ? 'wave' : 'grenade', x: p.x, y: p.y, z: blade ? .43 : eyeHeight(p),
       a: a, age: 0, life: blade ? weapons.blade.range / speed : 1.25, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-      vz: blade ? 0 : 1.2 + speed * (p.pitch + y), hit: [], buff: s.buff, report: p.lastShot };
+      vz: blade ? 0 : 1.2 + speed * ((p.pitch||0) + y), hit: [], buff: s.buff, report: p.lastShot };
   }
   // 用准星中线预测榴弹触点。只推进临时弹体，不结算爆炸，不读取散布随机流。
   function launchAim(s) {
@@ -1844,16 +1926,17 @@
     while (advanceProjectile(s, q, 1 / 60)) { /* 与战斗相同的固定步长 */ }
     return { x: q.x, y: q.y, z: q.z, actor: q.contact || null };
   }
-  function startHeroAttack(s, x, y) {
-    const p = s.player, q = heroProjectile(s, x, y), a = q.a;
+  function startHeroAttack(s, x, y, p, heavy) {
+    const q = heroProjectile(s, x, y, p, heavy), a = q.a;
+    q.report.heavy=q.heavy;
     q.report.hits = 0;
     s.projectiles.push(q);
     if (q.kind !== 'wave') return;
     p.shot = .36;
-    s.effects.push({ kind: 'slash', x: p.x, y: p.y, z: .43, a: a, radius: weapons.blade.reach, life: .23, duration: .23 });
-    for (const b of s.actors) {
+    s.effects.push({ kind: 'slash', owner:p.id, heavy:q.heavy, x: p.x, y: p.y, z: .43, a: a, radius: weapons.blade.reach, life: .23, duration: .23 });
+    for (const b of s.units) {
       if (b.dead || b.team !== 2 || dist(p, b) > weapons.blade.reach||!reachableHand(s.map,p,b)) continue;
-      if (Math.cos(angle(p, b) - a) >= weapons.blade.arcCos && visible(s.map, p, b)) heroHit(s, q, b, 'slash', weapons.blade.damage);
+      if (Math.cos(angle(p, b) - a) >= weapons.blade.arcCos) heroHit(s, q, b, 'slash', weapons.blade.damage);
     }
   }
   // 每次只推进不足 0.1 格。墙前最后一个可达点是爆心，遮挡判定从这里开始。
@@ -1880,13 +1963,13 @@
         if (!rocket) q.vz -= 6.8 * step;
         if (q.z <= .05) { q.z = .05; return false; }
       }
-      for (const a of s.actors) {
+      for (const a of rocket ? s.actors : s.units) {
         if (a.dead || (rocket ? a.team === s.player.team : a.team !== 2) || q.hit.indexOf(a.id) >= 0) continue;
         const x = a.x - q.x, y = a.y - q.y;
         if (wave) {
           const blade = weapons.blade, forward = (x * q.vx + y * q.vy) / blade.waveSpeed;
           if (Math.abs(forward) > blade.depth || Math.abs(y * q.vx - x * q.vy) > blade.halfWidth * blade.waveSpeed) continue;
-          if (visible(s.map, q, a)) heroHit(s, q, a, 'wave', weapons.blade.waveDamage);
+          if (reachableHand(s.map, q, a)) heroHit(s, q, a, 'wave', weapons.blade.waveDamage);
         } else if (x * x + y * y <= .36 * .36 && visible(s.map, q, a)) {
           const base=foot(s.map,a)-under+(rocket?elevation(a,s.aiTime):0);
           if (q.z > base + heightOf(a) || q.z + .1 < base) continue;
@@ -2026,7 +2109,26 @@
     }
     Object.assign(report, { damage: dealt, absorbed, killed, crit });
   }
-  function fire(s, stats) {
+  function cancelBlade(p) {
+    p.bladeCharge=0;
+    p.bladeRepeat=false;
+  }
+  // 短按在松开时挥刀。蓄满自动释放，长按连发后松手不再补一记轻斩。
+  function swordInput(s,held,dt) {
+    const p=s.player;
+    if(!held) {
+      if(p.bladeCharge>0 && !p.bladeRepeat)fire(s,null,false);
+      cancelBlade(p);
+    } else if(p.cd<=0) {
+      p.bladeCharge+=dt;
+      if(p.bladeCharge+1e-8>=weapons.blade.chargeTime) {
+        p.bladeCharge=0;
+        p.bladeRepeat=true;
+        fire(s,null,true);
+      }
+    }
+  }
+  function fire(s, stats, heavy=false) {
     const p = s.player, w = weapons[p.weapon];
     if (p.cd > 0 || p.reload) return;
     if (w.mag && p.ammo <= 0) {
@@ -2050,7 +2152,7 @@
     if (w.mag) p.bloom = Math.min(w.limit, p.bloom + w.kick);
     if (stats && p.weapon === 'rocket') s.rogue.quiet=0;
     if (p.weapon === 'rocket') return launchRocket(s, x, y, stats);
-    if (special) return startHeroAttack(s, x, y);
+    if (special) return startHeroAttack(s, x, y, p, heavy);
     if (stats && w.mag) p.lastShot.empty=p.ammo===0;
     if (w.pellets) pellets(s, w, stats, cone, hit);
     else {
@@ -2108,7 +2210,8 @@
         p.reload = 0;
       }
     }
-    if (input.fire && s.phase === 'fight') fire(s, stats);
+    if (s.phase==='fight' && p.weapon==='blade') swordInput(s,!!input.fire,dt);
+    else if (input.fire && s.phase === 'fight') fire(s, stats);
     if (p.reload) p.zoom = false;
     p.spread = spread(p);
   }
@@ -3045,7 +3148,7 @@
     // 只有固定位置持续扫射的速射枪才追加修正，三发步枪点射和侧移不吃这段惩罚。
     const headOdds=easy?.015:difficult?(lock<.4?.032:.12+.18*lock+(rapid?.09:0)):.05+.135*lock+(rapid?.06:0);
     const head=rand(s)<headOdds*mobile*(rapid?1.31:exposed?1.23:1)*(d>11?.52:1);
-    const direct=bio?(s.motherCount>1?weapons.rifle.damage:difficult?22:15):
+    const direct=bio?(a.weapon==='pistol'?weapons.pistol.damage:s.motherCount>1?weapons.rifle.damage:difficult?22:15):
       a.weapon==='pistol'?(easy?12:difficult?24:18):(easy?16:difficult?34:30);
     const power=direct*(head?(bio?1.65:difficult?3.45:3.2):1)*(bio?s.buff:1);
     strike(s,a,t,Math.round(power),false,head?'head':'body');
@@ -3213,10 +3316,89 @@
     }
     if (a.escortId===null) return false;
     const buddy=s.units.find(b=>b.id===a.escortId&&!b.dead&&b.team===a.team);
-    if (!buddy || (dist(a,buddy)<2.8 && visible(s.map,a,buddy))) return false;
+    // 不可达的队友不能永久截住巡逻和最后一次目击点搜索。
+    if (!buddy || (dist(a,buddy)<2.8 && visible(s.map,a,buddy)) ||
+        flow(s,cell(s.map,buddy))[cell(s.map,a)]<0) return false;
     a.waypoint=a.routeKey=null;
     walk(s,a,buddy,stride);
     return true;
+  }
+  // 只根据连续目视样本估计走向。丢失目标后不能继续隔墙跟踪或蓄力。
+  function leadHero(s,a,t,d,ai,blade) {
+    let h=a.heroTrack;
+    if(!h || h.id!==t.id) h=a.heroTrack={id:t.id,x:t.x,y:t.y,time:s.aiTime,vx:0,vy:0};
+    const span=s.aiTime-h.time;
+    if(span>=.08){
+      const vx=(t.x-h.x)/span,vy=(t.y-h.y)/span;
+      const k=.62*Math.min(1,6/Math.max(.01,Math.hypot(vx,vy)));
+      h.vx=h.vx*.38+vx*k;
+      h.vy=h.vy*.38+vy*k;
+      h.x=t.x;h.y=t.y;h.time=s.aiTime;
+    }
+    const lead=Math.min(.55,d/(blade?weapons.blade.waveSpeed:18))*(ai.push<0?.32:ai.push>0?.87:.7);
+    const x=t.x+h.vx*lead,y=t.y+h.vy*lead;
+    if(d<=weapons.blade.reach || !clear(s.map,x,y) || !visible(s.map,a,{x,y})) return t;
+    return {x,y};
+  }
+  // 一个弹匣四发。没有备用榴弹后拔出副武器，绝不靠无限榴弹拖住残局。
+  function readyLauncher(a,dt) {
+    if(a.ammo) return;
+    if(!a.reserve) { a.weapon='pistol';a.heroTrack=null;return; }
+    const w=weapons.launcher;
+    a.reload+=dt/w.load;
+    if(a.reload>=1-1e-8) {
+      a.ammo=Math.min(w.mag,a.reserve);
+      a.reserve-=a.ammo;
+      a.reload=0;
+    }
+  }
+  function heroDuel(s,a,t,d,dt,ai) {
+    const blade=a.weapon==='blade', gun=weapons[a.weapon], range=blade?gun.range:13+ai.push*2;
+    const stride=dt*ai.speed*gun.speed*.78;
+    a.waypoint=null;
+    a.a=angle(a,t);
+    // 剑气沿地面走，不能站在断层两侧互相挥空。榴弹可以跨层抛射。
+    if(blade&&!openRun(s,a,t)) {
+      a.bladeCharge=0;
+      a.heroTrack=a.lockId=null;
+      walk(s,a,t,stride);
+      return;
+    }
+    if(d>range-.7 || (blade && d>gun.reach && d<2.7 && a.cd<=.1)) {
+      advance(s,a,t,stride,t.id);
+    } else if(d<(blade?(a.cd>0?2.4:.9):4.5)) {
+      retreat(s,a,stride);
+    }
+    const seen=visible(s.map,a,t);
+    const ready=acquire(s,a,t,d,ai,seen&&d<=range);
+    if(!seen || d>range){a.heroTrack=null;a.bladeCharge=0;return;}
+    const goal=leadHero(s,a,t,d,ai,blade);
+    a.a=angle(a,goal);
+    if(!ready || a.cd>0 || a.reload>0) return;
+    let heavy=false, pitch=0;
+    if(blade) {
+      // 贴身先抢轻击，远处高血量敌人用蓄力剑气。已经蓄力的剑不会切换成瞬发。
+      const charge=a.bladeCharge>0 || (d>2.65 && t.hp>gun.waveDamage*s.buff);
+      if(charge) {
+        a.bladeCharge+=dt;
+        if(a.bladeCharge+1e-8<gun.chargeTime)return;
+        heavy=true;
+      }
+      a.bladeCharge=0;
+    } else {
+      // 根据弹速和重力预测到达目标胸口的仰角，近距离不依赖水平瞄准。
+      const flight=Math.max(.03,dist(a,goal)/18);
+      const dz=foot(s.map,t)-foot(s.map,a)+heightOf(t)*.39+(t.jump||0)-eyeHeight(a);
+      pitch=Math.max(-.68,Math.min(.68,((dz+3.4*flight*flight)/flight-1.2)/18));
+      a.ammo--;
+    }
+    const jitter=(rand(s)-.5)*(ai.push<0?.16:ai.push>0?.055:.095);
+    a.lastShot={time:s.time,weapon:a.weapon,damage:0,killed:false};
+    // 出手后留出收招与重新瞄准的时间。基础伤害与玩家相同。
+    a.cd=gun.interval*(1+.5*ai.interval);
+    a.shot=.12;
+    a.loud=.65;
+    startHeroAttack(s,jitter,pitch,a,heavy);
   }
   function contagion(s, a, dt) {
     const ai = skill(s, a), t = track(s, a, dt, ai);
@@ -3246,13 +3428,19 @@
       }
       return;
     }
+    if(a.kind==='hero' && a.weapon==='launcher')readyLauncher(a,dt);
     if (!t) {
+      if(a.kind==='hero'){a.bladeCharge=0;a.heroTrack=null;}
       a.watchId = a.lockId = null;
       a.burst = 0;
       a.searching = true;
       const stride=dt*(s.motherCount>1?1.85:1.5)*ai.speed;
       if (a.heard) advance(s,a,a.heard,stride,a.heard.id);
       else if (!rally(s,a,stride)) patrol(s,a,stride);
+      return;
+    }
+    if(a.kind==='hero' && (a.weapon==='blade'||a.weapon==='launcher')) {
+      heroDuel(s,a,t,d,dt,ai);
       return;
     }
     // 贴身残血时改用小刀终结。仍需看见对方，沿用玩家近战的距离、伤害与冷却。
@@ -3481,9 +3669,9 @@
     claim, xpValues, carrier, passPack, closeShop: closeShop, frozen: frozen, canBuy: canBuy,
     target: target, aimAt: aimAt, spread: spread, heightOf: heightOf, eyeHeight: eyeHeight,
     elevation: elevation, zoneDamage: zoneDamage,
-    awaken: awaken, suppressionScale: suppressionScale, launchAim: launchAim,
-    bioRooms, mutations, chooseMutation, activateMutation, mutationState,
-    slots, resupply, capacity, groundAt, terrainAt, canStep, foot, rayStop, visible, impactPower, rules, gold, roster, waves, batches, lootTable, lootOdds,
+    awaken: awaken, cancelBlade, suppressionScale: suppressionScale, launchAim: launchAim,
+    bioRooms, heroDelay, mutations, chooseMutation, activateMutation, mutationState,
+    slots, resupply, capacity, groundAt, terrainAt, stairHeight, canStep, foot, rayStop, visible, impactPower, rules, gold, roster, waves, batches, lootTable, lootOdds,
     deviceStats(s,id){return Engineer.preview(s,id,supportApi);},
     weapons: weapons, enemies: enemies, onSound: null, onMilestone: null };
 }());

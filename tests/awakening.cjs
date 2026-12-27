@@ -21,10 +21,12 @@ function prepare(mother) {
     const p=s.player;
     if(s.phase!=='fight' || (p.kind==='mother')!==mother) throw Error('生化抽签结果已变化');
     const humans=s.actors.filter(a=>!a.team);
-    const live=mother?humans.slice(0,3):[s.actors.find(a=>a.kind==='mother'),...humans.slice(0,2)];
+    // 观察普通枪叠加压制需要至少四名人类，三人以下会自动觉醒。
+    const live=mother?humans.slice(0,4):[s.actors.find(a=>a.kind==='mother'),...humans.slice(0,2)];
     for(const a of s.actors) {
       const i=live.indexOf(a);
       if(i<0) {a.dead=true; a.hp=0;continue;}
+      if(mother&&i===3){a.cd=a.think=90;continue;}
       if(mother) Object.assign(a,{x:p.x+5.1+Math.abs(i-1)*.41,y:p.y+(i-1)*1.2,
         cd:2.7+i*.06,a:Math.PI});
       else Object.assign(a,{x:p.x+(i?2.9:6),y:p.y+[0,-1.2,1.2][i],cd:90,a:i?0:Math.PI});

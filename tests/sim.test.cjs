@@ -97,6 +97,10 @@ test('生化转化后难度跟随玩家更换对手，影响母体追击与人�
     const mother = s.actors.find(a => a.kind === 'mother');
     const human = s.actors.find(a => !a.team);
     for (const a of s.actors) if (a !== mother && a !== human) a.dead = true;
+    // 感染玩家后保留四人，比较的仍是三档普通步枪反击。
+    for(const a of s.actors.filter(a=>a.dead&&!a.team).slice(0,3)){
+      Object.assign(a,{dead:false,cd:90,think:90});
+    }
     Object.assign(mother, { x: 5.5, y: 10.5 });
     Object.assign(human, { x: 10.5, y: 10.5, cd: 100 });
     step(s, 1 / 60);
@@ -507,9 +511,19 @@ test('中途感染玩家按感染方胜负计分，保留个人感染和击败�
     if (a !== human) a.team = 2;
     a.cd = 100;
   }
-  step(s, .65);
-  Object.assign(human, { x: 4.5, y: 10.5, armor:0 });
-  step(s, .05, { fire: true });
+  step(s, Sim.heroDelay+.05);
+  assert.equal(human.kind,'hero');
+  // 最后一位幸存者已觉醒。前两爪消耗 200 生命，最后一爪才计为感染。
+  for(const hp of [120,40,1000]){
+    Object.assign(human,{x:p.x+.65,y:p.y,armor:0});
+    p.a=0;
+    step(s,1/60,{fire:true});
+    assert.equal(human.hp,hp);
+    if(hp!==1000){
+      assert.equal(p.infections,0);
+      step(s,Sim.weapons.claw.interval);
+    }
+  }
   assert.equal(p.infections, 1);
   assert.equal(p.kills, 4);
   assert.equal(s.winningTeam, 2);

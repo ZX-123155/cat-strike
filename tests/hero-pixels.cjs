@@ -116,7 +116,8 @@ function inspect() {
 
   const sword=battle('blade',true), base=draw(sword,5);
   level=0;ok(!diff(base,draw(sword)),'重剑误挂饰');level=8;
-  Sim.step(sword,{fire:true,aim:true},.1);
+  Sim.step(sword,{fire:true,aim:true},1/60);
+  Sim.step(sword,{},.1);
   ok(!sword.player.zoom && sword.projectiles[0].kind==='wave','重剑误开镜或未发剑气');
   draw(sword,6);
   Sim.step(sword,{},.15);
@@ -127,8 +128,8 @@ function inspect() {
   ok(wave.hits>=2 && messages.includes('剑气 ×'+wave.hits+' '+wave.damage),'剑气累计反馈错误 '+messages);
   const close=battle('blade');
   close.actors[0].x=close.player.x+1.3;
-  Sim.step(close,{fire:true},1/60);draw(close);
-  ok(messages.includes('重斩 '+close.player.lastShot.damage),'未显示近战反馈');
+  Sim.step(close,{fire:true},1/60);Sim.step(close,{},1/60);draw(close);
+  ok(messages.includes('近斩 '+close.player.lastShot.damage),'未显示近战反馈');
 
   const fx=battle('blade');
   const wall=()=>fx.map.grid.forEach(row=>{row[5]=2;});

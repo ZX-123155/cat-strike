@@ -15,7 +15,12 @@
   function coords(e) {
     return rotate ? [e.clientY, height - e.clientX] : [e.clientX,e.clientY];
   }
+  function stopCharging(){
+    const s=wire&&wire.state();
+    if(s&&s.player.weapon==='blade')Sim.cancelBlade(s.player);
+  }
   function reset() {
+    stopCharging();
     points.clear(); turn = tilt = 0; aim = false; pressed = false;
     axis = [0,0]; pad.firstElementChild.style.transform = '';
     for (const key of Object.keys(keys)) delete keys[key];
@@ -102,6 +107,10 @@
     if (q.act === 'stick') {axis=[0,0]; pad.firstElementChild.style.transform = '';}
     if (q.el) q.el.classList.remove('held');
     points.delete(e.pointerId);
+    if(q.act==='fire' && /cancel|lostpointercapture/.test(e.type) && !using('fire') && !held('fire')){
+      pressed=false;
+      stopCharging();
+    }
   }
   function using(act) {
     for (const q of points.values()) if (q.act === act) return true;
@@ -167,7 +176,7 @@
       Object.keys(pairs).forEach(type=>battle.addEventListener(type,e=>{
         for (let i=0;i<e.changedTouches.length;i++) {
           const t=e.changedTouches[i];
-          pairs[type]({pointerId:t.identifier,target:t.target,clientX:t.clientX,clientY:t.clientY,
+          pairs[type]({type,pointerId:t.identifier,target:t.target,clientX:t.clientX,clientY:t.clientY,
             pointerType:'touch',cancelable:e.cancelable,preventDefault:()=>e.preventDefault()});
         }
       },{passive:false}));

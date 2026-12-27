@@ -87,7 +87,7 @@ async function field(browser,width,height,touch){
     }
     return [recheck(),Sim.foot(s.map,p)];
   },path);
-  const stairs=await walk([[3,12],[14,12],[14,14],[17,14],[17,11]]);
+  const stairs=await walk([[3,12],[14,12],[14,14],[17,14],[17,10]]);
   assert.match(stairs[0],/1F.*2F/);
   assert(stairs[1]>0&&stairs[1]<1.5);
   await snap('school20-stairs');

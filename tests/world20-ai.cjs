@@ -20,7 +20,7 @@ function paths(m) {
       const u=x+dx,v=y+dy,z=m.elev[y][x],delta=m.elev[v][u]-z;
       if(m.grid[v][u])continue;
       if(delta===1.5&&m.terrain[y][x]===2)out.push({x,y,dx,dy,n:1});
-      if(delta===.25&&m.terrain[v][u]===1&&m.elev[v+dy][u+dx]===z+.5)out.push({x,y,dx,dy,n:6});
+      if(delta===.25&&m.terrain[v][u]===1&&m.steps[v][u]===dx+2*dy&&m.elev[v+dy][u+dx]===z+.75)out.push({x,y,dx,dy,n:4});
     }
   }
   return out;
@@ -67,7 +67,7 @@ function isolated(m){
     if(path.n===1)ladders+=2;
     else stairs+=2;
   }
-  assert.ok(ladders&&stairs&&stairs===m.terrain.flat().filter(t=>t===1).length*2/5,m.id);
+  assert.ok(ladders&&stairs&&stairs===m.terrain.flat().filter(t=>t===1).length*2/3,m.id);
   return {id:m.id,stairs,ladders,maxSeconds:+max.toFixed(3)};
 }
 const rows=Object.values(Maps).map(isolated);
@@ -80,7 +80,7 @@ function crossFloors(m,x,y,u,v,stairsOnly) {
   Object.assign(p,{x:u,y:v,shot:20,loud:0});
   const stages=new Set();
   for(let t=0;t<1200&&!p.team;t++) {
-    stages.add(m.elev[Math.floor(a.y)][Math.floor(a.x)]);
+    stages.add(Sim.groundAt(m,a.x,a.y));
     Sim.step(s,{},dt);
   }
   const location=m.id+' '+x+','+y+' → '+u+','+v;
@@ -185,7 +185,7 @@ function native(m,mode,size,seed) {
     Sim.step(s,{},dt);
     for(const a of s.actors) {
       if(a.dead||a.reviveAt){states.delete(a);continue;}
-      const x=Math.floor(a.x),y=Math.floor(a.y),z=m.elev[y][x];
+      const x=Math.floor(a.x),y=Math.floor(a.y),z=Sim.groundAt(m,a.x,a.y);
       assert.equal(m.grid[y][x],0,m.id+' 人机进入墙内 '+x+','+y);
       if(z%1.5!==0)continue;
       const prev=states.get(a);

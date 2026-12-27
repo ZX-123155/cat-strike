@@ -33,6 +33,7 @@ function duel(mode, level, gap, size = 5, side = 'attack', seed = 11) {
     a.site = s.route;
     s.map.sites[a.site] = { x: a.x, y: a.y, name: 'A' };
   }
+  require('./fixture20.cjs').rifleLine(s);
   return { s, a, p };
 }
 

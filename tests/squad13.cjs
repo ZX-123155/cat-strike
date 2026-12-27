@@ -40,6 +40,7 @@ function arena(Sim, mode = 'survival', count = 1, level = 'normal', size = 5) {
     s.fields.clear();
     s.cells = s.cells.filter(b => b.x !== x + .5 || b.y !== y + .5);
   };
+  require('./fixture20.cjs').rifleLine(s);
   return { step, block, s, p, a: squad[0], squad };
 }
 

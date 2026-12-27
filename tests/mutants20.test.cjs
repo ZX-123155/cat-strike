@@ -187,10 +187,13 @@ test('护盾与出生减伤只取较强项。普通子弹仍造成压制，近�
 });
 test('技能中被普通枪击倒，4 秒后保留选择与原冷却，新回合清空所有技能',()=>{
   const s=start(7,17), p=s.player, human=solo(s);
+  // 保留四名人类以隔离普通枪复活。残局里的人机已经会觉醒并终结母体。
+  for(const a of s.actors.filter(a=>a!==human && !a.team).slice(0,3)) a.dead=false;
   human.cd=0;p.hp=1;
   assert(S.chooseMutation(s,'guard')&&S.activateMutation(s));
   const ready=p.mutation.readyAt;
   for(let i=0;i<160&&!p.dead;i++)tick(s);
+  assert.equal(human.kind,'human');
   assert(p.dead&&p.reviveAt);
   near(p.reviveAt-s.time,4);
   assert.equal(S.mutationState(s),null);

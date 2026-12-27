@@ -171,6 +171,43 @@
       zbuf[i]=d;land[i]=0;
     }
   }
+  // 护栏只标记确实走不过去的高差。按射线保存可见栏杆，天空铺完后从远到近上色。
+  // 双横梁间透空，不改写地面深度，也不让栏杆变成子弹掩体。
+  const railCuts=[];
+  function drawRails() {
+    for(let n=railCuts.length-5;n>=0;n-=5){
+      const x=railCuts[n],d=railCuts[n+1],height=railCuts[n+2];
+      const u=railCuts[n+3],v=railCuts[n+4];
+      // 贴住护栏时保留上下两根横梁在视野边缘，避免镜头越过模型后又出现空气墙。
+      const scale=focal/Math.max(.34*focal/H,d),floor=horizon+(eye-height)*scale;
+      const post=u<.036 || u>.964, bolt=u<.015 || u>.985;
+      const light=v?0xffc88643:0xff976334,shade=0xff523421;
+      const fog=Math.min(165,Math.max(0,d-1)*5|0);
+      const top=Math.round(floor-scale*.408),thick=Math.max(1,Math.round(scale*.047));
+      const center=Math.round(floor-scale*.148),low=Math.round(floor-scale*.039);
+      const first=Math.max(0,top-(post?Math.max(1,scale*.025|0):0));
+      const end=Math.min(H,Math.ceil(floor));
+      for(let y=first,i=y*W+x;y<end;y++,i+=W){
+        if(zbuf[i]+.008<d)continue;
+        let color;
+        if(y<top)color=light;
+        else if(y<top+thick){
+          const f=(y-top)/thick;
+          color=f<.2&&thick>2?0xffb4f5ff:f>.72?0xff2269b4:0xff40c1ff;
+        }else if(y===top+thick)color=shade;
+        else if(post)color=bolt&&y<top+thick*1.7?0xffe1fbff:
+          u>.982||u<.013?light:shade;
+        else if(y>=center && y<center+Math.max(1,thick*.62))
+          color=y===center&&thick>1?0xffe7cf98:shade;
+        else if(y>=low && thick>=2)
+          color=y===low?light:shade;
+        else continue;
+        const mix=tint(color,0xffffe4c4,fog);
+        pixels[i]=d<.24?tint(pixels[i],mix,Math.round(74+730*d)):mix;
+        land[i]=-1;
+      }
+    }
+  }
   function castWorld(m,p,set,mode) {
     const wide=Math.atan(mid/focal)*640/Math.PI;
     const center=(p.a/Math.PI+4)*640;
@@ -182,7 +219,7 @@
       const d=flat/(y-horizon);
       groundDepth[y]=d;groundFog[y]=Math.min(160,d*4|0);
     }
-    zbuf.fill(120);land.fill(-1);
+    zbuf.fill(120);land.fill(-1);railCuts.length=0;
     let maxSky=0;
     for(let x=0;x<W;x++){
       const lateral=(x-mid+.5)/focal,rx=dx-lateral*dy,ry=dy+lateral*dx;
@@ -190,13 +227,37 @@
       const sx=rx>0?1:-1,sy=ry>0?1:-1;
       const ix=1/Math.abs(rx||1e-10),iy=1/Math.abs(ry||1e-10);
       let nx=(rx>0?u+1-p.x:p.x-u)*ix,ny=(ry>0?v+1-p.y:p.y-v)*iy;
-      let top=H,near=0,face=false,priorZ=0,priorType=0;
-      for(let n=0;n<m.w+m.h;n++){
+      let top=H,near=0,face=false,priorZ=0,priorType=0,priorTile=1,middle=false;
+      for(let n=0;n<2*(m.w+m.h);n++){
         if(!m.grid[v]||u<0||u>=m.w||!top)break;
-        const tile=m.grid[v][u],ground=m.elev?m.elev[v][u]:0,type=m.terrain?m.terrain[v][u]:0;
+        const tile=m.grid[v][u];
+        let type=m.terrain?m.terrain[v][u]:0;
+        const k=type===1&&m.steps&&m.elev?m.steps[v][u]:0;
+        let ground=m.elev?m.elev[v][u]:0;
+        const edge=nx<ny?nx:ny;
+        let far=edge;
+        if(k){
+          const half=Math.abs(k)===1?(rx?nx-ix*.5:Infinity):(ry?ny-iy*.5:Infinity);
+          if(half>near+1e-9&&half<edge-1e-9)far=half;
+          const t=(near+far)*.5;
+          ground=Sim.stairHeight(ground,k,p.x+t*rx-u,p.y+t*ry-v);
+          if(ground%1.5===0)type=ground?4:0;
+        }
+        if(!middle && !tile && !priorTile && (Math.abs(ground-priorZ)>.36 || k || priorType===1) &&
+           near>0 && near<32){
+          const a=u-(face?sx:0),b=v-(face?0:sy);
+          if(!Sim.canStep(m,u,v,a,b)){
+            const hit=face?p.y+near*ry:p.x+near*rx;
+            let high=Math.max(ground,priorZ);
+            if((ground>priorZ?type:priorType)===1){
+              const t=near+(ground>priorZ?1:-1)*.00001;
+              high=Sim.foot(m,{x:p.x+t*rx,y:p.y+t*ry});
+            }
+            railCuts.push(x,near,high,hit-Math.floor(hit),face?1:0);
+          }
+        }
         const h=tile?ground+set.heights[tile]:ground;
         const fall=(eye-h)*focal;
-        const far=nx<ny?nx:ny;
         const sideStart=near>0?Math.max(0,Math.ceil(horizon+fall/near)):H;
         if(sideStart<top){
           const wallH=tile?set.heights[tile]:0;
@@ -245,8 +306,11 @@
                 if((along&15)===5&&(edge===8||edge===55))rgb=0xffe2f8ff;
               }else if(type===1){
                 rgb=tint(rgb,0xffbaa378,64);
-                if(a<3||b<3)rgb=0xff47beff;
-                else if(a<5||b<5)rgb=0xff5b341b;
+                // 半格踏面按朝向描出迎面防滑条，侧边不画成横向台阶。
+                const along=Math.abs(k)===1?a:b;
+                const nose=k<0?31-(along&31):along&31;
+                if(nose<3)rgb=0xff47beff;
+                else if(nose<5)rgb=0xff5b341b;
               }else if(type===2){
                 if(a<4||a>59||b<4||b>59)rgb=((a+b)&8)?0xff47d3ff:0xff503218;
               }else{
@@ -254,7 +318,7 @@
                 if(row&&row[Math.floor(fx-.54)])rgb=tint(rgb,0xff673318,80);
                 if(ground>.3&&(a<2||b<2))rgb=tint(rgb,0xff543117,53);
               }
-              if(ground>.36){
+              if(ground>.36&&type!==1){
                 const drop=(a<5&&m.elev[v][u-1]<ground-.36)||(a>58&&m.elev[v][u+1]<ground-.36)||
                   (b<5&&m.elev[v-1]&&m.elev[v-1][u]<ground-.36)||(b>58&&m.elev[v+1]&&m.elev[v+1][u]<ground-.36);
                 if(drop)rgb=((a+b)&8)?0xff63cdff:0xff523020;
@@ -273,9 +337,11 @@
           top=Math.min(top,start);
         }
         if(near>44)break;
+        near=far;priorZ=ground;priorType=type;priorTile=tile;
+        middle=far<edge;
+        if(middle){face=Math.abs(k)===1;continue;}
         face=nx<ny;
         if(face){u+=sx;nx+=ix;}else{v+=sy;ny+=iy;}
-        near=far;priorZ=ground;priorType=type;
       }
       depth[x]=zbuf[clamp(horizon,0,H-1)*W+x];
       skyline[x]=top;
@@ -287,6 +353,7 @@
       for(let x=0,i=y*W;x<W;x++,i++)if(y<skyline[x])pixels[i]=set.sky[off+cols[x]];
     }
     if(maxSky)overhead(m);
+    if(railCuts.length)drawRails();
   }
   function depthAt(x,y) {
     return x<0||x>=W?0:zbuf[clamp(Math.round(y),0,H-1)*W+(x|0)];
@@ -597,40 +664,113 @@
     }
   }
   // 粒子相位完全来自模拟时钟，暂停、重绘和降低画质不改变抽签或命中序列。
-  function mutationFX(a,v,top,side,time) {
-    const guard=a.mutation.id==='guard', u=clamp(Math.floor(side/34),1,4);
-    const flat=still&&still.matches, t=flat?.4:time;
-    const tint=guard?'#3cddff':'#ffad2d', spark=guard?'#edffff':'#fff8b0';
-    const x=v.x+Math.round(side*.27), y=top+Math.round(side*.24);
-    if(guard){
-      for(let j=0;j<8;j++){
-        const half=j<1?3:j<5?4:8-j;
-        rect(x-half*u,y+j*u,2*half*u,u,'#102554');
-        if(j&&j<7)rect(x-(half-1)*u,y+j*u,2*(half-1)*u,u,j<3?spark:tint);
-      }
-      rect(x-u,y+2*u,u,3*u,'#167dbe');
+  function glintLine(x,y,u,v,width,col) {
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(x-u),Math.abs(y-v))/width));
+    for(let j=0;j<=n;j++)rect(x+(u-x)*j/n,y+(v-y)*j/n,width,width,col);
+  }
+  function guardBadge(x,y,u) {
+    for(let j=0;j<8;j++){
+      const half=j<1?3:j<5?4:8-j;
+      rect(x-half*u,y+j*u,2*half*u,u,'#102554');
+      if(j&&j<7)rect(x-(half-1)*u,y+j*u,2*(half-1)*u,u,j<3?'#edffff':'#3cddff');
     }
-    for(let k=0;k<6;k++){
-      const f=(t*(guard?1:2.4)+a.id*.37+k*.161)%1, sign=k%2?1:-1;
-      const px=v.x+sign*side*(.23+f*.19), py=top+side*(guard?.84-f*.6:.65+f*.3);
-      const span=guard?u*2:u*(3+k%3);
-      rect(px-span*.5,py,span,u*2,tint);
-      rect(px-u*.5,py,u,u,spark);
+    rect(x-u,y+2*u,u,3*u,'#167dbe');
+  }
+  function mutationFX(a,v,top,side,time) {
+    const guard=a.mutation.id==='guard',u=clamp(Math.round(side/38),1,5);
+    const flat=still&&still.matches,t=flat?.4:time;
+    const x=v.x,y=top+side*.52;
+    if(guard) {
+      // 透明棱面贴着身体。外圈独立于血条，受到伤害时亮起一层冰白反光。
+      const radius=side*.475,dy=side*.31;
+      for(const sign of [-1,1]){
+        const edge=x+sign*radius;
+        const a0=x+sign*radius*.32;
+        for(const line of [0,1]){
+          const ix=sign*(line?u:0),n=line?u:u*2;
+          const c=line?'#dfffff':a.flash>0?'#b1ffff':'#139bfc';
+          glintLine(a0-ix,y-radius,edge-ix,y-dy,n,c);
+          rect(edge-ix,y-dy,n,dy*2,c);
+          glintLine(edge-ix,y+dy,a0-ix,y+radius,n,c);
+        }
+        const center=x+sign*side*.32;
+        glintLine(center,y-side*.15,edge,y-side*.26,u,'#71fbffce');
+        glintLine(center,y+side*.15,edge,y+side*.26,u,'#71fbffce');
+        rect(center,y-side*.15,u,side*.3,'#c2ffffce');
+        rect(Math.min(edge,center),y-side*.14,side*.155,side*.28,'#23dfff51');
+      }
+      rect(x-radius*.32,y-radius,2*radius*.32,u*2,'#abffff');
+      rect(x-radius*.32,y+radius,2*radius*.32,u*2,'#23caff');
+      guardBadge(x+side*.285,top+side*.13,u);
+    }else{
+      // 两侧向上的金色尾迹在静止、迎面冲刺和背向奔跑时都可辨识。
+      for(const sign of [-1,1]){
+        for(let k=0;k<3;k++){
+          const f=(t*2.1+k/3)%1,px=x+sign*side*(.23+.075*k);
+          const py=top+side*(.42+.43*f);
+          glintLine(px,py,px+sign*.085*side,py+.14*side,u*2,'#ff7126be');
+          glintLine(px,py,px+sign*.065*side,py+.105*side,u,'#fff57d');
+        }
+        for(let k=0;k<2;k++){
+          const px=x+side*.34*sign,py=top+side*(.19+.13*k);
+          for(const d of [-1,1]){
+            glintLine(px,py,px+side*.085*d,py+side*.09,u*2,'#d64a19');
+            glintLine(px,py,px+side*.085*d,py+side*.09,u,'#fff684');
+          }
+        }
+      }
+    }
+    for(let j=0;j<6;j++) {
+      const f=(t*(guard?1:2.25)+a.id*.43+j*.161)%1;
+      rect(x+(j%2?1:-1)*side*(.27+.14*f),top+side*(guard?.86-f*.63:.52+f*.46),
+        u*2,u*2,guard?'#c7ffff':'#ffe14c');
     }
   }
   function mutationEdges(s) {
-    const m=s.player.mutation;
-    if(!m || m.until-s.time<=1e-8) return;
+    const a=s.player,m=a.mutation;
+    if(!m || m.until-s.time<=1e-8)return;
     const guard=m.id==='guard', flat=still&&still.matches;
-    for(let i=0;i<6;i++){
-      const t=flat?.6:(s.time*(guard?.63:1.55)+i*.37)%1;
-      const y=H*(.21+i*.11+(guard?-.06*t:(i-2.5)*t*.026));
-      const n=guard?4:W*(.012+t*.038), x=guard?5+(i%2)*4:W*.14*(1-t);
-      for(const offset of [x,W-x-n]){
-        rect(offset,y,n,guard?9:2,guard?'#26c6ffad':'#ffad2dad');
-        rect(offset,y,n,guard?2:1,guard?'#aeffff':'#fff8b0');
+    const u=Math.max(1,Math.round(H/155)),t=flat?.32:s.time;
+    c.save();
+    for(const sign of [-1,1]){
+      const side=sign===1?0:W;
+      const line=(x,y,x1,y1,n,col)=>glintLine(side+sign*x,y,side+sign*x1,y1,n,col);
+      // 着色限于外围，中间留出视野，低血量红光仍在最上层。
+      const glow=c.createLinearGradient(side,0,side+sign*W*.145,0);
+      glow.addColorStop(0,guard?'#29c4ff96':'#ff8e2185');
+      glow.addColorStop(1,guard?'#108fff00':'#ff650000');
+      c.fillStyle=glow;c.fillRect(side,0,sign*W*.145,H);
+      if(guard){
+        const r=Math.max(10,Math.round(H/12)),h=Math.round(r*.8);
+        for(let j=-3;j<=3;j++){
+          const y=sight+2*j*h;
+          const x=Math.round(.22*r);
+          const bright=a.flash>0||j===Math.floor((t*4)%7)-3;
+          const col=bright?'#f2ffff':'#75edffd9';
+          line(x+r*.5,y-h,x+r,y,u,col);
+          line(x+r,y,x+r*.5,y+h,u,col);
+          line(0,y+h,x+r*.5,y+h,u,col);
+          line(x+r,y,x+2*r,y,u,'#74fbff8f');
+          line(x+2*r,y,x+2.5*r,y+h,u,'#65efff70');
+          line(x+2*r,y,x+2.5*r,y-h,u,'#65efff70');
+        }
+        guardBadge(side+sign*r*.57,sight-4*u,u);
+      }else{
+        for(let i=0;i<12;i++){
+          const f=(t*1.95+i*.37)%1,yy=(i-5.5)*H*.085;
+          const x=W*(.018+.18*(1-f)),y=sight+yy*(.73+.27*f);
+          const span=W*(.052+.056*f);
+          line(x,y,x-span,y+yy*.16,u*2,'#ff822873');
+          line(x,y,x-span*.82,y+yy*.13,u,i%3?'#fff584':'#ffbc30');
+        }
+        for(let j=0;j<3;j++)for(const d of [-1,1]){
+          const x=(2+j*6)*u,y=sight+u*1.5;
+          line(x,y,x+4*u,y+d*6*u,u*2,'#a2361e');
+          line(x,y,x+4*u,y+d*6*u,u,'#fff48e');
+        }
       }
     }
+    c.restore();
   }
   const muzzleOffset=[-.29,.38,.44,.38,0,-.38,-.44,-.38];
   let tracerBudget,centerBar;
@@ -722,7 +862,7 @@
     const start = Math.max(0, left), end = Math.min(W, right);
     if(maskDepth(start,end,v.d,Math.max(0,top+Math.floor(side*.07)))) {
       const sprite=big ? BossArt.sprite(a.bossId,a.stage,a.charge>0?4:a.shot>0?5:step,dir)
-        : Art.sprite(kind,step,a.team,dir);
+        : Art.sprite(kind,step,a.team,dir,kind==='hero'&&a.bladeCharge>0?'power':a.weapon);
       const first=start,x=end;
       if (ally && v.d < 2) c.globalAlpha = clamp((v.d - .45) / 1.55, .14, 1);
       const shadow = drone ? .23 : .38;
@@ -736,7 +876,16 @@
       if (a.healFx>0) healFX(a,v,top,side);
       if (a.suppression>0 && side>=15) pressure(a,v,top,side);
       if (a.mutation && a.mutation.until-s.time>1e-8 && side>=16) mutationFX(a,v,top,side,s.time);
-      if (warning[a.kind] && (a.charge>0 || a.shot>0)) elementFX(a,v,y,top,side,time);
+      if(a.kind==='hero' && a.weapon==='blade'){
+        if(a.bladeCharge>0 && side>=14){
+          const f=Math.min(1,a.bladeCharge/Sim.weapons.blade.chargeTime);
+          const m=clamp(Math.round(.72*side),12,68);
+          rect(v.x-m*.5-1,top+1,m+2,4,'#1c1d3d');
+          rect(v.x-m*.5,top+2,m*f,2,'#ffb331');
+          const hand=v.x+(dir>4?-.3:.3)*side;
+          star(hand,top+side*(.35-f*.19),clamp(side*f*.12,1,8));
+        }
+      }else if (warning[a.kind] && (a.charge>0 || a.shot>0)) elementFX(a,v,y,top,side,time);
       else if (a.kind==='runner' && a.shot>0) bladeRush(a,v,top,side,dir);
       else if (!big && !melee && a.shot > 0 && a.team !== 2 && dir!==4) {
         star(v.x+side*muzzleOffset[dir],top+side*(dir===3 || dir===5 ? .6 : .7),side*.11);
@@ -752,6 +901,17 @@
         rect(v.x - w / 2 - 1, y - 1, w + 2, 4, '#122038');
         rect(v.x - w / 2, y, w * a.hp / a.maxHp, 2, accent);
         if (guards) rect(v.x - w / 2, y + 3, w * a.shield / 95, 1, '#75c7ff');
+        if(a.awakenAt>s.time&&a.awakenAt-s.time<=Sim.heroDelay+1e-8 && side>=16){
+          const f=1-(a.awakenAt-s.time)/Sim.heroDelay;
+          rect(v.x-w/2-1,y-6,w+2,5,'#101b3a');
+          rect(v.x-w/2,y-5,w*f,3,'#ffbf2e');
+          const k=v.x-w/2+w*f;
+          rect(k-1,y-6,2,5,'#fff7c2');
+          if(w>=18){
+            rect(v.x-5,y-10,10,2,'#d07628');
+            for(const n of [-1,0,1])rect(v.x+n*4-1,y-12-(n?0:1),2,4,'#ffdc55');
+          }
+        }
         if (a.kind==='mother' && time<a.protectedUntil) rect(v.x-w/2,y+3,w,1,'#c7ff97');
       }
       if(big && side>=12 && a.charge>0) {
@@ -1397,7 +1557,7 @@
   // 剑气的左右端点取攻击判定的半宽。将弯月形刃口、晶体脊线和后拖的细弧分别投影，
   // 镜头转向时仍留在原来的发射方向，逐列墙深测试不让尖端越过掩体。
   function waveFX(q,v) {
-    const age=q.age||0;
+    const age=q.age||0,power=q.heavy;
     if(age<.025 || v.d<.33)return;
     const cos=Math.cos(q.a),sin=Math.sin(q.a),half=Sim.weapons.blade.halfWidth;
     const count=clamp(Math.round(v.scale*half*2),36,132), phase=Math.floor(age*31);
@@ -1416,22 +1576,22 @@
         const pt=project(q.x-sin*u-cos*lag,q.y+cos*u-sin*lag,z);
         if(!pt||pt.d<.23||!Number.isFinite(pt.x)){last=null;continue;}
         const n=last?clamp(Math.max(Math.abs(pt.x-last.x),Math.abs(pt.y-last.y)),1,16):1;
-        const w=clamp(pt.scale*.116*(1-curve),.8,14);
+        const w=clamp(pt.scale*(power?.184:.116)*(1-curve),power?1.5:.8,power?21:14);
         for(let j=0;j<n;j++) {
           const x=last?Math.round(pt.x+(last.x-pt.x)*j/n):pt.x;
           const y=last?Math.round(pt.y+(last.y-pt.y)*j/n):pt.y;
           if(!(depthAt(x,y)>pt.d)||y<-35||y>H+35)continue;
           if(layer) {
             if(layer===2&&(i+phase)%11<3)continue;
-            rect(x,y-w*.2,1,Math.max(1,w*.72),'#196bff');
-            rect(x,y,1,Math.max(1,w*.32),'#74ffff');
+            rect(x,y-w*.2,1,Math.max(1,w*.72),power?'#ff6426':'#196bff');
+            rect(x,y,1,Math.max(1,w*.32),power?'#ffdf61':'#74ffff');
           } else {
-            rect(x,y-w*1.5,1,3.2*w,'#10bfff5f');
-            rect(x,y-w*.94,1,w*2.12,'#17388a');
-            rect(x,y-w*.8,1,w*1.73,'#176ee6');
-            rect(x,y-w*.45,1,w*1.28,'#09e5f8');
+            rect(x,y-w*1.5,1,3.2*w,power?'#ffb61076':'#10bfff5f');
+            rect(x,y-w*.94,1,w*2.12,power?'#a82d30':'#17388a');
+            rect(x,y-w*.8,1,w*1.73,power?'#ff7623':'#176ee6');
+            rect(x,y-w*.45,1,w*1.28,power?'#ffdb44':'#09e5f8');
             rect(x,y-w*.32,1,Math.max(1,w*.74),'#f7ffff');
-            if(w>2.5)rect(x,y+w*.62,1,Math.max(1,w*.17),'#90ffff');
+            if(w>2.5)rect(x,y+w*.62,1,Math.max(1,w*.17),power?'#fff880':'#90ffff');
           }
         }
         last=pt;
@@ -1454,9 +1614,9 @@
     for(let i=0;i<n;i++) {
       const u=i/n, f=start+u*1.04;
       if(f<-1||f>1)continue;
-      const w=1+Math.sin(Math.PI*u)*r*.066;
+      const w=1+Math.sin(Math.PI*u)*r*(e.heavy?.108:.066);
       const x=v.x+r*f, y=v.y+r*(.44-f*.4-f*f*.28);
-      rect(x,y-w,1,w*2.3,'#0760c9');rect(x,y-w*.72,1,w*1.48,'#04d2e8');
+      rect(x,y-w,1,w*2.3,e.heavy?'#ed5229':'#0760c9');rect(x,y-w*.72,1,w*1.48,e.heavy?'#ffce35':'#04d2e8');
       rect(x,y-w*.44,1,w*.86,'#fafff9');
       if(i%19===0) star(x,y+w*(2+i%3),clamp(r*.012,1,3));
     }
@@ -1986,9 +2146,9 @@
     let same=!!tiles&&tiles.length===size;
     if(!same)tiles=new Uint32Array(size);
     for(let y=0,k=0;y<m.h;y++){
-      const row=m.grid[y],floor=m.elev&&m.elev[y],kind=m.terrain&&m.terrain[y];
+      const row=m.grid[y],floor=m.elev&&m.elev[y],kind=m.terrain&&m.terrain[y],steps=m.steps&&m.steps[y];
       for(let x=0;x<m.w;x++,k++){
-        const tile=row[x]+(floor?floor[x]*1024:0)+(kind?kind[x]*65536:0);
+        const tile=row[x]+(floor?floor[x]*1024:0)+(kind?kind[x]*65536:0)+(steps?(steps[x]+2)*1048576:0);
         if(tile!==tiles[k]){tiles[k]=tile;same=false;}
       }
     }
@@ -2031,7 +2191,7 @@
     scene(Maps[id], Maps[id].spawn, 1, mode);
   }
   const shotLabels={head:'爆头',body:'身体',feet:'腿脚',hull:'机体',melee:'近战',
-    blast:'爆炸',wave:'剑气',slash:'重斩'};
+    blast:'爆炸',wave:'剑气',slash:'近斩'};
   // 只跟踪最近一次扳机的弹道，不加入战斗模拟。散弹的十五条线取实际散布和各自命中深度。
   function bulletStop(s,shot,ray) {
     const u=Math.cos(shot.shotAngle),v=Math.sin(shot.shotAngle);
@@ -2230,7 +2390,7 @@
       }
       return;
     }
-    const color=special?(last.zone==='blast'?'#ffbd32':'#6fffff'):
+    const color=special?(last.heavy||last.zone==='blast'?'#ffbd32':'#6fffff'):
       last.zone==='head'?'#ffcb32':last.zone==='feet'?'#74e3ff':'#fffdf1';
     if(age<.145) {
       for (let i=4;i<=8;i++) for (const a of [-1,1]) for (const b of [-1,1])
@@ -2238,7 +2398,7 @@
     }
     if(!last.damage && !last.absorbed) return;
     const count=last.hits>1?' ×'+last.hits:'';
-    const msg=shotLabels[last.zone]+count+(last.crit?' 暴击':'')+' '+last.damage;
+    const msg=(last.heavy?'重击 · ':'')+shotLabels[last.zone]+count+(last.crit?' 暴击':'')+' '+last.damage;
     const fy=Math.round(sight-18-6*Math.min(1,age*6));
     c.save();
     c.globalAlpha=clamp((.44-age)*8,0,1);
@@ -2256,6 +2416,7 @@
     const p = s.player, zoomed = aim && !p.reload;
     const sniper = p.weapon === 'sniper' && zoomed;
     const recoil = Math.min(1, p.shot / (p.weapon==='blade' ? .36 : .105));
+    const charge=p.weapon==='blade'?clamp(p.bladeCharge/Sim.weapons.blade.chargeTime,0,1):0;
     if (!sniper) {
       const stride = moving && !aim ? Math.sin(s.time * 10) * 2.5 : Math.sin(s.time*2)*.75;
       const stage=Evolution.stage(s,p.weapon), model=stage?EvoArt:Art;
@@ -2264,7 +2425,8 @@
       const h = Math.ceil(Math.min(H * 1.07, W * .725)), w = Math.round(h * 16 / 9);
       const x=Math.round(mid - w / 2 + stride), y=H-h+Math.round(Math.abs(stride)+1);
       bulletFX(s,zoomed,recoil,{x,y,w,h});
-      c.drawImage(gun,x,y,w,h);
+      const wind=charge && !(still&&still.matches)?Math.round(charge*H*.06):0;
+      c.drawImage(gun,x+wind,y+wind,w,h);
       if (window.Charms && Sim.weapons[p.weapon].mag) Charms.hang(c,s,x,y,w,h,zoomed,recoil);
     } else {
       const radius = Math.floor(H * .46),ice=Evolution.stage(s,'sniper');
@@ -2284,6 +2446,19 @@
     // 先画近敌，再画准星、弹着和受击弧。跳跃散布变宽或近身重叠也由瞄准反馈优先。
     headMedal(s);
     alertHUD(s);
+    if(charge>0){
+      const width=Math.round(clamp(H*.21,38,70)),x=mid-width/2,y=sight+18;
+      rect(x-2,y-2,width+4,9,'#142441');
+      rect(x,y,width,5,'#435778');
+      rect(x,y,width*charge,5,'#ff9a26');
+      rect(x,y,width*charge,2,'#fff498');
+      for(let i=1;i<4;i++)rect(x+width*i/4,y,1,5,'#15243f');
+      c.save();
+      c.font='11px Fusion, sans-serif';c.textAlign='center';
+      rect(mid-16,y+7,32,14,'#0d1d37da');
+      c.fillStyle='#ffdd62';c.fillText('蓄力',mid,y+18);
+      c.restore();
+    }
     const landing = p.weapon === 'launcher' && Sim.launchAim(s);
     const target = landing ? landing.actor : Sim.target && Sim.target(s);
     const color = target ? '#ffdf35' : '#fffef0';

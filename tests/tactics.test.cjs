@@ -29,6 +29,7 @@ function arena(mode, count = 1, difficulty = 'normal', side = 'attack', size = 5
     site: s.route, cd: 0, think: 0 }));
   if (mode === 'bomb' && s.attack===1) s.pack.owner=(group.find(a=>!a.lane)||group[0]).id;
   if (mode === 'bomb') Object.assign(s.map.sites[s.route], { x: p.x, y: p.y });
+  require('./fixture20.cjs').rifleLine(s);
   return { s, p, a: group[0], group };
 }
 function block(s, x, y0, y1) {

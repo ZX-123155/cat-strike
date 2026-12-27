@@ -25,4 +25,19 @@ function fullRoster(S) {
 async function mount(page) {
   await page.evaluate('(()=>{'+deploy.toString()+';('+fullRoster.toString()+')(Sim);})()');
 }
-module.exports={deploy,flat,fullRoster,mount};
+// 测普通步枪时保留四名人类。其余队员留在靶场角落的独立房间，不能参与交火或提供视线。
+// 不修改正式觉醒条件，不在测试里覆盖射击行为、伤害、索敌和难度。
+function rifleLine(s) {
+  if(s.mode!=='bio'||s.player.team!==2)return;
+  const count=s.actors.filter(a=>!a.dead && !a.team).length;
+  if(count>=4)return;
+  const m=s.map,x=m.w-6,y=m.h-3;
+  for(let j=y-1;j<m.h;j++)for(let i=x-1;i<m.w;i++)
+    m.grid[j][i]=+(j!==y||i===x-1||i===m.w-1);
+  s.cells=s.cells.filter(c=>!(c.x>=x-1&&c.y>=y-1));
+  s.fields.clear();
+  const extra=s.actors.filter(a=>a.dead&&!a.team).slice(0,4-count);
+  extra.forEach((a,i)=>Object.assign(a,{dead:false,x:x+i+.5,y:y+.5,cd:90,think:90}));
+  if(count+extra.length!==4)throw Error('普通枪靶场需要四名人类');
+}
+module.exports={deploy,flat,fullRoster,mount,rifleLine};
