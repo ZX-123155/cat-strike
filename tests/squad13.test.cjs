@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, frame, arena, crossfire, focus, traffic, trapped, rebuilds } = require('./squad13.cjs');
 const Sim = load();
+require('./fixture20.cjs').fullRoster(Sim);
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function dockCorner(x) {

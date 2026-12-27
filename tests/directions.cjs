@@ -93,6 +93,7 @@ async function run() {
     await page.route(/^https?:/,r=>{errors.push('意外网络请求');return r.abort();});
     await page.goto(pathToFileURL(path.join(base,'game','index.html')).href);
     await page.waitForFunction(()=>document.getElementById('loading').hidden);
+    await require('./fixture20.cjs').mount(page);
     await page.evaluate(()=>document.fonts.ready);
     const {kinds,frames,sheet,views}=await page.evaluate(inspect);
     assert.deepEqual(errors,[]);

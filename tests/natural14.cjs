@@ -8,12 +8,12 @@ const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'artifacts');
 const entry=pathToFileURL(path.resolve(process.argv[2]||path.join(root,'dist','cat-strike.html'))).href;
-// 首店锁定医疗扳手并追踪轻机枪，第三波购买机枪扳手。第五波用真实遗物同时解锁双进化。
+// 首店锁定医疗扳手并追踪轻机枪，第三波购买机枪扳手、锁扩容，第四波再买。第五波用真实遗物同时解锁双进化。
 const seed=21;
 function pilot(seed) {
   const create=Sim.create,step=Sim.step;
   Sim.create=(...args)=>{args[4]=seed;return window.run=create(...args);};
-  window.drive={frames:0,stop:false,captured:false,shots:0,activations:0,seen:new Set()};
+  window.drive={frames:0,stop:false,captured:false,shots:0,activations:0,seen:new Set(),pending:[]};
   // 一次 100 毫秒输入中，冲锋枪可能开火两次，按实际发射事件计数。
   const down=Bounty.down;
   Bounty.down=(s,...args)=>{
@@ -31,7 +31,10 @@ function pilot(seed) {
     if(status.stop)return;
     if(s.phase==='countdown'){step(s,{reload:true},.1);return;}
     if(s.phase!=='fight'){step(s,input,dt);return;}
-    const p=s.player,w=Sim.weapons[p.weapon];
+    // 只记录队列长度。瞄准仍只遍历已经入场的敌人。
+    const waits=status.pending[s.wave-1]||(status.pending[s.wave-1]=[]);
+    if(waits[waits.length-1]!==s.arrivals.length)waits.push(s.arrivals.length);
+    const p=s.player;
     const {nearest,turn,tilt,fire}=track(Sim,s,'head',.21,.3);
     const near=Number.isFinite(nearest);
     const keys={turn,tilt,fire,aim:near&&nearest>=4&&Math.abs(turn)<.12,
@@ -80,6 +83,7 @@ async function main(){
     await p.addScriptTag({content:'const assert={ok(v){if(!v)throw Error("瞄准数据异常");}};'+visible.toString()+'\n'+track.toString()});
     await p.evaluate(pilot,seed);
     await click('[data-mode=survival]');await click('[data-value=easy]');await click('[data-cmd=start]');
+    let lockedPrice;
     for(let n=1;n<=6;n++){
       for(;;){
         await p.waitForFunction(()=>drive.stop||run.phase==='end'||['shop','level'].includes(Screens.current()),null,{timeout:30000});
@@ -105,6 +109,10 @@ async function main(){
       const s=await state();
       console.log('清场',s.wave,s.phase,s.player.hp,'生命',s.player.kills,'击败',s.player.money,'金币',s.rogue.procs,'强化');
       assert.equal(s.phase,'buy');assert.equal(s.wave,n);assert(!s.player.dead);assert(!s.eng.towers.length);
+      const total=Math.round(5*(100+10*(n-1))/100);
+      const batches=await p.evaluate(i=>drive.pending[i],n-1);
+      assert.deepEqual(batches,Array.from({length:total+1},(_,i)=>total-i),'简单第 '+n+' 波应逐个出场');
+      assert.equal(s.incoming.length,0);assert.equal(s.others.length,0);
       if(n===6){
         assert.deepEqual(new Set(s.evolved),new Set(['pistol','mg']));
         assert.deepEqual(s.gadgets,['gdEscortTool']);
@@ -152,13 +160,22 @@ async function main(){
         await tab('weapons');await buy('ammo');
         await tab('growth');await buy('refresh');await buy('bell');
         assert.equal((await state()).rogue.levels.bell,2);
-        await buy('refresh');await buy('refresh');await buy('capacity');
-        assert.equal((await state()).magazine,68);
+        await buy('refresh');await buy('refresh');
+        // 第三波六名敌人，当前金币不足。使用真实锁定格把扩容留至下一波。
+        const shop=await state();
+        lockedPrice=shop.market.offers.find(o=>o.id==='capacity').price;
+        assert(lockedPrice>shop.player.money);
+        await click('[data-pin=capacity]');
+        assert.equal((await state()).player.money,shop.player.money);
       }
       if(n===4){
         await tab('weapons');await buy('ammo');
         if(await p.locator('[data-good=armor]').isEnabled())await buy('armor');
-        await tab('growth');await buy('crit');
+        const held=s.market.offers.find(o=>o.id==='capacity');
+        assert(held.locked);assert.equal(held.price,lockedPrice);
+        await tab('growth');await buy('capacity');
+        assert.equal((await state()).magazine,68);
+        await buy('crit');
         await tab('bounty');await buy('bounty:rush');await shot('contract');
       }
       const slots=(await state()).rogue.slots;

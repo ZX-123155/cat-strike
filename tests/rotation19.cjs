@@ -11,12 +11,13 @@ for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasur
   compileFunction(readFileSync(filename,'utf8'),['window'],{filename})(game);
 }
 const {Sim,Market,Rogue,Engineer,Gadgets}=game;
-const make=(S,seed)=>S.create('survival','dock',5,'attack',seed,'normal');
+const make=(S,seed)=>require('./fixture20.cjs').deploy(S.create('survival','dock',5,'attack',seed,'normal'));
 function enter(S,s){
   if(s.phase==='buy'){
     assert(S.closeShop(s));
     S.step(s,{},3);
   }
+  require('./fixture20.cjs').deploy(s);
   for(const a of s.actors)a.dead=true;
   S.step(s,{},1/60);
   assert.equal(s.phase,'buy');

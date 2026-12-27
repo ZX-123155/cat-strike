@@ -37,7 +37,7 @@ function arena(humans = 3, seed = 17) {
   const friends = s.actors.filter(a => !a.team).slice(0, humans - Number(!p.team));
   const zombies = s.actors.filter(a => !a.team && !friends.includes(a));
   for (const a of zombies) {
-    Object.assign(a, { team: 2, kind: 'zombie', hp: 1000, maxHp: 1000,
+    Object.assign(a, { team: 2, kind: 'zombie', hp: 1000, maxHp: 1000, armor:0,
       suppression: 0, stacks: 0, pinned: 0, breakout: 0 });
   }
   function frame(input = {}, n = 1) {
@@ -51,10 +51,10 @@ function arena(humans = 3, seed = 17) {
 
 function hero(id) {
   const f = arena();
-  // 等待出生保护结束，沿第 18 行长直道向右发射。
+  // 等待出生保护结束，沿扩建后仍贯通的第 11 行平地向右发射。
   f.frame({}, 91);
   assert.equal(Sim.awaken(f.s, id), true);
-  Object.assign(f.p, { x: 2.5, y: 18.5, a: 0 });
+  Object.assign(f.p, { x: 2.5, y: 11.5, a: 0 });
   return f;
 }
 
@@ -64,9 +64,11 @@ test('自然抽签的玩家与 AI 母体均为 2000 生命，真实近战感染�
     assert.equal(mother === p, seed === 11);
     assert.deepEqual([mother.hp, mother.maxHp], [2000,2000]);
     const victim = mother === p ? friends[0] : p;
+    victim.armor=0; // 此处隔离转化后的生命，另有带甲挡爪回归。
     frame({}, 40);
     place(mother === p ? victim : mother, 4.15, 10.5);
-    mother.cd = 0;
+    // 切换到贴身靶道，清除之前对另一位人类的短时锁定。
+    mother.cd = mother.think = 0;
     frame({ fire: mother === p });
     assert.deepEqual([victim.kind, victim.hp, victim.maxHp], ['zombie',1000,1000]);
   }

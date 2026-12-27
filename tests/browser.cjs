@@ -300,11 +300,25 @@ async function matrix(browser) {
   assert.equal((await state(p)).player.weapon,'mg');
   await snap(p,'bio-shop');
   await p.waitForFunction(()=>JSON.parse(render_game_to_text()).alive[1]>0,null,{timeout:18000});
-  const bio=await state(p);assert.equal(bio.screen,'battle');assert(bio.timer>85 && bio.timer<=90);
-  assert.equal(bio.alive[1],1);
+  const bio=await state(p);assert(bio.timer>175 && bio.timer<=180);
+  assert.equal(bio.alive[1],2);
+  assert.equal(bio.screen,bio.player.kind==='mother'?'mutation':'battle');
+  if (bio.screen==='mutation') await tap('[data-mutation=guard]');
   await snap(p,'bio');await tap('#pause');await tap('[data-cmd=home]');
   await p.close();
-  console.log('Teams — 5v5/10v10/20v20, barriers, 10s buying, free bio movement, 180s bomb / 90s bio clocks and random mother passed.');
+  console.log('Teams — 5v5/10v10/20v20, barriers, 10s buying, free bio movement, 180s clocks and two random mothers passed.');
+}
+async function checkMaps(p,mode) {
+  const maps=p.locator('.mapSet .map');
+  const shown=await maps.evaluateAll(nodes=>nodes.map(b=>b.dataset.value).sort());
+  const expected=mode==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:
+    ['dock','town','pine','market','reef','park','school','tower'];
+  assert.deepEqual(shown,expected.sort(),mode+' 地图列表');
+  if (mode==='bomb') return;
+  const id=mode==='bio'?'school':'tower';
+  await p.locator('[data-choice=map][data-value='+id+']').tap();
+  assert.equal((await state(p)).config.map,id);
+  assert.equal(await p.locator('.mapSet [aria-pressed=true]').getAttribute('data-value'),id);
 }
 async function geometry(browser) {
   const p=await open(browser,390,844,true,true);
@@ -314,15 +328,17 @@ async function geometry(browser) {
     await p.waitForTimeout(50);
     await snap(p,'size-'+dims[0]);
     await assertFit(p);
+    await checkMaps(p,'bomb');
     await p.locator('header [data-cmd=back]').tap();
     await p.locator('[data-mode=bio]').tap();
     await assertFit(p);
-    assert.equal(await p.locator('.mapSet .map').count(),6);
+    await checkMaps(p,'bio');
     await p.locator('header [data-cmd=back]').tap();
     await p.locator('#help').tap();await assertFit(p);
     await p.locator('header [data-cmd=back]').tap();
     await p.locator('[data-mode=survival]').tap();
     await assertFit(p);
+    await checkMaps(p,'survival');
     const heights=await p.locator('.setup .row:last-child .big').evaluateAll(buttons=>buttons.map(b=>b.offsetHeight));
     assert(Math.max(...heights)-Math.min(...heights)<3,'unwanted label wrap at '+dims);
     if(dims[0]===390) await snap(p,'portrait-setup');
@@ -342,7 +358,7 @@ async function geometry(browser) {
   await p.evaluate(()=>{Object.defineProperty(window,'innerHeight',window.restoreHeight);window.dispatchEvent(new Event('resize'));});
   await p.waitForFunction(t=>JSON.parse(render_game_to_text()).time>t,active.time);
   await p.close();
-  console.log('Layout — six viewports, delayed native safe areas and zero-height recovery passed.');
+  console.log('Layout — six viewports, 8/8/6 maps, delayed native safe areas and zero-height recovery passed.');
 }
 async function run() {
   fs.mkdirSync(output,{recursive:true});

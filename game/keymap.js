@@ -7,7 +7,7 @@
     ['fire', '开火', 'KeyJ'], ['aim', '瞄准', 'KeyF'],
     ['reload', '换弹', 'KeyR'],
     ['jump', '跳跃', 'Space'], ['use', '安放 / 拆除', 'KeyE'],
-    ['hero', '变身英雄', 'KeyH'], ['shop', '商店', 'KeyB'],
+    ['hero', '觉醒 / 技能', 'KeyH'], ['shop', '商店', 'KeyB'],
     ['pause', '暂停', 'KeyP'], ['primary', '主武器', 'Digit1'],
     ['secondary', '副武器', 'Digit2'], ['melee', '近战武器', 'Digit3'],
     ['lookUp', '抬头', 'KeyI'], ['lookDown', '低头', 'KeyK'], ['level', '视角回正', 'KeyL']

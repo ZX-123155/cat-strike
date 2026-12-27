@@ -457,6 +457,7 @@ test('商店和倒计时不推进工程，结束移除实体与特效，保留�
 // 再走真实商店、倒数、战斗、清场路径。站位和敌人属性由测试固定，扣血与奖励用 Sim 自身逻辑。
 for (const name of ['growth', 'rogue', 'bounty', 'bosses', 'treasures', 'evolution', 'gadgets', 'market', 'sim']) require('../game/' + name + '.js');
 const { Sim } = window;
+require('./fixture20.cjs').fullRoster(Sim);
 function match(...orders) {
   const s = Sim.create('survival', 'dock', 5, 'attack', 731, 'normal');
   for (const a of s.actors) a.dead = true;

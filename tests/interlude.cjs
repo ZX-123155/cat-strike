@@ -42,7 +42,7 @@ async function clear(p) {
   await p.locator('[data-cmd=start]').click();
   await p.waitForFunction(()=>window.matchState && matchState.phase==='fight');
   const start=await state(p);
-  await p.evaluate(()=>{for(const a of matchState.actors) {a.dead=true;a.hp=0;}});
+  await p.evaluate(()=>{matchState.arrivals.length=0;for(const a of matchState.actors) {a.dead=true;a.hp=0;}});
   await p.waitForFunction(()=>Interlude.active() && document.getElementById('interlude'));
   const snapshot=await state(p);
   assert.equal(snapshot.screen,'clear');

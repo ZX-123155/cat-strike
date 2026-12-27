@@ -1,6 +1,7 @@
 // 真正的断网单文件交互。固定掉落位置与经验总量，读取 UI 产物，不向运行时代码注入测试 API。
 'use strict';
 const {chromium}=require('playwright-core');
+const {mount}=require('./fixture20.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path'),{pathToFileURL}=require('node:url');
 const entry=pathToFileURL(path.resolve(__dirname,'../dist/cat-strike.html')).href;
@@ -12,6 +13,14 @@ async function play(b,width,height,touch){
   const click=async selector=>touch?p.locator(selector).first().tap():p.locator(selector).first().click();
   const state=()=>p.evaluate(()=>JSON.parse(render_game_to_text()));
   const screen=name=>p.waitForFunction(k=>JSON.parse(render_game_to_text()).screen===k,name);
+  const clearWave=async wave=>{
+    await p.waitForFunction(n=>run.phase==='fight'&&run.wave===n&&run.actors.length>0&&!run.arrivals.length,wave);
+    await p.evaluate(()=>{
+      for(const a of run.actors)a.dead=true;
+      if(run.wave===1)run.player.money=9999;
+    });
+    await screen('shop');
+  };
   const fit=async name=>{
     const out=await p.evaluate(()=>{
       const panel=document.querySelector('#panel'),issues=[];
@@ -25,6 +34,10 @@ async function play(b,width,height,touch){
   };
   try{
     await p.goto(entry);
+    await p.waitForFunction(()=>document.getElementById('loading').hidden);
+    await p.evaluate(()=>document.fonts.ready);
+    // 此处冻结敌方行动以验证商店跨波锁格。冻结也会暂停后续入场，先部署完整编队。
+    await mount(p);
     await p.evaluate(()=>{
       const create=Sim.create;
       Sim.create=(mode,map,size,side,seed,diff)=>{
@@ -54,7 +67,7 @@ async function play(b,width,height,touch){
     assert.equal(after.levels[list[0]],1);assert(after.gadgets.includes(list[1]));
     assert(after.rogue.slots.skill.includes(list[2]));assert.equal(after.player.money,before.player.money);
     await click('#xpRow');await screen('manual');
-    for(const name of ['grow','skills','store','bosses','gear']){
+    for(const name of ['grow','skills','store','wave','bosses','gear']){
       await click('[data-manual='+name+']');await fit(name);
       if(name==='skills')await snap('manual');
       if(name==='gear'){
@@ -68,8 +81,7 @@ async function play(b,width,height,touch){
     assert.match(await p.locator('#panel').innerText(),/猫耳勋章[\s\S]*近敌方位/);
     await snap('help');await p.keyboard.press('Escape');await screen('pause');
     await click('.row [data-cmd=back]');
-    await p.evaluate(()=>{for(const a of run.actors)a.dead=true;run.player.money=9999;});
-    await screen('shop');await fit('商店');
+    await clearWave(1);await fit('商店');
     const inventory=(await state()).market.offers;
     const first=inventory.find(o=>o.kind==='round');
     assert(first&&first.price>0);assert(inventory.every(o=>o.price>0));
@@ -83,10 +95,10 @@ async function play(b,width,height,touch){
     assert(held.locked&&held.id===first.id&&held.price===first.price&&held.price>0);
     assert(refreshed.every(o=>o.locked||!inventory.some(c=>c.id===o.id)));
     await click('.shopFoot [data-cmd=back]');
-    await p.evaluate(()=>{run.timer=.02;});
-    await p.waitForFunction(()=>run.wave===2);
-    await p.evaluate(()=>{run.actors.forEach(a=>a.dead=true);});
-    await screen('shop');
+    const countdown=await state();
+    assert.equal(countdown.phase,'countdown');
+    assert(countdown.timer>0&&countdown.timer<=3);
+    await clearWave(2);await fit('第二波商店');
     const next=(await state()).market.offers;
     assert(next[3].id===first.id&&next[3].locked&&next[3].price===first.price);
     assert(next.every(o=>o.locked||!refreshed.some(c=>c.id===o.id)));

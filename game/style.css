@@ -428,6 +428,11 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 #topRight .square canvas{width:72%;height:72%}
 #special,#special:active{transform:none;white-space:nowrap;padding:4rem 6rem}
 #special:active{filter:brightness(1.2)}
+#special[data-ability]{--tint:#ffce4f;--wash:#fff4bb;letter-spacing:0;background:var(--tint)}
+#special[data-power=guard]{--tint:#59ddff;--wash:#d6ffff}
+#special[data-ability]:disabled{opacity:1}
+#special[data-ability=active]{background:linear-gradient(to right,var(--tint) var(--charge),var(--wash) var(--charge))}
+#special[data-ability=cooling]{background:linear-gradient(to right,#365b86 var(--charge),#182f50 var(--charge));color:white}
 .mapping #overlay,.mapping #touch,.mapping #topRight,.mapping #special,.mapping #keys,.mapping #waveLaunch,
 .mapping #info,.mapping #mission,.mapping #ailments,.mapping #hurt{display:none!important}
 #configurator,#editpad{position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;touch-action:none}
@@ -531,7 +536,7 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 }
 #root.rotated #panel.guide{width:1300rem}
 .guide .controls{margin-bottom:14rem}
-.guide .controls div{padding:9rem 0;line-height:1.26}
+.guide .controls div{padding:7rem 0;line-height:1.22}
 .guide .controls b{min-width:22%}
 .guide .content{padding:18rem 34rem 26rem}
 .guide .content .desktopHelp{line-height:1.27;margin-bottom:14rem}
@@ -539,6 +544,21 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
   .guide .controls div:last-child,.guide .content .desktopHelp{display:none}
 }
 #panel.awakening{width:1080rem}
+.infection .chip[data-choice=bioSize]{flex-direction:column;height:92rem;line-height:1.07;padding-bottom:5rem}
+.infection [data-choice=bioSize] small{display:block;font-size:25rem;line-height:1.3;letter-spacing:0;color:#ade9ff}
+.infection [data-choice=bioSize].chosen small{color:#733f15}
+@media(orientation:landscape){
+  #panel.setup.infection .mapSet{grid-row:1/5}
+}
+@media(orientation:portrait){
+  #root:not(.rotated) #panel.setup.infection .content{padding:21rem 24rem 31rem}
+  #root:not(.rotated) #panel.setup.infection .choices{margin-top:19rem}
+  #root:not(.rotated) #panel.setup.infection .content p{line-height:1.25;margin-bottom:14rem}
+}
+@media(orientation:portrait) and (min-aspect-ratio:1/2){
+  #root:not(.rotated) #panel.setup.infection .mapSet{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #root:not(.rotated) #panel.setup.infection .mapSet .map{font-size:28rem}
+}
 .awakening .content{text-align:center;padding:22rem 35rem 26rem}
 .awakening .content p{font-size:35rem;margin:0 0 18rem}
 .heroPair{display:grid;grid-template-columns:repeat(2,1fr);grid-gap:26rem}
@@ -644,3 +664,27 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 @keyframes radioIn{from{opacity:.3;transform:translateX(14rem)}to{opacity:1;transform:none}}
 .mapping #killFeed{display:none}
 @media (prefers-reduced-motion:reduce){#killFeed>div:first-child{animation:none}}
+
+/* 八张生存/变异地图一屏展示，竖屏保留可触摸面积。 */
+@media (orientation:landscape) {
+  #panel.setup .mapSet.expanded{grid-template-columns:repeat(4,minmax(0,1fr));grid-gap:12rem}
+  #panel.setup .mapSet.expanded .map{font-size:30rem;padding-inline:6rem}
+  #panel.setup .mapSet.expanded .map canvas{height:116rem}
+}
+@media (orientation:portrait) and (min-aspect-ratio:1/2) {
+  #root:not(.rotated) #panel.setup .mapSet.expanded{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #root:not(.rotated) #panel.setup .mapSet.expanded .map{font-size:28rem}
+}
+
+#floorBadge{position:absolute;top:calc(100% + 9rem);left:-4rem;min-width:calc(100% + 8rem);padding:5rem 12rem;border:3rem solid #182f4d;color:#fff2c2;background:rgba(15,39,63,.93);border-radius:7rem;text-align:center;white-space:nowrap;font-size:30rem;line-height:1.1;pointer-events:none}
+.armInfo.carrierPick{border-color:#b98039;background:linear-gradient(#3b5062,#21324c);box-shadow:inset 0 0 0 3rem #f5cb71;gap:6rem}
+.armInfo.carrierPick small{color:#ffe193}
+.armInfo.carrierPick:active{background:#564c47}
+
+.packHead{display:flex;align-items:center;gap:16rem;margin-bottom:18rem;font-size:41rem}
+.packHead small{font-size:29rem;color:#43627b}
+.packHead canvas,.packList canvas{width:48rem;height:48rem;vertical-align:middle}
+#panel .packHead .chip{font-size:33rem;height:76rem;margin:0 0 0 auto;flex:0 0 235rem}
+.packList{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-gap:15rem;align-content:center;min-height:362rem;margin-bottom:24rem}
+#panel .packList .chip{margin:0;height:90rem;font-size:36rem;display:flex;align-items:center;justify-content:center;gap:10rem}
+.packList small{font-size:26rem;background:#214365;color:#c2eaff;border-radius:4rem;min-width:42rem;line-height:1.32}

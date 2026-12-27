@@ -40,12 +40,16 @@
     medic: [58, 5], flamer: [54, 5], elite: [125, 12], toxic: [50, 5], frost: [52, 6]
   };
 
+  // 以第一波为固定基数，以整数百分比计算。第 21、41 波换斜率，不对已舍入的值再加成。
+  function wavePercent(wave) {
+    const n = Math.max(0, Math.floor(wave) - 1);
+    return 100 + 10 * Math.min(n,19) + 20 * Math.min(20,Math.max(0,n-19)) + 30 * Math.max(0,n-39);
+  }
   function enemy(wave, kind) {
-    const n = Math.max(0, wave - 1), base = monsters[kind];
+    const rate=wavePercent(wave),base=monsters[kind];
     return {
-      // 先结算 1.6 的整数生命（首领已有三倍），所有兵种再统一乘三。
-      hp: Math.round(base[0] * (1 + .08 * n + .0045 * n * n)) * (kind === 'boss' ? 9 : 3),
-      damage: Math.round(base[1] * (1 + .045 * n + .001 * n * n))
+      hp: Math.round(base[0] * (kind === 'boss' ? 9 : 3) * rate / 100),
+      damage: Math.round(base[1] * rate / 100)
     };
   }
   function zeroLevels() {
@@ -247,5 +251,5 @@
     increase(s,id);
     return true;
   }
-  window.Growth = { init, roll, items, backfill, refreshCost, buy, grant, preview, explain, stats, levels, details, enemy };
+  window.Growth = { init, roll, items, backfill, refreshCost, buy, grant, preview, explain, stats, levels, details, enemy, wavePercent };
 })();

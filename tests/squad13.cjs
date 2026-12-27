@@ -23,7 +23,7 @@ function arena(Sim, mode = 'survival', count = 1, level = 'normal', size = 5) {
   const step = (dt = frame, input = {}) => Sim.step(s, input, dt);
   if (s.phase === 'buy') step(10);
   const p = s.player, map = s.map;
-  s.map = { ...map, sites: map.sites.map(site => ({ ...site })),
+  s.map = { ...map,elev:null,terrain:null, sites: map.sites.map(site => ({ ...site })),
     grid: map.grid.map((row, y) => row.map((v, x) => +(x === 0 || y === 0 || x === map.w - 1 || y === map.h - 1))) };
   s.fields.clear();
   s.cells = [];

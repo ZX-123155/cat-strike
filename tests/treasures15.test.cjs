@@ -270,6 +270,7 @@ test('非战斗帧不推进，时停中随玩家推进，跨波清理临时状�
 // 端到端走正式模拟器。仅在进入第五波后固定场景，所有奖励都由模拟器的击败路径产生。
 for(const name of ['maps','growth','engineer','bounty','evolution','gadgets','market','sim'])require('../game/'+name+'.js');
 const S=window.Sim;
+require('./fixture20.cjs').fullRoster(S);
 function fifth(id,device=false){
   const s=S.create('survival','dock',5,'attack',113,'normal');
   for(let n=1;n<=4;n++){
@@ -285,7 +286,7 @@ function fifth(id,device=false){
   const p=s.player, boss=s.actors.find(a=>a.bossId);
   assert.equal(boss.bossId,id);
   const m=s.map;
-  s.map={...m,grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!y||!x||y===m.h-1||x===m.w-1)))};
+  s.map={...m,elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!y||!x||y===m.h-1||x===m.w-1)))};
   s.fields.clear();
   Object.assign(p,{x:4.5,y:7.5,a:0,pitch:0,cd:0});
   Object.assign(boss,{x:8.5,y:7.5,cd:2,hp:1});

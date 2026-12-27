@@ -106,7 +106,7 @@ async function layoutsAndMaps(browser){
   }
   await p.setViewportSize({width:390,height:844});
   for(const mode of ['survival','bomb','bio']){
-    const ids=mode==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:['dock','town','pine','market','reef','park'];
+    const ids=mode==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:['dock','town','pine','market','reef','park','school','tower'];
     for(const id of ids){
       await tap('[data-mode='+mode+']');
       assert.deepEqual(await p.locator('.map').evaluateAll(all=>all.map(e=>e.dataset.value)),ids);

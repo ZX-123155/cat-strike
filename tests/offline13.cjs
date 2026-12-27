@@ -85,8 +85,9 @@ async function screens(b){
     }
     await launch(p,'survival');await step(p,'[data-cmd=start]');
     await p.waitForFunction(()=>window.battle13&&battle13.phase==='fight');
-    assert.equal((await state(p)).alive[1],15);
-    await p.evaluate(()=>{const s=battle13; s.player.money=21000;for(const a of s.actors){a.dead=true;a.hp=0;}});
+    const battle=await state(p);
+    assert.equal(battle.alive[1]+battle.incoming.length,15);
+    await p.evaluate(()=>{const s=battle13; s.player.money=21000; s.arrivals.length=0;for(const a of s.actors){a.dead=true;a.hp=0;}});
     await p.locator('[data-shelf=weapons]').waitFor();
     assert.equal((await state(p)).player.money,21150);
     await fit(p,'growth');
@@ -112,11 +113,10 @@ async function screens(b){
 async function local(b){
   const p=await page(b);
   await p.evaluate(fixture);
-  // 真实鼠标开枪完成首杀、自然结束对局，核查新难度成绩和挂饰可恢复。
+  // 分批入场，正前方不保证立刻有目标。用方向键找敌、开火，自然结算后核查记录。
   await launch(p,'survival');await step(p,'[data-value=impossible]');await step(p,'[data-cmd=start]');
-  await p.mouse.move(640,360);await p.mouse.down();
-  await p.waitForFunction(()=>battle13.player.kills>0);
-  await p.mouse.up();
+  await require('./play-keys.cjs').scanAndFire(p,1);
+  await p.waitForFunction(()=>battle13.player.kills>0,null,{timeout:18000});
   await p.waitForFunction(()=>battle13.phase==='end'&&Ranks.storage()==='device'&&Ranks.list('impossible').length===1,null,{timeout:35000});
   const score=await p.evaluate(()=>Ranks.last().score);assert(score>=10);
   await p.reload();
@@ -137,8 +137,10 @@ async function local(b){
     assert.equal((await state(p)).player.weapon,mode==='bomb'?'sheriff':'smg');
     await fit(p,mode+' store');
     await p.waitForFunction(()=>battle13.phase==='fight',null,{timeout:21000});
-    const ready=await state(p);assert.equal(ready.mode,mode);assert.equal(ready.screen,'battle');
-    if(mode==='bomb')assert.equal(ready.barriers,null);else assert.equal(ready.alive[1],1);
+    const ready=await state(p);assert.equal(ready.mode,mode);
+    assert.equal(ready.screen,ready.player.kind==='mother'?'mutation':'battle');
+    if(mode==='bomb')assert.equal(ready.barriers,null);else assert.equal(ready.alive[1],2);
+    if(ready.screen==='mutation')await step(p,'[data-mutation=guard]');
     await step(p,'#pause');await step(p,'[data-cmd=home]');
   }
   await p.close();

@@ -8,6 +8,7 @@ for(const name of ['maps','growth','rogue','engineer','bounty','bosses','treasur
   require('../game/'+name+'.js');
 }
 const {Growth:A,Rogue:R,Gadgets:G,Engineer:E,Sim:S,Evolution:V}=window;
+require('./fixture20.cjs').fullRoster(S);
 const start=()=>S.create('survival','dock',5,'attack',42,'easy');
 const step=(s,dt=1/60,input={})=>S.step(s,input,dt);
 function shop(s){
@@ -144,9 +145,9 @@ test('一枪可同时判定全部100枚弹头，效果不按天赋重算，波�
   for(const id of rounds)assert(R.acquire(s,id));
   for(const id of ['hunt','rescue','ambush','pawFresh'])assert(R.acquire(s,id));
   assert.deepEqual(R.loadout(s,'round'),rounds);
-  assert.deepEqual(R.loadout(s,'skill'),['rescue','ambush','pawFresh']);
+  assert.deepEqual(R.loadout(s,'skill'),['hunt','rescue','ambush','pawFresh']);
   fight(s);
-  s.map={...m,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
+  s.map={...m,elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
   s.fields.clear();
   Object.assign(p,{x:3.5,y:6.5,a:0,pitch:0});
   s.actors.forEach((a,i)=>Object.assign(a,{x:5.4+i*.4,y:6.5+(i?1:0),a:Math.PI,kind:'grunt',
@@ -166,7 +167,7 @@ test('一枪可同时判定全部100枚弹头，效果不按天赋重算，波�
   assert.deepEqual(R.loadout(s,'round'),rounds);
   assert.equal(s.rogue.bombs.length,0);
 });
-test('全部 33 条进化路线均可在天赋被挤出三槽后完成，材料不受换装影响',()=>{
+test('全部 483 条进化路线均可在手动卸下天赋后完成，材料不受换装影响',()=>{
   const s=start();
   shop(s);
   let checked=0;
@@ -183,5 +184,5 @@ test('全部 33 条进化路线均可在天赋被挤出三槽后完成，材料�
       checked++;
     }
   }
-  assert.equal(checked,33);
+  assert.equal(checked,483);
 });

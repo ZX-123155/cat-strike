@@ -70,7 +70,7 @@ function inspect() {
     s.actors=s.actors.slice(0,3);
     // 剑气穿透需要同线来敌，保留正常走位。散开的感染者有机会从弧线两侧躲开。
     s.actors.forEach((a,i)=>Object.assign(a,{x:p.x+6+i*(aligned?1.1:.38),y:p.y+(aligned?0:[0,-.58,.56][i]),
-      kind:i?'zombie':'mother',team:2,cd:20,a:Math.PI,hp:i?1000:2000,maxHp:i?1000:2000,protectedUntil:0}));
+      kind:i?'zombie':'mother',team:2,cd:20,a:Math.PI,hp:i?1000:2000,maxHp:i?1000:2000,armor:0,protectedUntil:0}));
     s.units=[p,...s.actors];
     Sim.step(s,{},1/60);
     ok(Sim.awaken(s,id),'未完成觉醒 '+id);
@@ -163,7 +163,10 @@ function inspect() {
     if(i%480<240) left++;else right++;
   }
   ok(left>50 && !right,'剑气墙边裁剪错误 '+left+' / '+right);
-  const ai=Sim.create('survival','dock',5,'attack',123), bot=ai.actors[0];
+  const ai=Sim.create('survival','dock',5,'attack',123);
+  for(let i=0;i<300&&!ai.actors.length;i++)Sim.step(ai,{},1/60);
+  const bot=ai.actors[0];
+  ok(bot,'首批目标未入场');
   ai.actors=[bot];
   Object.assign(bot,{shot:.057,target:null});
   const spark=draw(ai);

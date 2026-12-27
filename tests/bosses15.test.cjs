@@ -5,6 +5,7 @@ const {test}=require('node:test');
 global.window={};
 for(const f of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+f+'.js');
 const {Sim:S,Bosses:B,Rogue:R}=window;
+require('./fixture20.cjs').fullRoster(S);
 const tick=(s,dt=1/60,input={})=>S.step(s,input,dt);
 const ids=['rhino','bear','owl','wolf','frog','queen'];
 const create=(seed=53,level='normal',map='dock')=>S.create('survival',map,5,'attack',seed,level);
@@ -29,7 +30,7 @@ function arena(id,stage=1,level='normal'){
   assert.equal(a.bossId,id);
   for(const other of s.actors)if(other!==a)other.dead=true;
   const map=s.map;
-  s.map={...map,grid:map.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===map.w-1||y===map.h-1)))};
+  s.map={...map,elev:null,terrain:null,grid:map.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===map.w-1||y===map.h-1)))};
   s.fields.clear();
   Object.assign(p,{x:9.5,y:7.5,a:Math.PI,pitch:0,hp:100,maxHp:100});
   Object.assign(a,{x:4.5,y:7.5,a:0,cd:0,hp:stage===2?Math.floor(a.maxHp/2):a.maxHp});
@@ -90,7 +91,7 @@ test('六图四档前十五波均只有首领波生成一名，查看下位不�
         if(group.length){
           const [a]=group;
           assert.equal(a.bossId,forecast);
-          const n=wave-1,expected=Math.round(650*(1+.08*n+.0045*n*n))*9;
+          const expected=5850*(100+(wave-1)*10)/100;
           assert.equal(a.hp,expected);assert.equal(a.maxHp,expected);
           assert.equal(a.stage,1);assert.equal(s.bounty.active.boss,a.id);
           assert.equal(s.bosses.last,forecast);
@@ -191,17 +192,17 @@ test('时停冻结蓄力、在途弹道与二阶段提示，打断蓄力后重�
 test('铁甲犀再锁、熔炉熊三炮、寒光束横扫、电环双击、毒池扩张、五发蜂刺',()=>{
   {
     const {s,p}=arena('rhino',2);
-    firstAttack(s);assert(s.bosses.follow>0);assert.equal(p.hp,79);
+    firstAttack(s);assert(s.bosses.follow>0);assert.equal(p.hp,75);
     p.y+=2;cast(s);assert(s.bosses.attack.follow);
     assert(cards(s)[0].ty>p.y);
     until(s,()=>!s.bosses.attack);
-    assert.equal(p.hp,64);assert.equal(s.bosses.follow,0);
+    assert.equal(p.hp,57);assert.equal(s.bosses.follow,0);
   }
   {
     const {s,p}=arena('bear',2);
     cast(s);assert.equal(cards(s).length,3);
     p.y+=1.65;until(s,()=>p.hp<100);
-    assert.equal(p.hp,83);assert(p.debuffs.burn>0);
+    assert.equal(p.hp,81);assert(p.debuffs.burn>0);
   }
   {
     const {s,p}=arena('owl',2);
@@ -209,13 +210,13 @@ test('铁甲犀再锁、熔炉熊三炮、寒光束横扫、电环双击、毒�
     const first=cards(s)[0].ty;
     until(s,()=>s.bosses.attack.launched);
     tick(s,.52);assert(cards(s)[0].ty>first+1);
-    assert.equal(p.hp,81);assert(p.debuffs.slow>0);
+    assert.equal(p.hp,78);assert(p.debuffs.slow>0);
   }
   {
     const {s,p}=arena('wolf',2);
     cast(s);until(s,()=>s.bosses.attack.launched);
     assert.equal(cards(s).length,2);
-    until(s,()=>!s.bosses.attack);assert.equal(p.hp,74);
+    until(s,()=>!s.bosses.attack);assert.equal(p.hp,70);
   }
   {
     const {s,p}=arena('frog',2);
@@ -230,12 +231,12 @@ test('铁甲犀再锁、熔炉熊三炮、寒光束横扫、电环双击、毒�
     until(s,()=>s.bosses.attack.launched);
     assert(cards(s).every(m=>m.shape==='orb'));
     tick(s,.25);assert(cards(s).every(m=>m.x>5));
-    until(s,()=>!s.bosses.attack);assert.equal(p.hp,80);
+    until(s,()=>!s.bosses.attack);assert.equal(p.hp,77);
   }
 });
 
 test('炮塔按接触顺序拦截冲锋、光束及蜂刺，保留护甲，场地技能依旧需要走位',()=>{
-  for(const [id,power] of Object.entries({rhino:21,owl:17,queen:16,bear:0,wolf:0,frog:0})){
+  for(const [id,power] of Object.entries({rhino:25,owl:20,queen:19,bear:0,wolf:0,frog:0})){
     const {s,p,a}=arena(id);
     const t={kind:'medic',tier:1,x:8.15,y:7.5,cd:30,maxHp:100,hp:100,radius:.31,shot:0,flash:0};
     s.eng.towers=[t];p.armor=50;

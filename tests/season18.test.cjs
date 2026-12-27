@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 global.window={};
 for(const f of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+f+'.js');
 const {Sim:S,Market:M,Bosses:B,Growth:G,Rogue:R}=window;
+require('./fixture20.cjs').fullRoster(S);
 const make=(mode='survival',seed=17)=>S.create(mode,'dock',5,'attack',seed,'normal');
 const tick=(s,t=1/60,input={})=>S.step(s,input,t);
 function buyPhase(s){
@@ -59,6 +60,8 @@ test('真实射击按兵种掉经验。离得远不收取，走近吸取，不�
   const s=make(),p=s.player;
   for(const a of s.actors)a.cd=200;
   s.freeze=20;
+  s.map={...s.map,elev:null,terrain:null,grid:s.map.grid.map((row,y)=>row.map((v,x)=>+(x===0||y===0||x===s.map.w-1||y===s.map.h-1)))};
+  s.fields.clear();
   Object.assign(p,{x:2.5,y:18.5,a:0,pitch:0});
   for(const [i,kind] of ['grunt','elite','boss'].entries()){
     const a=s.actors[i];
@@ -69,7 +72,7 @@ test('真实射击按兵种掉经验。离得远不收取，走近吸取，不�
   assert.deepEqual(s.xpOrbs.map(o=>o.amount),[10,32,120]);
   assert.equal(s.xp.points,0);
   buyPhase(s);next(s);assert.equal(s.xpOrbs.length,3);
-  s.map={...s.map,grid:s.map.grid.map(row=>row.slice())};s.map.grid[18][7]=1;
+  s.map={...s.map,elev:null,terrain:null,grid:s.map.grid.map(row=>row.slice())};s.map.grid[18][7]=1;
   p.x=6.8;s.freeze=10;tick(s,.8);
   assert.equal(s.xp.points,0);
   s.map.grid[18][7]=0;tick(s,.8);
@@ -120,8 +123,8 @@ test('玩家成为母体后被普通枪击倒，以正常速度等满 4 秒，�
   const s=make('bio',11),p=s.player;
   tick(s,10);
   assert.equal(p.kind,'mother');
-  Object.assign(p,{x:2.5,y:18.5,hp:1});
-  Object.assign(s.actors[0],{x:5.5,y:18.5,a:Math.PI,cd:0});
+  Object.assign(p,{x:2.5,y:11.5,hp:1});
+  Object.assign(s.actors.find(b=>!b.team),{x:5.5,y:11.5,a:Math.PI,cd:0});
   for(let i=0;i<300&&!p.dead;i++)tick(s);
   assert(p.dead&&p.reviveAt);
   const down=s.time;
@@ -138,17 +141,17 @@ test('玩家成为母体后被普通枪击倒，以正常速度等满 4 秒，�
 function finalMother(){
   const s=make('bio'),p=s.player;S.buy(s,'rifle');tick(s,10);
   const a=s.actors.find(o=>o.team===2);
-  assert(a&&s.timer===90);
+  assert(a&&s.timer===180);
   for(const b of s.actors){b.dead=b!==a;b.cd=999;}
-  Object.assign(p,{x:2.5,y:18.5,a:0});
-  Object.assign(a,{x:3.6,y:18.5,hp:1});
+  Object.assign(p,{x:2.5,y:11.5,a:0});
+  Object.assign(a,{x:3.6,y:11.5,hp:1});
   tick(s);p.pitch=S.aimAt(s,a,'body');
   return {s,p,a};
 }
 test('仅存母体被普通枪击倒不提前结束，4秒复活且不在身旁，仍可重复复活',()=>{
   const {s,p,a}=finalMother();
   for(let i=0;i<2;i++){
-    Object.assign(a,{x:3.6,y:18.5,hp:1,cd:100});
+    Object.assign(a,{x:3.6,y:11.5,hp:1,cd:100});
     tick(s,1/60,{fire:true});
     assert(a.dead&&a.reviveAt);assert.equal(s.phase,'fight');assert(s.canHero);
     tick(s,3.98);assert(a.dead);
@@ -168,7 +171,7 @@ test('小刀、英雄的副武器、剑气、榴弹击杀都可终结，决定�
     assert.deepEqual(s.score,[12,11]);assert(s.won);
   }
 });
-test('感染方先到12分胜，重生倒计时不能越过90秒回合边界',()=>{
+test('感染方先到12分胜，重生倒计时不能越过180秒回合边界',()=>{
   const {s,p,a}=finalMother();s.timer=.1;
   tick(s,1/60,{fire:true});assert(a.reviveAt);
   tick(s,.1);assert.equal(s.phase,'between');assert.equal(a.reviveAt,0);

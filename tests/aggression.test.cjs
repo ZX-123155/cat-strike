@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 global.window = {};
 for (const file of ['maps', 'growth','rogue','engineer','bounty', 'bosses', 'treasures', 'evolution', 'gadgets', 'market', 'sim']) require('../game/' + file + '.js');
 const { Sim } = window;
+require('./fixture20.cjs').fullRoster(Sim);
 const view = { window: {}, document: {
   getElementById: () => null, createElement: () => ({ getContext: () => ({}) })
 } };
@@ -25,7 +26,7 @@ function duel(mode, level, gap, size = 5, side = 'attack', seed = 11) {
   const a = s.actors.find(b => b.team !== p.team);
   for (const b of s.actors) b.dead = b !== a;
   // 地图北侧有连续空地。墙体和爆破点仅修改本次测试的副本。
-  s.map = { ...s.map, grid: s.map.grid.map(row => row.slice()), sites: s.map.sites.slice() };
+  s.map = { ...s.map,elev:null,terrain:null, grid: s.map.grid.map(row => row.slice()), sites: s.map.sites.slice() };
   Object.assign(a, { x: 1.5, y: 1.5, cd: 0, a: 0 });
   Object.assign(p, { x: 1.5 + gap, y: 1.5 });
   if (mode === 'bomb') {
@@ -130,6 +131,7 @@ test('爆破安放和拆除期间持续操作，不会因看见敌人放弃目�
     const { s, a } = duel('bomb', level, 6, 5, side);
     const disarm = side === 'attack';
     if (disarm) { s.bomb = s.map.sites[a.site]; s.timer = 30; }
+    else s.pack.owner=a.id;
     a.cd = 1;
     step(s);
     assert.equal(s.operator, a.id);

@@ -5,6 +5,7 @@ const {test}=require('node:test');
 global.window={};
 for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim']) require('../game/'+file+'.js');
 const {Sim,Growth}=window;
+require('./fixture20.cjs').fullRoster(Sim);
 const dt=1/60;
 const start=(level='normal',seed=741,map='dock')=>Sim.create('survival',map,5,'attack',seed,level);
 const frame=(s,input={},seconds=dt)=>Sim.step(s,input,seconds);
@@ -20,7 +21,7 @@ function range(n=2) {
   // 30 格封闭训练厅，保留内核碰撞与可见性判定。
   const m=s.map;
   const grid=m.grid.map((r,y)=>r.map((_c,x)=>Number(!x||!y||x===m.w-1||y===m.h-1)));
-  s.map=Object.assign({},m,{grid});
+  s.map=Object.assign({},m,{elev:null,terrain:null,grid});
   s.fields.clear();
   Object.assign(p,{x:2.5,y:5.5,a:0,pitch:0});
   s.actors=s.actors.slice(0,n);
@@ -44,8 +45,8 @@ test('四档首波、过波与单兵奖励真实结算，六图后期出兵可�
       const game=start(id,214,map);
       for(let w=1;w<=22;w++) {
         const units=game.actors;
-        const easy=Math.min(19,w===5?10:w+4);
-        assert.equal(units.length,Math.round(easy*n/5));
+        const count=Math.round(n*Growth.wavePercent(w)/100),easy=Math.round(count*5/n);
+        assert.equal(units.length,count);
         assert.equal(new Set(units.map(a=>a.x+','+a.y)).size,units.length);
         assert.equal(units.filter(a=>a.kind==='boss').length,Number(w%5===0));
         const gap=c=>Math.hypot(c.x-game.player.x,c.y-game.player.y);
@@ -53,7 +54,8 @@ test('四档首波、过波与单兵奖励真实结算，六图后期出兵可�
           const rear=units.slice(easy);
           assert.ok(units.every(a=>gap(a)>=6),'倒计时结束后不能贴身出生');
           const used=new Set(units.slice(0,easy).map(a=>a.x+','+a.y));
-          const far=game.cells.filter(c=>gap(c)>=6&&gap(c)<=18&&!used.has(c.x+','+c.y))
+          const m=game.map,nav=game.fields.get(Math.floor(game.player.y)*m.w+Math.floor(game.player.x));
+          const far=game.cells.filter(c=>gap(c)>=6&&gap(c)<=18&&nav[Math.floor(c.y)*m.w+Math.floor(c.x)]<=24&&!used.has(c.x+','+c.y))
             .map(gap).sort((a,b)=>b-a);
           const limit=Math.min(14,far[rear.length-1]||0);
           assert.ok(rear.every(a=>gap(a)>=limit),'增援应从外围进场');
@@ -110,7 +112,7 @@ test('枪械火力、移动速度和衰减分区可区分，短炮按近身、�
   function shot(distance,wall) {
     const s=start('easy');forceStore(s);Sim.buy(s,'shorty');close(s);
     const a=s.actors.find(b=>b.kind==='grunt'),p=s.player;
-    s.map=Object.assign({},s.map,{grid:s.map.grid.map(r=>r.slice())});
+    s.map=Object.assign({},s.map,{elev:null,terrain:null,grid:s.map.grid.map(r=>r.slice())});
     Object.assign(p,{x:2.5,y:1.5,a:0,pitch:0});
     Object.assign(a,{x:2.5+distance,y:1.5,hp:1000,cd:80});
     s.actors=[a];s.units=[p,a];
@@ -197,7 +199,7 @@ test('火箭筒只有 5 发，飞行时切枪或最后一发自动回主武器�
     close(s);
     const map=s.map;
     const grid=map.grid.map((r,y)=>r.map((_c,x)=>Number(!x||!y||x===map.w-1||y===map.h-1)));
-    s.map=Object.assign({},map,{grid});s.fields.clear();
+    s.map=Object.assign({},map,{elev:null,terrain:null,grid});s.fields.clear();
     Object.assign(p,{x:2.5,y:5.5,a:0,pitch:0});
     const held=p.weapon;
     p.ammo--;const original=Object.assign({},p.stock[held]);

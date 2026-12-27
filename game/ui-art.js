@@ -35,6 +35,46 @@
     el.appendChild(cv);
   }
 
+  // 技能卡沿用实战母体精灵。金色尾迹朝右突进，冰蓝盾牌围住猫爪徽记。
+  function mutantArt(id) {
+    const cv=document.createElement('canvas'), c=cv.getContext('2d');
+    cv.width=104;cv.height=41;
+    const bar=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+    const spark=(x,y,color)=>{bar(x-2,y,5,1,color);bar(x,y-2,1,5,color);};
+    if(id==='sprint'){
+      for(let i=0;i<6;i++){
+        const x=[17,9,3,19,10,23][i], y=6+5*i;
+        bar(x,y,58-x,3,i%2?'#ef7835':'#ffb434');
+        bar(x+2,y,47-x,1,ivory);
+      }
+      c.drawImage(Art.sprite('mother',1,2,2),33,0);
+      for (const x of [72,84]) for(let y=-10;y<=10;y++){
+        const u=x-Math.floor(Math.abs(y)*.75);
+        bar(u,21+y,10,1,ink);
+        if(Math.abs(y)<9)bar(u+2,21+y,6,1,y>2?'#ff8233':yellow);
+        if(Math.abs(y)<7)bar(u+3,21+y,2,1,ivory);
+      }
+      spark(30,4,ivory);spark(13,33,ivory);spark(96,15,ivory);
+    }else{
+      c.drawImage(Art.sprite('mother',0,2,0),21,0);
+      for(let y=0;y<31;y++){
+        const d=y<4?3-y:y<16?0:Math.floor((y-15)*.82);
+        const w=14-d;
+        bar(66-w,6+y,2*w+1,1,ink);
+        if(y<2||y>=28)continue;
+        bar(68-w,6+y,2*w-3,1,'#bfffff');
+        if(y<4||y>=26)continue;
+        bar(70-w,6+y,2*w-7,1,'#2480cd');
+        bar(70-w,6+y,w-3,1,'#1cadde');
+      }
+      const paw=['...##.##...','...##.##...','##.##.##.##','##.......##','##..###..##',
+        '...#####...','..#######..','.#########.','.####.####.','..##...##..'];
+      drawMark(c,paw,61,16,'#164579');drawMark(c,paw,61,15,'#e5ffff');
+      spark(21,11,ivory);spark(13,28,'#3482c1');spark(84,8,'#3482c1');spark(89,24,ivory);
+    }
+    return cv;
+  }
+
   function populate(node) {
     node.querySelectorAll('[data-ui]').forEach(function (el) {
       const id = el.dataset.ui, pattern = shapes[id];
@@ -44,6 +84,10 @@
       drawMark(cv.getContext('2d'), pattern, Math.floor((15 - pattern[0].length) / 2),
         Math.floor((15 - pattern.length) / 2), id === 'heart' ? '#ff6256' : id === 'trophy' ? yellow : ivory);
       replace(el, cv);
+    });
+    if (window.EvoArt) node.querySelectorAll('[data-evo-model]').forEach(el=>{
+      const [id,index,stage]=el.dataset.evoModel.split(':');
+      replace(el,EvoArt.preview(id,Number(index),Number(stage)));
     });
     if (window.BossArt) {
       node.querySelectorAll('[data-boss]').forEach(el=>{
@@ -57,6 +101,7 @@
     if (window.Art) node.querySelectorAll('[data-unit]').forEach(function (el) {
       replace(el, Art.sprite(el.dataset.unit,0,1));
     });
+    if (window.Art) node.querySelectorAll('[data-mutant-art]').forEach(el=>replace(el,mutantArt(el.dataset.mutantArt)));
   }
 
   function logo() {

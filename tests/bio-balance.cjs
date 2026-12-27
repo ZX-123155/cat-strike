@@ -38,18 +38,19 @@ const difficulties = trial ? ['easy'] : ['easy','normal','hard'];
 const seedOf = i => Math.imul(1244 + i, 1597334677) >>> 0;
 const round = n => Math.round(n * 100) / 100;
 const mean = a => round(a.reduce((s, x) => s + x, 0) / a.length);
-const variant = Sim.awaken ? '1.2' : '1.1';
+const variant = Sim.bioRooms ? '2.0' : Sim.awaken ? '1.2' : '1.1';
+const motherCount=Sim.bioRooms ? Sim.bioRooms[12] : 1, initial=12-motherCount;
 const profile = (hero || (active ? 'rifle' : 'idle')) + (trial ? '@' + trial : '');
 const sample = .1;
 
 function begin(map, difficulty, seed) {
-  const s = Sim.create('bio', map, 5, 'attack', seed, difficulty);
+  const s = Sim.create('bio', map, 12, 'attack', seed, difficulty);
   assert.equal(s.map.id, map);
   if (active && !corridor) Sim.buy(s, 'rifle');
   Sim.step(s, {}, 10);
   assert.equal(s.phase, 'fight');
-  assert.equal(s.alive[0], 11);
-  assert.equal(s.alive[1], 1);
+  assert.equal(s.alive[0], initial);
+  assert.equal(s.alive[1], motherCount);
   return s;
 }
 
@@ -112,9 +113,9 @@ function run(s, seed) {
     assert.ok(tick < 1810, '首回合未能正常结束');
     const input = control(s, tick);
     if (p.kind === 'hero') becameHero = true;
-    Sim.step(s, input, p.dead ? sample / 8 : sample);
+    Sim.step(s, input, p.dead&&!p.reviveAt ? sample / 8 : sample);
     time = s.time - start;
-    if (first === null && s.alive[0] < 11) first = round(time);
+    if (first === null && s.alive[0] < initial) first = round(time);
     if (down === null && mother.dead) down = round(time);
     if (opportunity === null && s.canHero) opportunity = round(time);
     let firing = false, changed = false;
@@ -148,7 +149,7 @@ function summary(rows, difficulty, map) {
   return { difficulty, map, n: rows.length, first5: pct(r => r.first !== null && r.first <= 5),
     firstAny: pct(r => r.first !== null), firstSec: first.length ? mean(first) : null,
     dead5: pct(r => r.down !== null && r.down <= 5),
-    humanWin: pct(r => r.humanWin), alivePct: round(100 * sum('survivors') / (11 * rows.length)),
+    humanWin: pct(r => r.humanWin), alivePct: round(100 * sum('survivors') / (initial * rows.length)),
     held: pct(r => r.playerHeld), canHero: pct(r => r.opportunity !== null),
     hero: pct(r => r.becameHero), seconds: mean(rows.map(r => r.seconds)),
     silent20: rows.filter(r => r.silence >= 20).length, dry20: rows.filter(r => r.noDamage >= 20).length,
@@ -194,7 +195,7 @@ function speedTrial(kind) {
   assert.ok(target && p.weapon === 'pistol');
   for (const other of s.actors) if (other !== target) other.dead = true;
   const hp = kind === 'mother' ? target.maxHp : (Sim.suppressionScale ? 1000 : 210);
-  Object.assign(target, { kind, hp, maxHp: hp, protectedUntil: 0, x: p.x + 8, y: p.y, a: Math.PI });
+  Object.assign(target, { kind, hp, maxHp: hp, protectedUntil: 0, mutation:null, x: p.x + 8, y: p.y, a: Math.PI });
   const rows = [];
   for (let frame = 0; frame <= 90; frame++) {
     const { x, y } = target;

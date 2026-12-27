@@ -106,7 +106,7 @@
   }
   function tick(s, dt) {
     const a = current(s);
-    if (a && !a.outcome && dt > 0 && Number.isFinite(dt)) a.elapsed += dt;
+    if (a && !a.outcome && !(s.arrivals&&s.arrivals.some(b=>b.id===a.boss)) && dt > 0 && Number.isFinite(dt)) a.elapsed += dt;
   }
   function hurt(s, amount) {
     const a = current(s);
@@ -117,7 +117,7 @@
     if (a.id === 'rush') return a.elapsed <= seconds + 1e-8;
     if (a.id === 'guard') return a.loss <= budget;
     if (a.id === 'duel') return distance(s, boss) <= reach;
-    if (a.id === 'last') return !s.actors.some(enemy => !enemy.dead);
+    if (a.id === 'last') return !(s.arrivals&&s.arrivals.length)&&!s.actors.some(enemy => !enemy.dead);
     return a.id === 'base';
   }
   function down(s, enemy, credited) {
@@ -176,7 +176,7 @@
     if (a.id === 'rush') return title + (met(s, a, boss) ? Math.ceil(Math.max(0, seconds - a.elapsed - 1e-8)) + ' 秒' : '超时');
     if (a.id === 'guard') return title + (met(s, a, boss) ? '失血 ' + a.loss + '/' + budget : '失血超限');
     if (a.id === 'duel') return title + Math.ceil(distance(s, boss) * 10) / 10 + '/' + reach + ' 格';
-    if (a.id === 'last') return title + '杂兵 ' + s.actors.filter(e => !e.dead && e !== boss).length;
+    if (a.id === 'last') return title + '杂兵 ' + (s.actors.filter(e => !e.dead && e !== boss).length+(s.arrivals||[]).length);
     return title + '首领 ' + Math.ceil(boss.hp) + ' 血';
   }
   window.Bounty = { init, open, begin, tick, hurt, down, select, view, hud, level };

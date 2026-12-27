@@ -23,6 +23,7 @@ async function check() {
         await page.addScriptTag({path:path.join(root,'game',name+'.js')});
       }
     }
+    await require('./fixture20.cjs').mount(page);
     const {report,images}=await page.evaluate(inspect);
     assert.deepEqual(errors,[]);
     fs.mkdirSync(output,{recursive:true});
@@ -140,7 +141,7 @@ function inspect() {
   const previews=board(968,822);
   function battle(count=0) {
     const s=Sim.create('survival','dock',5,'attack',32);
-    s.map={...s.map,grid:s.map.grid.map(row=>row.slice())};
+    s.map={...s.map,elev:null,terrain:null,grid:s.map.grid.map((row,y)=>row.map((v,x)=>+(x===0||y===0||x===s.map.w-1||y===s.map.h-1)))};
     s.actors=s.actors.slice(0,count);
     s.units=[s.player,...s.actors];
     Object.assign(s.player,{x:3.5,y:10.5,a:0});

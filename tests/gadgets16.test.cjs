@@ -7,6 +7,7 @@ global.window = {};
 for (const name of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution',
   'gadgets','gadget-art','rogue-art','market','sim']) require('../game/'+name+'.js');
 const {Gadgets:G, Sim:S, Market:M, Rogue:R, Engineer:E} = window;
+require('./fixture20.cjs').fullRoster(S);
 const dt = 1/60;
 const point = (x,kind='grunt') => ({kind,x,y:5.5,a:0,team:1,hp:100,maxHp:100,cd:0,dead:false});
 const api = {

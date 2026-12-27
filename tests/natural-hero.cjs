@@ -1,5 +1,5 @@
 // 只固定自然抽签的随机种子。使用包内入口、真实时钟、触屏和只读快照，不写入对局状态。
-// node tests/natural-hero.cjs [HTML 或历史 ZIP 路径]
+// node tests/natural-hero.cjs [game/index.html、dist/cat-strike.html 或历史 ZIP 路径]
 'use strict';
 const {chromium}=require('playwright-core');
 const {unzipSync}=require('fflate');
@@ -10,6 +10,7 @@ const root=path.resolve(__dirname,'..');
 const {pathToFileURL}=require('node:url');
 const file=path.resolve(process.argv[2] || path.join(root,'dist','cat-strike.html'));
 const standalone=path.extname(file).toLowerCase()==='.html';
+const source=file===path.join(root,'game','index.html')?pathToFileURL(path.dirname(file)+path.sep).href:'';
 const files=standalone?null:unzipSync(fs.readFileSync(file));
 const artifacts=path.join(root,'artifacts');
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8',
@@ -22,6 +23,7 @@ async function scenario(browser,map,weapon,seed) {
   const origin='https://offline.test';
   p.on('pageerror',e=>errors.push(e.message));
   if(standalone) p.on('request',r=>{
+    if(source && r.url().startsWith(source))return;
     if(r.url()!==pathToFileURL(file).href && !r.url().startsWith('data:'))errors.push(r.url().slice(0,100));
   });
   else await p.route('**/*',async route=>{
@@ -38,12 +40,17 @@ async function scenario(browser,map,weapon,seed) {
     await tap('[data-mode=bio]');
     await tap('[data-value='+map+']');
     await tap('[data-value=hard]');
+    // 2.0 的十二人房有两名母体，原种子可能让玩家在觉醒前被感染。
+    // 按版本选择可自然觉醒的开局，历史单文件和 ZIP 保留原种子。
+    const rooms=await p.evaluate(()=>!!Sim.bioRooms);
+    if(rooms)seed=0;
     // 音效使用独立的随机噪声，只固定下一次开局所用的种子。
     await p.evaluate(value=>{window.originalRandom=Math.random;Math.random=()=>value/4294967296;},seed);
     await tap('[data-cmd=start]');
     await p.evaluate(()=>{Math.random=window.originalRandom;delete window.originalRandom;});
     const initial=await read();
     assert.deepEqual(initial.alive,[12,0]);
+    if(rooms)assert.equal(initial.motherCount,2);
     assert.equal(initial.phase,'buy');
     await p.waitForFunction(()=>JSON.parse(render_game_to_text()).canHero,null,{timeout:60000});
     const order=await read();

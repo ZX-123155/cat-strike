@@ -50,11 +50,11 @@ function flood(m, start, blocked) {
   return found;
 }
 
-const survival = [Maps.dock, Maps.town, Maps.pine, Maps.market, Maps.reef, Maps.park];
+const survival = [Maps.dock, Maps.town, Maps.pine, Maps.market, Maps.reef, Maps.park, Maps.school, Maps.tower];
 const demolition = [Maps.mill, Maps.isle, Maps.ruins, Maps.orbit, Maps.sugar, Maps.rail];
 
-test('十二张地图闭合，出生点、全部空地和目标四向连通', () => {
-  assert.deepEqual(Object.keys(Maps).sort(), ['dock', 'isle', 'market', 'mill', 'orbit', 'park', 'pine', 'rail', 'reef', 'ruins', 'sugar', 'town']);
+test('十四张地图闭合，出生点、全部空地和目标四向连通', () => {
+  assert.deepEqual(Object.keys(Maps).sort(), ['dock', 'isle', 'market', 'mill', 'orbit', 'park', 'pine', 'rail', 'reef', 'ruins', 'school', 'sugar', 'tower', 'town']);
   for (const m of Object.values(Maps)) {
     let count = 0;
     assert.equal(m.grid.length, m.h);
@@ -107,40 +107,46 @@ function checkSpawns(s) {
   }
 }
 
-test('六张生存地图开场三名小兵可逐一瞄准，随机增援和生化开局无重叠', () => {
+test('八张生存地图中等首批两名小兵可逐一瞄准，随机增援和生化开局无重叠', () => {
   for (const m of survival) {
     for (let seed = 0; seed < 16; seed++) {
       const s = Sim.create('survival', m.id, 5, 'attack', seed);
       const p = s.player;
+      assert.equal(s.actors.length,0);
+      assert.equal(s.arrivals.filter(a=>a.warning).length,2);
+      Sim.step(s,{},1.2);
+      assert.equal(s.actors.length,2);
       checkSpawns(s);
-      for (const a of s.actors.slice(0, 3)) {
+      for (const a of s.actors.slice(0, 2)) {
         p.a = Math.atan2(a.y - p.y, a.x - p.x);
         p.pitch = Sim.aimAt(s, a, 'body');
         assert.equal(Sim.target(s), a, m.name);
       }
-      const h = Sim.create('bio', m.id, 5, 'attack', seed);
+      const h = Sim.create('bio', m.id, 12, 'attack', seed);
       assert.equal(h.units.length, 12);
       checkSpawns(h);
       Sim.step(h, {}, 10);
-      assert.equal(h.units.filter(a => a.kind === 'mother').length, 1);
+      assert.equal(h.units.filter(a => a.kind === 'mother').length, 2);
     }
     const s = Sim.create('survival', m.id, 5, 'attack', 71);
-    // 每一格都能供后期的完整 19 人编队刷新，避免玩家贴边时随机抽空。
+    // 每一格都能供第 40 波不可能首批 52 名敌人刷新，避免玩家贴边时随机抽空。
     for (const pos of s.cells) {
       const capacity = s.cells.filter(q => {
         const d = Math.hypot(q.x - pos.x, q.y - pos.y);
         return d >= 6 && d <= 18;
       }).length;
-      assert.ok(capacity >= 19, m.name);
+      assert.ok(capacity >= 52, m.name);
     }
     for (let wave = 2; wave <= 20; wave++) {
+      require('./fixture20.cjs').deploy(s);
       for (const a of s.actors) a.dead = true;
       Sim.step(s, {}, 1 / 60);
       assert.ok(Sim.closeShop(s));
       Object.assign(s.player, s.cells[wave * 47 % s.cells.length]);
       Sim.step(s, {}, 3);
       assert.equal(s.wave, wave);
-      assert.equal(s.actors.length, Math.round((wave === 5 ? 10 : Math.min(19, wave + 4)) * 1.4));
+      require('./fixture20.cjs').deploy(s);
+      assert.equal(s.actors.length, Sim.roster(wave,s.difficulty).length);
       checkSpawns(s);
     }
   }
@@ -204,7 +210,7 @@ test('每种墙面、地板、远景按规格绘制、无透明缺口并复用�
       if (!k) continue;
       check(() => Textures.get(m.id, k), 64, 64);
       const h = Textures.height(m.id, k);
-      assert.ok(h >= 1 && h <= 2);
+      assert.ok(h >= .4 && h <= 2);
     }
   }
 });

@@ -5,7 +5,8 @@ global.window={};
 for(const name of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])
   require('../game/'+name+'.js');
 const {Evolution:E,Rogue:R,Bosses:B,Treasures:T,Sim:S}=window;
-const ids=Object.keys(E.recipes),rows=Object.values(E.paths).flat();
+require('./fixture20.cjs').fullRoster(S);
+const ids=Object.keys(E.recipes),rows=Object.values(E.paths).flatMap(list=>list.slice(0,3));
 const regular=rows.filter(row=>row.id!=='rocket');
 const unit=(id,x,y=0,hp=40000)=>({id,x,y,hp,maxHp:hp,kind:'grunt',team:1,dead:false});
 const api={
@@ -63,9 +64,9 @@ test('33 条路线均可查询，六位首领各有五条常规路线，旧版�
   assert.equal(new Set(rows.map(row=>row.round)).size,22);
   for(const boss of B.ids)assert.equal(regular.filter(r=>r.relic===boss).length,5);
   for(const id of ids){
-    const list=E.paths[id];
-    assert.equal(list.length,3);
-    assert(Object.isFrozen(list));
+    const all=E.paths[id],list=all.slice(0,3);
+    assert.equal(all.length,id==='knife'||id==='rocket'?3:53);
+    assert(Object.isFrozen(all));
     assert.equal(list[0],E.recipes[id]);
     for(const key of ['skill','round','relic'])assert.equal(new Set(list.map(r=>r[key])).size,3);
     for(const [index,row] of list.entries()){
@@ -132,7 +133,7 @@ test('无效索引、伪造武器、原选项、非买间、死亡和其他模�
   for(const mode of ['survival','bio','bomb']){
     const s=shop(mode);
     for(const [id,i] of [['__proto__',1],['constructor',2],['launcher',1],['blade',1],['knife',0],
-      ['pistol',-1],['pistol',1.2],['pistol',3],['pistol','1'],['pistol',NaN],['pistol',{}],['knife',null]]){
+      ['pistol',-1],['pistol',1.2],['pistol',53],['pistol','1'],['pistol',NaN],['pistol',{}],['knife',null]]){
       const old=structuredClone(s);
       assert.equal(E.choose(s,id,i),false);
       assert.deepEqual(s,old);

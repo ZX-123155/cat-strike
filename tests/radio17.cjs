@@ -24,6 +24,8 @@ function configure(){
       Rogue.begin(s);
       s.freeze=2;
     }
+    s.map={...s.map,elev:null,terrain:null,grid:s.map.grid.map((row,y)=>row.map((v,x)=>y===5&&x>0&&x<10?0:v))};
+    s.fields.clear();
     const seats=[];
     for(let y=10;y<s.map.h-1;y++)for(let x=1;x<s.map.w-1;x++)if(!s.map.grid[y][x])seats.push({x:x+.5,y:y+.5});
     s.actors.forEach((a,i)=>Object.assign(a,seats[i],{cd:35}));
@@ -103,6 +105,7 @@ function check(mode){
       p.on('request',r=>{if(r.url()!==entry&&!r.url().startsWith('data:'))issues.push(r.url().slice(0,100));});
       await p.goto(entry);
       await p.waitForFunction(()=>typeof render_game_to_text==='function'&&Achievements.ready());
+      await require('./fixture20.cjs').mount(p);
       await p.evaluate(configure);
       await p.click('[data-mode="'+mode+'"]');await p.click('[data-cmd=start]');
       if(issues.some(x=>typeof x==='string'))throw Error(JSON.stringify(issues));

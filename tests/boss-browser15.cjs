@@ -22,6 +22,7 @@ async function open(browser,mobile=false) {
   p.on('pageerror',e=>errors.push(String(e.stack||e)));
   p.on('request',r=>{if(r.url()!==entry&&!r.url().startsWith('data:'))errors.push(r.url().slice(0,120));});
   await p.goto(entry);await p.waitForFunction(()=>window.Screens&&window.Achievements&&Achievements.ready());
+  await require('./fixture20.cjs').mount(p);
   await click(p,'[data-mode=survival]');
   return p;
 }
@@ -48,7 +49,7 @@ async function guide(p,mobile){
     assert.equal(await p.locator('.bossPair [data-boss='+id+'] canvas').count(),2);
     assert.equal(await p.locator('.bossPrize [data-relic='+id+'] canvas').count(),1);
     const slots=await p.locator('.prizePath [data-art] canvas').evaluateAll(list=>list.map(el=>el.parentElement.dataset.art));
-    const recipes=await p.evaluate(id=>Object.values(Evolution.paths).flat().filter(row=>row.relic===id).map(r=>'evo:'+r.id+':'+r.route+':3'),id);
+    const recipes=await p.evaluate(id=>Object.values(Evolution.paths).flat().filter(row=>row.route<3&&row.relic===id).map(r=>'evo:'+r.id+':'+r.route+':3'),id);
     assert.deepEqual(slots,recipes);
     seen.add(await p.locator('.bossPrize b').textContent());
     await fit(p,'图鉴 '+id);

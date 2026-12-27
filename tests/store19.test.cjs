@@ -7,6 +7,7 @@ for(const mod of ['maps','growth','rogue','engineer','bounty','bosses','treasure
   require('../game/'+mod+'.js');
 }
 const {Sim,Market,Growth,Rogue,Engineer}=window;
+require('./fixture20.cjs').fullRoster(Sim);
 function create(seed=21){return Sim.create('survival','dock',5,'attack',seed,'normal');}
 function clear(s){
   if(s.phase==='buy'){

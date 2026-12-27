@@ -34,7 +34,7 @@ function prepare() {
   }
   const create=Sim.create;
   Sim.create=function(...args) {
-    const s=fixture(create,args,7);
+    const s=fixture(create,args,1);
     window.encounter=s;
     return s;
   };
@@ -136,6 +136,7 @@ async function main() {
     await page.goto(entry);
     await page.evaluate(()=>document.fonts.ready);
     await page.waitForFunction(()=>document.getElementById('loading').hidden);
+    await require('./fixture20.cjs').mount(page);
     await page.evaluate(prepare);
     await expire(page);
     await clearWave(page);

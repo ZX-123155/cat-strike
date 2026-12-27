@@ -5,6 +5,7 @@ const {test}=require('node:test');
 global.window={};
 for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+file+'.js');
 const {Sim:S,Rogue:R,Bounty:B}=window;
+require('./fixture20.cjs').fullRoster(S);
 const create=(seed=72,mode='survival')=>S.create(mode,mode==='bomb'?'mill':'dock',5,'attack',seed,'easy');
 function shop(s) {
   for(const a of s.actors){a.dead=true;a.hp=0;}
@@ -23,7 +24,7 @@ function range(skill='ambush',round='',weapon='pistol'){
   }
   for(const [key,id] of Object.entries({skill,round}))if(id){r.equipped[key]=id;r.levels[id]=1;}
   const m=s.map;
-  s.map={...m,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
+  s.map={...m,elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
   s.fields.clear();
   Object.assign(p,{x:3.5,y:6.5,a:0,pitch:0});
   s.actors=s.actors.slice(0,4);

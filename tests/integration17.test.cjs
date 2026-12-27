@@ -7,10 +7,11 @@ for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasur
   require('../game/'+file+'.js');
 }
 const {Sim:S,Rogue:R,Gadgets:D,Bounty:B}=window;
+require('./fixture20.cjs').fullRoster(S);
 const step=(s,input={},dt=1/60)=>S.step(s,input,dt);
 function field(s){
   const m=s.map;
-  s.map={...m,grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===m.w-1||y===m.h-1)))};
+  s.map={...m,elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===m.w-1||y===m.h-1)))};
   s.fields.clear();
   Object.assign(s.player,{x:8.5,y:8.5,a:0,pitch:0});
 }
@@ -124,7 +125,7 @@ test('反伤击败首领时，守护悬赏必须计入同次反击的失血',()=
   assert.equal(boss.bossId,'bear');
   Object.assign(p,{x:4.5,y:4.5,armor:0});Object.assign(boss,{x:6,y:4.5,hp:1,cd:2.5});
   p.debuffs.burn=p.debuffs.poison=2.25;step(s,{},8);
-  assert.equal(s.phase,'buy');assert.equal(s.gadgets.procs.gdCloseSaw,1);assert.equal(p.hp,70);
+  assert.equal(s.phase,'buy');assert.equal(s.gadgets.procs.gdCloseSaw,1);assert.equal(p.hp,68);
   assert.equal(s.clearGold,255);assert.equal(B.view(s).result.reason,'failed');
 });
 
@@ -204,12 +205,13 @@ test('扩容从六格逐级买到十级，枪店补弹、换装、新枪、手�
   p.ammo=6;step(s,{reload:true});step(s,{},1.7);
   assert.deepEqual([p.ammo,p.reserve],[66,340]);
 });
-test('基础生命从 1.6 的取整结果乘三，难度只影响数量、收益与攻击',()=>{
+test('沿用基础生命并按分段基数累加，难度只影响数量、收益与攻击',()=>{
   const base={grunt:50,shield:72,runner:42,drone:36,medic:58,sniper:56,flamer:54,bomber:62,elite:125,boss:650,toxic:50,frost:52};
   assert.deepEqual(Object.keys(base).sort(),Object.keys(S.enemies).sort());
   for(const kind of Object.keys(base))for(const wave of [1,2,5,10,30,60,100]){
-    const n=wave-1,old=Math.round(base[kind]*(1+.08*n+.0045*n*n))*(kind==='boss'?3:1);
-    assert.equal(window.Growth.enemy(wave,kind).hp,old*3,kind+' '+wave);
+    const rate=wave<=20?100+10*(wave-1):wave<=40?290+20*(wave-20):690+30*(wave-40);
+    const expected=Math.round(base[kind]*rate*(kind==='boss'?9:3)/100);
+    assert.equal(window.Growth.enemy(wave,kind).hp,expected,kind+' '+wave);
   }
 });
 test('困难档爆破步枪爆头一发穿过满甲，生存步枪仍按头部倍率结算',()=>{

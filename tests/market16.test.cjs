@@ -4,6 +4,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 global.window={}; for(const name of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+name+'.js');
 const {Sim:S,Market:M,Growth:G,Evolution:V,Bosses:B,Gadgets:D,Engineer:E,Treasures:T,Rogue:R}=window;
+require('./fixture20.cjs').fullRoster(S);
 const create=(seed=21,mode='easy',map='dock')=>S.create('survival',map,5,'attack',seed,mode);
 const step=(s,input={},dt=1/60)=>S.step(s,input,dt);
 const clear=s=>{s.actors.forEach(a=>{a.dead=true;a.hp=0});step(s)};const advance=s=>{assert(S.closeShop(s));step(s,{},3)};
@@ -145,7 +146,7 @@ function route(id,last='relic'){
   advance(s);
   const boss=s.actors.find(a=>a.bossId),p=s.player;
   assert.equal(boss.bossId,r.relic);
-  assert.equal(boss.hp,8145);
+  assert.equal(boss.hp,8190);
   for(const a of s.actors)if(a!==boss)a.dead=true;
   Object.assign(boss,{hp:1,x:p.x+1.8,y:p.y,cd:30});
   Object.assign(p,{a:0,pitch:0});

@@ -7,6 +7,7 @@ for(const key of ['maps','growth','rogue','engineer','bounty','bosses','treasure
   require('../game/'+key+'.js');
 }
 const {Sim:S,Rogue:R}=window;
+require('./fixture20.cjs').fullRoster(S);
 const create=()=>S.create('survival','dock',5,'attack',16,'easy');
 const frame=(s,input={},dt=1/60)=>S.step(s,input,dt);
 function shop(s) {
@@ -32,7 +33,7 @@ function range(skill,level=1,weapon='pistol',round='shatter',gadgets=[]){
   Object.assign(p,{x:6.5,y:6.5,a:0,pitch:0,hurtAt:-10});
   next(s);
   const m=s.map;
-  s.map={...m,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
+  s.map={...m,elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
   s.fields.clear();
   s.actors=s.actors.slice(0,5);
   s.actors.forEach((a,i)=>Object.assign(a,{x:i?6.5:8.5,y:i?8.5+i:6.5,a:Math.PI,
@@ -80,7 +81,10 @@ test('100 种射击天赋和 100 种弹头独立升级、换装，拒绝旧抽�
     assert.equal(R.acquire(s,id),false);
     assert.equal(r.levels[id],3);
   }
-  assert(R.select(s,'equip:triple'));
+  assert.equal(R.loadout(s,'skill').length,100);
+  assert.match(R.select(s,'equip:triple'),/卸下/);
+  assert.equal(R.loadout(s,'skill').length,99);
+  assert.match(R.select(s,'equip:triple'),/已装备/);
   assert.equal(R.loadout(s,'round').length,100);
   assert.match(R.select(s,'equip','bounce'),/卸下/);
   assert.equal(R.loadout(s,'round').length,99);

@@ -4,6 +4,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {load,duel,line}=require('./pressure17.cjs');
 const S=load();
+require('./fixture20.cjs').fullRoster(S);
 
 test('中远距离视线丢失会清锁，重新看到后仍有转向窗口，扫射时侧移躲避',()=>{
   for(const tier of ['normal','hard','impossible']){

@@ -91,6 +91,7 @@ test('异步读档合并早期击杀，快速连续写入时最新进度最后�
 });
 test('模拟事件联通首杀、爆头、特殊敌人、真实购买、清波和两种回合胜利',async()=>{
   const {Sim,Growth,Achievements:a}=boot(null,9510,true);
+  require('./fixture20.cjs').fullRoster(Sim);
   await a.init();Sim.onMilestone=a.record;
   const fight=(kind,zone,wave)=>{
     const s=Sim.create('survival','dock',5,'attack',2026);

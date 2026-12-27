@@ -10,6 +10,7 @@ for (const file of ['maps.js', 'growth.js','rogue.js','engineer.js','bounty.js',
   vm.compileFunction(src, ['window'], { filename: file })(context.window);
 }
 const { Sim, Maps, Growth } = context.window;
+require('./fixture20.cjs').fullRoster(Sim);
 const survival = (map = 'dock') => Sim.create('survival', map, 5, '', 741);
 const bomb = (side = 'attack', size = 5, map = 'mill') => Sim.create('bomb', map, size, side, 741);
 const bio = (seed = 17) => Sim.create('bio', 'dock', 5, '', seed);
@@ -33,7 +34,7 @@ function waitShop(s) {
     step(s, s.timer);
   }
   assert.equal(s.phase, 'fight');
-  assert.equal(s.timer, s.mode === 'survival' ? 0 : s.mode === 'bio' ? 90 : 180);
+  assert.equal(s.timer, s.mode === 'survival' ? 0 : 180);
 }
 function clearWave(s, buy) {
   for (const a of s.actors) a.dead = true;
@@ -419,19 +420,25 @@ test('生化抽签可选玩家与 AI；母体远距离无法感染，近战成�
     step(s, 9.9);
     assert.equal(s.alive[1], 0);
     step(s, .1);
-    assert.equal(s.alive[1], 1);
+    assert.equal(s.alive[1], 2);
     if (s.player.kind === 'mother') mother = s;
     else human = s;
   }
   assert.ok(mother && human);
   assert.equal(mother.player.weapon, 'claw');
-  const victim = mother.actors[0], p = mother.player;
+  const victim = mother.actors.find(a=>!a.team), p = mother.player;
   Object.assign(victim, { x: 8.5, y: 10.5 });
   p.a = point(p, victim);
   step(mother, .8, { fire: true });
   assert.equal(victim.team, 0);
   step(mother, .6);
   Object.assign(victim, { x: 4.5, y: 10.5 });
+  assert.equal(victim.armor,50);
+  step(mother, .05, { fire: true });
+  assert.equal(victim.armor,0);
+  assert.equal(victim.team,0);
+  step(mother,.56);
+  Object.assign(victim,{x:4.5,y:10.5});
   step(mother, .05, { fire: true });
   assert.equal(victim.team, 2);
   assert.equal(victim.kind, 'zombie');
@@ -501,7 +508,7 @@ test('中途感染玩家按感染方胜负计分，保留个人感染和击败�
     a.cd = 100;
   }
   step(s, .65);
-  Object.assign(human, { x: 4.5, y: 10.5 });
+  Object.assign(human, { x: 4.5, y: 10.5, armor:0 });
   step(s, .05, { fire: true });
   assert.equal(p.infections, 1);
   assert.equal(p.kills, 4);
@@ -533,7 +540,7 @@ test('爆破和生化保留 10 秒购买窗口，不能手动提前开战，最�
     step(s, 1 / 60, { fire: true });
     assert.equal(s.phase, 'fight');
     assert.equal(p.ammo, 12);
-    assert.equal(s.timer, s.mode==='bio'?90:180);
+    assert.equal(s.timer, 180);
     assert.equal(Sim.closeShop(s), false);
     assert.equal(Sim.canBuy(s), false);
     p.money = 10000;
@@ -704,7 +711,7 @@ test('生化每回合重置装备和预算，护甲抵一次感染，人类和�
       assert.equal(p.money, 300);
     }
     waitShop(s);
-    assert.equal(s.units.filter(a => a.kind === 'mother').length, 1);
+    assert.equal(s.units.filter(a => a.kind === 'mother').length, 2);
     if (i === 0) {
       const mother = s.actors.find(a => a.kind === 'mother');
       Object.assign(mother, { x: 4.1, y: 10.5, cd: 0 });
@@ -720,7 +727,7 @@ test('生化每回合重置装备和预算，护甲抵一次感染，人类和�
       const victim = s.actors.find(a => !a.team);
       for (const a of s.actors) a.cd = 100;
       step(s, .65);
-      Object.assign(victim, { x: 4.5, y: 10.5 });
+      Object.assign(victim, { x: 4.5, y: 10.5, armor:0 });
       step(s, 1 / 60, { fire: true });
       assert.equal(s.roundInfections, 1);
     }
@@ -749,11 +756,11 @@ test('生化自然推进至任一阵营先得十二分，开局与局间无法�
   for (const id of [59, 168]) {
     const s = bio(id);
     let rounds = 0;
-    while (s.phase !== 'end' && s.time < 2400) {
+    while (s.phase !== 'end' && s.time < 23 * (10 + 180 + 4)) {
       if (s.phase === 'buy') {
         waitShop(s);
         rounds++;
-        assert.equal(s.alive[1], 1);
+        assert.equal(s.alive[1], 2);
       } else step(s, .25);
     }
     assert(rounds>=12&&rounds<=23);
@@ -883,7 +890,7 @@ test('十二类兵种图鉴与前 20 波两图编队一致，首领和新兵不�
     const s = survival(map);
     for (let n = 1; n <= 20; n++) {
       if (n > 1) clearWave(s);
-      assert.equal(s.actors.length, Math.round((n === 5 ? 10 : Math.min(19, n + 4)) * 1.4));
+      assert.equal(s.actors.length, Math.round(7 * Growth.wavePercent(n) / 100));
       for (const [kind, [wave, reward]] of Object.entries(expected)) {
         const spec = Sim.enemies[kind];
         assert.equal(spec.wave, wave);

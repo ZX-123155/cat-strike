@@ -30,6 +30,10 @@
     once.slot = slot;
     if (p.weapon !== target) aim = false;
   }
+  function bioAction() {
+    const s=wire.state();
+    return s.canHero || (s.mode==='bio' && s.phase==='fight' && s.player.team===2 && !s.player.dead);
+  }
   function joystick(q, x, y) {
     const length = Math.hypot(x-q.ox, y-q.oy);
     const r = Math.max(10, pad.clientWidth * .34);
@@ -69,7 +73,7 @@
     } else if (slots.includes(act)) choose(act);
     else if (act === 'aim') aim = !aim;
     else if (act === 'fire') pressed = true;
-    else if (act === 'use' && wire.state().canHero) once.hero = true;
+    else if (act === 'use' && bioAction()) once.hero = true;
     else if (act === 'use' && wire.state().phase === 'buy') wire.command('shop');
     else if (act !== 'look' && act !== 'use') once[act] = true;
   }
@@ -125,13 +129,13 @@
     if (!wire.playing()) return;
     // 键盘聚焦武器格时，确认键沿用按钮的原生激活行为。
     if ((code === 'Enter' || code === 'Space') && e.target && e.target.dataset &&
-        slots.includes(e.target.dataset.act)) return;
+        (slots.includes(e.target.dataset.act) || (e.target.dataset.act==='use' && bioAction()))) return;
     if (e.cancelable && (action || code === 'Enter' || code === 'Space' || code.startsWith('Arrow'))) e.preventDefault();
     if (!action || e.repeat) return;
     if (action === 'pause') {wire.command('pause');return;}
     keys[code] = action;
     if (action === 'reload') once.reload = true;
-    if (action === 'hero' || (action === 'use' && wire.state().canHero)) once.hero = true;
+    if (action === 'hero' || (action === 'use' && bioAction())) once.hero = true;
     if (action === 'jump') once.jump = true;
     if (action === 'level') once.level = true;
     if (action === 'aim') aim = !aim;
@@ -148,6 +152,7 @@
       if (e.detail || !wire.playing()) return;
       const el=e.target.closest('button');
       if (el && !el.disabled && slots.includes(el.dataset.act)) choose(el.dataset.act);
+      if (el && !el.disabled && el.dataset.act==='use' && bioAction()) once.hero=true;
     });
     if (window.PointerEvent) {
       battle.addEventListener('touchstart',e=>{

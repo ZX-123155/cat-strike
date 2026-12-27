@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {arena,frame,load}=require('./squad13.cjs');
 const {sample}=require('./ai18.cjs');
 const S=load();
+require('./fixture20.cjs').fullRoster(S);
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 
 test('射手命中和射失曳光使用同一枪，射线停在目标或墙前，不跟踪移动目标',()=>{

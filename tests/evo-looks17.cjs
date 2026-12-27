@@ -83,7 +83,7 @@ function inspect(){
   };
   for(const [i,id] of ids.entries()){
     if(old[id])legacy(id);
-    const rows=Evolution.paths[id],knife=id==='knife',rocket=id==='rocket';
+    const rows=Evolution.paths[id].slice(0,3),knife=id==='knife',rocket=id==='rocket';
     const cap={sheriff:6,shorty:2,rocket:5,knife:0}[id]||(!knife?16:0);
     const origin=pixels(Art.weapon(id,0,0,0,cap)),basic=Art.icon(id),iy=42+i*120;
     ok(EvoArt.icon(id)===EvoArt.icon(id,0,3)&&Art.icon('evo:'+id)===EvoArt.icon(id),id+' 默认路线');
@@ -198,7 +198,7 @@ function inspect(){
   };
   Math.random=()=>{report.randomCalls++;return random();};
   try{
-    for(const id of ids)for(const row of Evolution.paths[id])for(let stage=1;stage<=3;stage++){
+    for(const id of ids)for(const row of Evolution.paths[id].slice(0,3))for(let stage=1;stage<=3;stage++){
       const key=[id,row.route,stage].join('/');
       const cv=EvoArt.icon(id,row.route,stage);
       ok(icons.has(digest(cv)),key+' 图标缓存内容变化');

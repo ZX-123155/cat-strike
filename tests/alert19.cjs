@@ -277,6 +277,7 @@ async function page(browser,reduced,touch=false){
   await p.route(/^https?:/,r=>{issues.push('意外网络请求 '+r.request().url());return r.abort();});
   await p.goto(entry);
   await p.waitForFunction(()=>document.getElementById('loading').hidden&&Achievements.ready());
+  await require('./fixture20.cjs').mount(p);
   await p.evaluate(()=>document.fonts.ready);
   return p;
 }

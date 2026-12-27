@@ -15,6 +15,7 @@ require('../game/gadgets.js');
 require('../game/market.js');
 require('../game/sim.js');
 const { Growth: G, Sim } = window;
+require('./fixture20.cjs').fullRoster(Sim);
 const ids = ['speed','crit','regen','health','damage','blast','burn','slow','poison','haste','leech','chain','thorns','magnet','capacity','reload','engineering'];
 const inventory = s => G.items(s).map(o => o.id);
 function store(seed = 109) {
@@ -231,17 +232,17 @@ test('十二类敌人首波基数、第五波首领和百波增长曲线符合�
     }
     assert.ok(G.enemy(5, kind).damage > damage);
   }
-  assert.deepEqual(G.enemy(5, 'boss'), { hp: 8145, damage: 19 });
+  assert.deepEqual(G.enemy(5, 'boss'), { hp: 8190, damage: 22 });
 });
 
 test('特殊兵首次出场按实际波数成长，精英与首领分开结算', () => {
   for (const [kind,wave,hp,damage,reward] of [
-    ['medic',3,68,5,320], ['flamer',4,69,6,280], ['elite',5,174,14,480],
-    ['toxic',6,76,6,280], ['frost',7,85,8,280]
+    ['medic',3,209,6,320], ['flamer',4,211,7,280], ['elite',5,525,17,480],
+    ['toxic',6,225,8,280], ['frost',7,250,10,280]
   ]) {
     assert.equal(Sim.enemies[kind].wave, wave);
     assert.equal(Sim.enemies[kind].reward, reward);
-    assert.deepEqual(G.enemy(wave, kind), { hp:hp*3, damage });
+    assert.deepEqual(G.enemy(wave, kind), { hp, damage });
   }
   assert.equal(Sim.enemies.boss.wave, 5);
   assert.equal(Sim.enemies.boss.reward, 1100);

@@ -7,7 +7,7 @@ for(const mod of ['maps','growth','rogue','engineer','bounty','bosses','treasure
 }
 const {Sim}=window;
 for(const [mode,map,size,side,seed] of [
-  ['bio','dock',5,'attack',11],['bio','reef',5,'attack',17],
+  ['bio','dock',7,'attack',11],['bio','reef',12,'attack',17],['bio','park',18,'attack',741],
   ['bomb','mill',5,'attack',35],['bomb','sugar',10,'defend',37],['bomb','rail',20,'attack',40]
 ]){
   const s=Sim.create(mode,map,size,side,seed,'normal');
@@ -23,7 +23,7 @@ for(const [mode,map,size,side,seed] of [
     Sim.step(s,{},.1);
     assert(Number.isFinite(s.time)&&s.timer>=0);
     if(mode==='bio'){
-      if(s.phase==='fight')assert(s.timer<=90);
+      if(s.phase==='fight')assert(s.timer<=180);
       for(const a of s.units){
         if(a.reviveAt){
           assert(a.dead&&a.team===2);

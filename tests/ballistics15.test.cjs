@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 global.window={};
 for(const id of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim'])require('../game/'+id+'.js');
 const {Sim:S,Rogue:R}=window;
+require('./fixture20.cjs').fullRoster(S);
 const frame=(s,input={},dt=1/60)=>S.step(s,input,dt);
 function range(skill='ambush',round='',weapon='pistol',level=1) {
   const s=S.create('survival','dock',5,'attack',16,'easy'),p=s.player;
@@ -17,7 +18,7 @@ function range(skill='ambush',round='',weapon='pistol',level=1) {
   const r=s.rogue;
   for(const [key,id] of Object.entries({skill,round}))if(id){r.equipped[key]=id;r.levels[id]=level;}
   const m=s.map;
-  s.map={...m,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
+  s.map={...m,elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>+(!x||!y||x===m.w-1||y===m.h-1)))};
   s.fields.clear();
   Object.assign(p,{x:3.5,y:6.5,a:0,pitch:0,hurtAt:-10});
   s.actors=s.actors.slice(0,5);

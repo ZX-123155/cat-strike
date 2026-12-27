@@ -7,6 +7,7 @@ global.window = {};
 for (const name of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution',
   'gadgets','gadget-art','rogue-art','market','sim']) require('../game/'+name+'.js');
 const {Gadgets:G,Sim:S,Rogue:R,Engineer:E} = window;
+require('./fixture20.cjs').fullRoster(S);
 const dt = 1/60;
 const rows = G.catalog(), added = rows.filter(row=>row.trigger);
 const enemy = (id,gap,hp=200,extra={})=>Object.assign({

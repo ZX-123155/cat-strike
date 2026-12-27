@@ -146,11 +146,9 @@
     if(!item||item.disabled)return fail;
     let result;
     if(item.kind==='skill'||item.kind==='round'){
-      const old=Rogue.loadout(s,item.kind);
       if(item.price!==trainingPrice(s.rogue.levels[id]||0)||!Rogue.acquire(s,id))return fail;
       p.money-=item.price;
-      const replaced=item.kind==='skill'&&old.length===Rogue.limit&&!old.includes(id)?Rogue.info(old[0]).name:'';
-      result='已装备 '+item.name+' Lv.'+(1+item.level)+(replaced?' · 换下 '+replaced:'');
+      result='已装备 '+item.name+' Lv.'+(1+item.level);
     }else{
       const before=p.money;
       const source=item.kind==='growth'?Growth:owns(s.eng.levels,id)?Engineer:Gadgets;

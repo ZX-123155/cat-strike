@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 global.window = {};
 for (const file of ['maps', 'growth','rogue','engineer','bounty', 'bosses', 'treasures', 'evolution', 'gadgets', 'market', 'sim']) require('../game/' + file + '.js');
 const { Sim } = window;
+require('./fixture20.cjs').fullRoster(Sim);
 const frame = 1 / 60;
 const step = (s, input = {}, dt = frame) => Sim.step(s, input, dt);
 const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-8, x + ' ≠ ' + y);
@@ -25,7 +26,7 @@ function range(weapon = 'pistol', kind = 'grunt', seed = 321) {
   } else if (weapon !== p.weapon) step(s, { switchTo: weapon });
   assert.equal(p.weapon, weapon);
   // 仅修改当前地图副本，避免墙体污染其余场景。
-  s.map = { ...s.map, grid: s.map.grid.map(row => row.slice()) };
+  s.map = { ...s.map,elev:null,terrain:null, grid: s.map.grid.map(row => row.slice()) };
   Object.assign(p, { x: 2.5, y: 1.5, a: 0 });
   const a = s.actors.find(b => b.kind === 'grunt');
   Object.assign(a, { x: 5.5, y: 1.5, a: Math.PI, cd: 90, hp: 2000, maxHp: 2000,

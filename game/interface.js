@@ -6,9 +6,9 @@
   const key=id=>Keymap.key(id);
   const moveKeys=()=>['forward','left','back','right'].map(key).join('');
   const intro = {
-    survival: '拾取经验球升级，免费三选一。天赋装 3 个，弹头不限。每 5 波挑战首领。',
-    bomb: '10 秒备战，光幕消失后到 A 或 B 长按安拆。困难档多用掩体，步枪爆头可破满甲。先得 12 分获胜。',
-    bio: '10 秒备战，抵抗感染 90 秒。枪杀后 4 秒复活，英雄或近战可终结。阵营先得 12 分获胜。'
+    survival: '拾取经验球升级，免费三选一。天赋和弹头不限数量。每 5 波挑战首领。',
+    bomb: '准备时选持包人。持包到 A 或 B 安放，阵亡掉包，进攻方靠近拾取。先得 12 分获胜。',
+    bio: '备战 10 秒，坚守 180 秒。母体自选疾跑或护盾，普通感染者随机获得一个。阵营先得 12 分获胜。'
   };
   const label = (id,text)=>{
     const el = $(id);
@@ -51,23 +51,28 @@
   }
   function setup(config) {
     const mode=config.mode;
-    const maps = mode==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:['dock','town','pine','market','reef','park'];
+    const maps = mode==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:['dock','town','pine','market','reef','park','school','tower'];
     const cards = maps.map(id=>'<button class="map'+(config.map===id?' chosen':'')+
       '" data-choice="map" data-value="'+id+'" aria-pressed="'+(config.map===id)+'"><canvas id="prev-'+id+'"></canvas>'+Maps[id].name+'</button>');
     const difficulty=mode==='survival'?'<span id="intensity">'+intensity(config.difficulty)+'</span>':'';
-    let html='<p>'+intro[mode]+difficulty+'</p><div class="row mapSet">'+cards.join('')+'</div>';
+    let html='<p>'+intro[mode]+difficulty+'</p><div class="row mapSet'+(maps.length>6?' expanded':'')+'">'+cards.join('')+'</div>';
     if (mode==='bomb') {
       html+=choices('对战人数','size',{'5':'5v5','10':'10v10','20':'20v20'},config.size)+
         choices('我的阵营','side',{attack:'进攻方',defend:'防守方'},config.side);
     }
+    if (mode==='bio') {
+      const rooms={};
+      for (const n of Object.keys(Sim.bioRooms)) rooms[n]=n+' 人<small>'+Sim.bioRooms[n]+' 母体</small>';
+      html+=choices('总人数','bioSize',rooms,config.bioSize||12);
+    }
     html+=choices('人机难度','difficulty',levels,config.difficulty);
     html+=row((mode==='survival'?bookBtn()+rankBtn():'')+btn('start','开始战斗','gold'));
-    show('setup',names[mode],html,mode==='bomb'?'setup tactical':'setup',mode);
+    show('setup',names[mode],html,mode==='bomb'?'setup tactical':mode==='bio'?'setup infection':'setup',mode);
     maps.forEach(id=>View.preview($('prev-'+id),id,mode));
   }
   function choose(el,config) {
     const key=el.dataset.choice;
-    config[key]=key==='size'?Number(el.dataset.value):el.dataset.value;
+    config[key]=key==='size'||key==='bioSize'?Number(el.dataset.value):el.dataset.value;
     if(key==='difficulty' && $('intensity')) label('intensity',intensity(config.difficulty));
     for (const b of box.querySelectorAll('[data-choice="'+key+'"]')) {
       b.classList.toggle('chosen',b===el);
@@ -83,6 +88,19 @@
       card('launcher',1,'sun','每匣 4 发 · 触碰爆炸','爆炸半径 3.3 格')+
       card('blade',2,'ice','近身重斩 · 弧形剑气','射程 10 格 · 无限次')+
       '</div><small>战斗已暂停，关闭后仍可觉醒</small>','awakening','bio');
+  }
+  function mutation() {
+    const card=(id,i)=>{
+      const skill=Sim.mutations[id], spec=skill.mother, sprint=id==='sprint';
+      return '<button class="heroPick '+(sprint?'sun':'ice')+'" data-mutation="'+id+'">'+
+        '<span class="heroArt" data-mutant-art="'+id+'"></span><b>'+skill.name+'</b>'+
+        '<span class="heroDetail">'+(sprint?'移速提升':'伤害减免')+' '+spec.power+'% · '+spec.duration+' 秒<br>'+
+        '冷却 '+spec.cooldown+' 秒</span><strong>'+(Controls.isTouch()?'':'['+i+'] ')+
+        '选择'+skill.name+'</strong></button>';
+    };
+    const trigger=Controls.isTouch()?'点技能键':'按 '+key('hero');
+    show('mutation','你是母体 · 选择技能','<p>每回合选一种 · 选择后'+trigger+'释放</p><div class="heroPair">'+
+      card('sprint',1)+card('guard',2)+'</div><small>战斗已暂停 · 关闭后可'+trigger+'再选</small>','awakening mutation','bio');
   }
   function level(s){
     const names={growth:'属性强化',special:'特殊道具',skill:'射击天赋',bonus:'补给'};
@@ -132,7 +150,7 @@
       ]],
       skills:['天赋与弹头',[
         ['学习与升级','天赋和弹头每次升 1 级，最高 3 级。商店依次花 260、400、540 金币。升级三选一可免费领天赋。'],
-        ['天赋槽','最多装 3 个。满槽时新天赋换下最早装备的一个。去商店「搭配图鉴」可换回，等级保留。'],
+        ['天赋搭配','同时装备不限数量。学会即生效。可去商店「搭配图鉴」卸下或再装备，等级保留。'],
         ['强化命中','命中时触发任一天赋即为强化命中。这一枪最高的天赋加成全算，其余折半，最多增伤 160%。'],
         ['弹头联动','弹头不限数量。强化命中时，所有条件满足且冷却完毕的弹头都能触发。小刀和火箭筒不触发射击天赋。']
       ]],
@@ -141,6 +159,12 @@
         ['工程扳手','同类同阶 3 合 1。开波造首座，之后每 5 秒造一座。工程学提高伤害、治疗和炮塔耐久。'],
         ['武器进化','在进化页选武器和路线。收集指定天赋或弹头进入一阶，两者齐全到二阶，再拿到对应首领遗物升到三阶。'],
         ['路线追踪','切换路线时材料保留，按新配方重算进度。材料只需拥有，无需装备。追踪优先补缺，想留当前材料请锁定。']
+      ]],
+      wave:['波次',[
+        ['出怪预警','地面橙色交叉是小兵出生点，紫色皇冠代表首领。倒数结束才会出现，预警期间无法攻击。'],
+        ['分批入场','每批占整波的比例为简单 10%、中等 25%、困难 33%、不可能 50%。按累计人数取整，每批至少 1 名。'],
+        ['波次增长','怪物数量、生命与伤害按首波基数累加。第 2 至 20 波每波加 10%，第 21 至 40 波加 20%，之后每波加 30%。'],
+        ['地形通行','雷达上橙色是楼梯，浅黄色是梯子。沿台阶走或朝梯面持续前进即可上楼，反向可下楼。']
       ]],
       bosses:['首领战',[
         ['半血变招','每 5 波出现一名首领。两种招式交替释放，生命降到一半进入二阶段。蓝盾亮起时有短暂减伤。'],
@@ -161,25 +185,27 @@
   function help(fromPause) {
     guideFromPause=fromPause;
     const entries = [
-      ['移动与转向','摇杆移动，另一侧上下左右滑动瞄准。拖开火键也能瞄准。拿刀最快，机枪最慢。'],
-      ['瞄准与开火','停步开镜更准，移动、跳跃和连射增大散布。冲锋枪和副武器有距离衰减。'],
-      ['随身武器','主副武器各带一把。点图标拿枪或拔刀，进商店更换同类枪。'],
-      ['弹药与补给','环形箭头换弹。生存清波自动开店，买弹补满弹匣并增加 4 匣备弹。'],
-      ['战场标记','右上角金框是你的交战。爆头有金光和脆响，爆头击杀再亮猫耳勋章。'],
-      ['近敌方位','金色爪印指向近敌，上前下后，随视角转动。双箭头表示贴近，红弧表示受击。'],
-      ['生化觉醒','剩 3 人可觉醒。普通枪杀 4 秒复活，英雄击杀或近战击杀可终结感染体。'],
+      ['移动与转向','左摇杆移动，右侧滑动或拖动开火键瞄准。拿刀跑得最快。'],
+      ['瞄准与开火','停步开镜更准。移动、跳跃和连射时子弹更分散。'],
+      ['随身武器','主副武器各一把。点图标拿枪或拔刀，在商店换枪。'],
+      ['弹药与补给','点环形箭头换弹。生存清波自动开店，买弹同时补满弹匣。'],
+      ['战场标记','右上金框显示你的交战。爆头有金光和脆响，击杀亮猫耳勋章。'],
+      ['装置交接','商店点持包人换人。阵亡或点外按住安拆 0.65 秒丢包，攻方靠近拾取。'],
+      ['近敌方位','爪印指向近敌，上前下后。双箭头表示贴近，红弧表示受击。'],
+      ['生化对决','剩 3 人可觉醒。感染体倒地 4 秒复活，英雄或近战可终结。'],
       ['键鼠操作',moveKeys()+' 移动，右键拖动瞄准，左键或 '+key('fire')+' 开火。'+key('lookUp')+' / '+key('lookDown')+' 调高低，'+key('level')+' 回正。']
     ];
     const list=entries.map(pair=>'<div><b>'+pair[0]+'</b><span>'+pair[1]+'</span></div>');
     show('help','玩法说明','<div class="controls">'+list.join('')+'</div>'+
       '<p class="desktopHelp">'+key('primary')+' 主武器　'+key('secondary')+' 副武器　'+key('melee')+' 近战　'+key('shop')+' 商店　'+key('reload')+' 换弹<br>'+
-      key('jump')+' 跳跃　'+key('aim')+' 瞄准　长按 '+key('use')+' 安拆　'+key('hero')+' 变身　Esc 暂停</p>'+row(btn('back','知道了','gold')),'guide');
+      key('jump')+' 跳跃　'+key('aim')+' 瞄准　长按 '+key('use')+' 安拆　'+key('hero')+' 觉醒或技能　Esc 暂停</p>'+row(btn('back','知道了','gold')),'guide');
   }
   let currentShelf='growth';
   function shop(s,message,shelf) {
     if(!Sim.canBuy(s)) return;
     if(shelf) currentShelf=shelf;
-    const ui=ShopView.render(s,s.mode==='survival'?currentShelf:'weapons',message);
+    const picking=s.mode==='bomb'&&!s.attack&&shelf==='carrier';
+    const ui=ShopView.render(s,s.mode==='survival'?currentShelf:picking?'carrier':'weapons',message);
     show('shop',ui.title,ui.body,ui.style);
     label('bank',s.player.money+' 金币');
     // 开店时把未消失的成就提示放进标题空位，给天赋换装和刷新键让出位置。
@@ -218,7 +244,7 @@
     ammo:'主副武器备弹各加一匣。没捡到的弹药在清波时回收。',
     crate:'临时装备火箭筒，共 5 发。范围爆炸，打完换回原主武器。',
     freeze:'冻结敌军行动和自爆引信 5 秒。你仍能移动、换弹和攻击。',
-    nuke:'消灭本波所有敌人，包括首领。照常结算金币，不再掉落道具。'
+    nuke:'消灭已入场敌人，含首领。候场者保留。给金币，不掉道具。'
   };
   function intel(s,difficulty,tab) {
     intelLevel=s?s.difficulty:difficulty || 'normal';
@@ -424,7 +450,7 @@
   }
   function header(s) {
     let str='';
-    if(s.mode==='survival') str='第 <b>'+s.wave+'</b> 波　剩余 '+s.alive[1];
+    if(s.mode==='survival') str='第 <b>'+s.wave+'</b> 波　剩余 '+(s.alive[1]+s.arrivals.length);
     if(s.mode==='bomb') str='<b>'+s.score[0]+' : '+s.score[1]+'</b>　'+clock(s.timer)+'　'+s.alive.join(' v ');
     if(s.mode==='bio') str='人类 <b>'+s.score.join(' : ')+'</b> 感染　'+clock(s.timer);
     if(s.phase==='buy') str=Sim.frozen(s)?'第 <b>'+s.wave+'</b> 波已守住':'回合 '+s.round+'　准备 <b>'+clock(s.timer)+'</b>';
@@ -438,8 +464,21 @@
     if(s.phase==='between') str=(s.mode==='bio'?'人类 ':'')+'<b>'+s.score.join(' : ')+'</b>'+(s.mode==='bio'?' 感染':'')+'　下回合 '+clock(s.timer);
     let goal=s.objective;
     if(s.xp&&s.phase==='fight'&&s.xp.level===1&&s.xpOrbs.length&&s.wave<3)goal='靠近光球拾取经验 · 点击经验条看手册';
+    if(s.arrivals&&s.arrivals.length&&s.phase==='fight') {
+      const a=s.arrivals[0],n=a.groupSize;
+      const wait=Math.max(1,Math.ceil(a.enterAt-s.aiTime));
+      if(a.warning||!s.alive[1])goal=(a.bossId?'首领降临':n+' 名敌人即将入场')+' · '+wait+' 秒';
+    }
     if(next) goal=ShopView.forecast(s) || '可走位、换弹';
-    if (s.mode==='bomb' && s.phase!=='between') goal='第 '+s.round+' 回合 · '+goal;
+    if (s.mode==='bomb' && s.phase!=='between') {
+      if(!s.attack&&s.pack&&!s.bomb){
+        const holder=Sim.carrier(s);
+        const runner=s.pack.drop&&s.actors.find(a=>a.id===s.pack.runner);
+        goal=s.pack.drop?(runner?runner.callsign+' 去捡包 · 请掩护':'装置掉落 · 靠近拾取'):
+          (holder===s.player?'你持包':holder?'护送 '+holder.callsign:'回收装置')+' · 主攻 '+s.map.sites[s.route].name;
+      }
+      goal='第 '+s.round+' 回合 · '+goal;
+    }
     const gauge=$('bossGauge'),alert=$('bossAlert');
     const bossWave=s.mode==='survival' && s.phase==='fight' && s.wave%5===0;
     const boss=bossWave && s.actors.find(a=>a.bossId&&!a.dead);
@@ -464,10 +503,17 @@
       }
     }else if(bossWave)goal='清除敌人';
     if (s.phase==='buy') {
-      goal=s.mode==='survival'?'补给中 · 战场暂停':s.mode==='bomb'?(s.attack?'防守方':'进攻方')+' · 等待光幕解除':'自由跑位 · 等待母体揭晓';
+      goal=s.mode==='survival'?'补给中 · 战场暂停':s.mode==='bomb'?(s.attack?'防守方':'进攻方')+' · 等待光幕解除':
+        s.size+' 人 · '+s.motherCount+' 名母体待揭晓 · 自由跑位';
     } else if (s.mode==='bio' && !s.player.team && s.phase==='fight') goal=(s.player.kind==='hero'?'英雄 · ':'')+'火力 ×'+s.buff.toFixed(2);
-    if (s.mode==='bio' && s.player.team===2 && s.phase==='fight')
-      goal=(s.player.kind==='mother'?'母体':'变异体')+' · 近战感染';
+    if (s.mode==='bio' && s.player.team===2 && s.phase==='fight') {
+      const m=Sim.mutationState(s);
+      let status='近战感染';
+      if (s.player.protectedUntil-s.time>1e-8) status='初始减伤 65%';
+      else if (m && m.id) status=m.name+(m.active?' · '+m.effect+(m.id==='sprint'?'+':'')+m.power+'%':
+        m.wait?'冷却中':'就绪');
+      goal=(s.player.kind==='mother'?'母体':'变异体')+' · '+status;
+    }
     if(s.mode==='bio'&&s.phase==='fight'){
       goal='人 '+s.alive[0]+' / 感染 '+s.alive[1]+'　'+goal;
       if(s.canHero)goal='剩 '+s.alive[0]+' 人 · 可觉醒猫猫英雄';
@@ -515,9 +561,9 @@
       bar.hidden=!skill&&!shot;
       const multi=talents.length>1||rounds.length>1;
       bar.classList.toggle('multi',multi);
-      bar.innerHTML=[talents,rounds.slice(-3)].filter(ids=>ids.length).map(ids=>ids.map(id=>
-        '<span title="'+Rogue.info(id).name+'" data-art="'+id+'"></span>'+(multi?'':'<b>'+Rogue.info(id).name+'</b>')).join('')).join('<i>×</i>')+
-        (rounds.length>3?'<b>+'+(rounds.length-3)+'</b>':'')+'<em id="talentStatus"></em>';
+      bar.innerHTML=[talents,rounds].filter(ids=>ids.length).map(ids=>ids.slice(-3).map(id=>
+        '<span title="'+Rogue.info(id).name+'" data-art="'+id+'"></span>'+(multi?'':'<b>'+Rogue.info(id).name+'</b>')).join('')+
+        (ids.length>3?'<b>+'+(ids.length-3)+'</b>':'')).join('<i>×</i>')+'<em id="talentStatus"></em>';
       UIArt.populate(bar);
     }
     bar.classList.toggle('firing',r.flash>0);
@@ -599,19 +645,36 @@
     const p=s.player, hero=s.canHero;
     let hint=s.notice;
     if(s.bosses&&s.bosses.owner!==null && hint===Bosses.defs[s.bosses.last].name+'来袭！')hint='';
-    const primary = hero?'变身英雄':(s.phase==='buy' && !Sim.frozen(s)?'打开商店':s.action?'按住'+s.action:'');
-    $('special').hidden=!primary || p.dead;
-    label('special',primary+(Controls.isTouch()?'':' ['+key(hero?'hero':s.action?'use':'shop')+']'));
+    const m=Sim.mutationState(s), button=$('special');
+    let primary = hero?'变身英雄':(s.phase==='buy' && !Sim.frozen(s)?'打开商店':s.action?'按住'+s.action:'');
+    if(m){
+      const phase=m.active?'active':m.wait?'cooling':'ready';
+      if(button.dataset.ability!==phase)button.dataset.ability=phase;
+      if(button.dataset.power!==m.id)button.dataset.power=m.id;
+      primary=m.choose?'选技能':m.active?m.name+' '+(Math.ceil(m.remaining*10)/10).toFixed(1)+'s':
+        m.wait?'冷却 '+Math.ceil(m.wait)+'s':m.name;
+      const fill=m.active?m.remaining/m.duration:m.wait?1-m.wait/m.cooldown:1;
+      button.style.setProperty('--charge',Math.round(fill*100)+'%');
+      button.disabled=!!m.wait;
+    }else if(button.dataset.ability){
+      delete button.dataset.ability;delete button.dataset.power;
+      button.style.removeProperty('--charge');button.disabled=false;
+    }
+    button.hidden=!primary || p.dead;
+    label('special',primary+(Controls.isTouch()||m&&m.wait?'':' ['+key(hero||m?'hero':s.action?'use':'shop')+']'));
     if (p.reload) hint='换弹中';
+    if(s.pack&&s.pack.hold>0)hint='松开取消丢包　'+Math.max(0,.65-s.pack.hold).toFixed(1)+'s';
     if (s.progress && s.mode==='bomb') {
       const team=s.bomb ? 1-s.attack : s.attack;
       const remaining=(1-s.progress)*(s.bomb?s.defuseSeconds:2.5);
       hint=(s.operator===0?'你':team?'敌方':'我方')+(s.bomb?'正在拆除':'正在安放')+'　'+remaining.toFixed(1)+'s';
     }
-    $('actionBar').hidden=!(p.reload||s.progress);
-    $('progress').style.width=(100*(s.progress||p.reload||0))+'%';
+    const dropping=s.pack?s.pack.hold/.65:0;
+    $('actionBar').hidden=!(p.reload||s.progress||dropping);
+    $('progress').style.width=(100*(s.progress||dropping||p.reload||0))+'%';
     label('notice',hint);
-    label('keys',s.time<15 && !s.pickup && !Controls.isTouch()?moveKeys()+' 移动   右键拖动   左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正':'');
+    label('keys',s.time<15 && !s.pickup && !Controls.isTouch()?moveKeys()+' 移动   右键拖动   '+
+      (m?'左键爪击   '+key('hero')+' 技能':'左键开火   '+key('aim')+' 开镜   '+key('level')+' 回正'):'');
     weaponSlots(s,p);
     touchBtns.aim.hidden=!Sim.weapons[p.weapon].mag;
     touchBtns.reload.hidden=touchBtns.aim.hidden || p.weapon==='rocket';
@@ -649,12 +712,28 @@
       }
     }
   }
+  function floorHint(s) {
+    const m=s.map,p=s.player,badge=$('floorBadge'),type=Sim.terrainAt(m,p.x,p.y);
+    const multi=m.id==='school'||m.id==='tower';
+    let caption='';
+    if(type===2)caption='攀梯 · 向前走';
+    else if(type===1)caption='楼梯间';
+    else if(type===3)caption='天桥';
+    else if(type===4&&!multi)caption='回廊';
+    if(multi){
+      const z=Sim.groundAt(m,p.x,p.y),lo=1+Math.floor(z/1.5);
+      const level=type===1&&z%1.5?lo+'F↕'+(lo+1)+'F':lo+'F';
+      caption=level+'  '+(caption||(m.id==='school'?'教学楼':'星环大楼'));
+    }
+    badge.hidden=!caption;
+    if(caption)label('floorBadge',caption);
+  }
   function update(s,aim,force) {
     header(s);killFeed(s);runHud(s);stats(s);hints(s,aim);
-    if(force||s.time<mapTick||s.time-mapTick>=.067){View.map(s);mapTick=s.time;}
+    if(force||s.time<mapTick||s.time-mapTick>=.067){View.map(s);floorHint(s);mapTick=s.time;}
   }
   window.Screens = {level,manual,setup:setup, close:close, help:help, pause:pause, end:end, shop:shop,
     ranks:ranks, rankAction:rankAction, rankUpdate:rankUpdate, rankOrigin:()=>board.origin,
-    intel:intel, describe:describe, rewards:rewards, earned:earned, awakening:awakening,
+    intel:intel, describe:describe, rewards:rewards, earned:earned, awakening:awakening, mutation,
     tickShop:ShopView.tick, build:build, choose:choose, update:update, current:()=>shown, fromPause:()=>guideFromPause};
 }());

@@ -7,6 +7,7 @@ for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasur
   require('../game/'+file+'.js');
 }
 const {Sim:S,Rogue:R}=window;
+require('./fixture20.cjs').fullRoster(S);
 const skills=Object.keys(R.skill),rounds=Object.keys(R.round);
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function close(x,y,label){assert(Math.abs(x-y)<1e-7,label+' 实际 '+x+'，预期 '+y);}
@@ -21,7 +22,7 @@ function arm(p,id) {
 function world(ids=[],level=1,weapon='pistol') {
   const s=S.create('survival','dock',5,'attack',16,'easy'),p=s.player,r=s.rogue;
   const grid=Array.from({length:25},(_,y)=>Array.from({length:25},(_,x)=>+(!x||!y||x===24||y===24)));
-  s.map=Object.assign({},s.map,{grid,w:25,h:25});s.fields.clear();
+  s.map=Object.assign({},s.map,{elev:null,terrain:null,grid,w:25,h:25});s.fields.clear();
   s.phase='buy';
   for(const id of ids)for(let n=0;n<level;n++)assert(R.acquire(s,id),id);
   s.phase='fight';
@@ -36,7 +37,7 @@ function world(ids=[],level=1,weapon='pistol') {
 function frame(s,input={},dt=1/60){S.step(s,input,dt);}
 test('全目录 100+100、各升三级、每类独立开关、替换、保留、拒绝非法请求',()=>{
   const {s,r,p}=world(),ids=skills.concat(rounds);
-  assert.deepEqual([skills.length,rounds.length,R.limit],[100,100,3]);
+  assert.deepEqual([skills.length,rounds.length,R.limit],[100,100,Infinity]);
   assert.equal(new Set(ids.map(id=>R.info(id).name)).size,200);
   assert.equal(R.acquire(s,'ambush'),false);
   s.phase='buy';
@@ -53,16 +54,14 @@ test('全目录 100+100、各升三级、每类独立开关、替换、保留、
     assert(!R.acquire(s,id));
   }
   {
-    const kind='skill',ids=skills,old=ids.slice(-3),copy=R.loadout(s,kind);
-    assert.deepEqual(copy,old);copy.pop();assert.deepEqual(R.loadout(s,kind),old);
-    assert(R.select(s,'equip:'+ids[0]).includes(R.info(old[0]).name));
-    assert.deepEqual(R.loadout(s,kind),[old[1],old[2],ids[0]]);
-    assert(R.select(s,'equip',old[1]).includes('卸下'));
-    assert.deepEqual(R.loadout(s,kind),[old[2],ids[0]]);
-    assert(R.select(s,'equip',ids[0]));
-    assert.equal(r.equipped[kind],old[2]);
-    assert(R.select(s,'equip',old[2]));assert.deepEqual(R.loadout(s,kind),[]);
-    assert.equal(r.equipped[kind],'');assert.equal(r.levels[old[2]],3);
+    const kind='skill',ids=skills,copy=R.loadout(s,kind);
+    assert.deepEqual(copy,ids);copy.pop();assert.deepEqual(R.loadout(s,kind),ids);
+    assert(R.select(s,'equip:'+ids[0]).includes('卸下'));
+    assert.deepEqual(R.loadout(s,kind),ids.slice(1));
+    assert.match(R.select(s,'equip',ids[0]),/装备/);
+    assert.deepEqual(R.loadout(s,kind),ids.slice(1).concat(ids[0]));
+    for(const id of ids) assert.match(R.select(s,'equip',id),/卸下/);
+    assert.equal(r.equipped[kind],'');assert.equal(r.levels[ids[99]],3);
     assert(R.select(s,'equip',ids[0]));
   }
   const all=R.loadout(s,'round');

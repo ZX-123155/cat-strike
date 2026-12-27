@@ -1,4 +1,4 @@
-// 生存天赋。每枪独立判定最多三个天赋，任一发动时，逐一尝试所有已装备弹头。
+// 生存天赋。每枪独立判定所有已装天赋，任一发动时，逐一尝试所有已装备弹头。
 (function () {
   'use strict';
   const skill = {
@@ -40,7 +40,7 @@
     const desc=kind==='skill' ? row[1].replace(/ /g,'')+'，伤害+'+value+'%' : briefRound(id,value,lv);
     return {id,kind,name:row[0],desc,level:lv,value,detail,explain:explain(id,lv),cooldown:cooldown[id]||0};
   }
-  const eps=1e-8,limit=3;
+  const eps=1e-8,limit=Infinity;
   const capacity=(p,id=p.weapon)=>window.Sim.capacity?window.Sim.capacity(p,id):window.Sim.weapons[id].mag;
   function init(s) {
     const slots={skill:[],round:[]},equipped={};
@@ -67,9 +67,7 @@
   function wear(r,kind,id) {
     const list=r.slots[kind],index=list.indexOf(id);
     if(index>=0)list.splice(index,1);
-    const replaced=kind==='skill'&&list.length===limit?list.shift():'';
     list.push(id);
-    return replaced;
   }
   function allowed(s,id) {
     return typeof id==='string' && s.rogue && s.mode==='survival' && s.phase==='buy' &&
@@ -106,8 +104,8 @@
       list.splice(index,1);
       return '已卸下 '+name;
     }
-    const replaced=wear(r,kind,id);
-    return '已装备 '+name+' Lv.'+r.levels[id]+(replaced?' · 换下 '+pools[kind][replaced][0]:'');
+    wear(r,kind,id);
+    return '已装备 '+name+' Lv.'+r.levels[id];
   }
   function begin(s) {
     const r=s.rogue,p=s.player;
@@ -586,7 +584,7 @@
     const changed=a&&age<=1.2+eps&&r.target>=0&&r.target!==a.id;
     r.focus=a?1+(age<=1.2+eps&&r.target===a.id?r.focus:0):0;
     const part=zone||p.lastShot.zone;
-    // 三个槽用同一份扳机记录。全部判定后才重置移动动作和各自的冷却。
+    // 所有天赋复用同一份扳机记录。全部判定后才重置移动动作和各自的冷却。
     const matches=[];
     let total=0,peak=0;
     if(a)for(const id of r.slots.skill){
@@ -777,16 +775,27 @@
   const vulnerable=a=>a.kind!=='boss';
   // 除指定可包含主目标的范围效果外，追踪弹不抢短炮尚未结算的散弹目标。
   function targets(c,o,rad,count,match,rank,include=false) {
-    const list=[];
+    // 追踪弹通常只要 1～4 名目标。只对有机会入选的敌人检查遮挡，排序仍按分数、距离、编号。
+    const list=[],radius=rad+eps;
+    if(count<=0)return list;
     for(const b of c.s.actors){
       if(!hostile(c,b))continue;
       if(b===c.a?!include:c.group&&c.group.has(b))continue;
+      if(Math.abs(b.x-o.x)>radius||Math.abs(b.y-o.y)>radius)continue;
       const d=gap(o,b);
-      if(d>rad+eps||match&&!match(b,d)||!c.api.visible(c.s.map,o,b))continue;
-      list.push({b,d,score:rank?rank(b,d):d});
+      if(d>radius||match&&!match(b,d))continue;
+      const score=rank?rank(b,d):d;
+      let i=list.length;
+      while(i){
+        const prev=list[i-1];
+        if((score-prev.score||d-prev.d||b.id-prev.b.id)>=0)break;
+        i--;
+      }
+      if(i>=count||!c.api.visible(c.s.map,o,b))continue;
+      if(list.length===count)list.pop();
+      list.splice(i,0,{b,d,score});
     }
-    list.sort((a,b)=>a.score-b.score||a.d-b.d||a.b.id-b.b.id);
-    return list.slice(0,count).map(entry=>entry.b);
+    return list.map(entry=>entry.b);
   }
   function strike(c,b,n,from=c.p,type='pierce') {
     if(!hostile(c,b)||n<=0||!c.api.visible(c.s.map,from,b))return false;

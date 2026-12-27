@@ -151,6 +151,7 @@ async function handsOn(browser,errors,finish) {
   page.setDefaultTimeout(6500);
   try{
     await page.goto(entry);await page.waitForFunction(()=>window.View&&window.Sfx&&Achievements.ready());
+    await require('./fixture20.cjs').mount(page);
     await page.evaluate(last=>{
       const create=Sim.create,step=Sim.step,play=Sim.onSound;
       window.fxLog=[];
@@ -237,6 +238,7 @@ async function handsOn(browser,errors,finish) {
       const page=await b.newPage({offline:true,reducedMotion:flat?'reduce':'no-preference'});
       page.on('pageerror',e=>errors.push(e.message));
       await page.goto(entry);await page.waitForFunction(()=>window.Sfx&&window.View&&Achievements.ready());
+      await require('./fixture20.cjs').mount(page);
       const {samples,...sound}=await page.evaluate(audition,flat?44100:48000);
       console.log(sound);
       assert.equal(sound.mute.peak,0);assert(sound.total.peak<1);

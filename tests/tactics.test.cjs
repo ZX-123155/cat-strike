@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 global.window = {};
 for (const name of ['maps', 'growth','rogue','engineer','bounty', 'bosses', 'treasures', 'evolution', 'gadgets', 'market', 'sim']) require('../game/' + name + '.js');
 const { Sim } = window;
+require('./fixture20.cjs').fullRoster(Sim);
 const frame = 1 / 60;
 const step = (s, dt = frame) => Sim.step(s, {}, dt);
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -13,7 +14,7 @@ function arena(mode, count = 1, difficulty = 'normal', side = 'attack', size = 5
   const s = Sim.create(mode, mode === 'bomb' ? 'mill' : 'dock', size, side, 11, difficulty);
   if (s.phase === 'buy') step(s, 10);
   const p = s.player, m = s.map;
-  s.map = { ...m, grid: m.grid.map((row, y) => row.map((c, x) =>
+  s.map = { ...m,elev:null,terrain:null, grid: m.grid.map((row, y) => row.map((c, x) =>
     x && y && x < m.w - 1 && y < m.h - 1 ? 0 : 1)), sites: m.sites.map(site => ({ ...site })) };
   s.cells = [];
   for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) {
@@ -26,6 +27,7 @@ function arena(mode, count = 1, difficulty = 'normal', side = 'attack', size = 5
   for (const a of s.actors) a.dead = !group.includes(a);
   group.forEach((a, i) => Object.assign(a, { x: 3.5, y: 10.5 + [0, -1, 1, -2, 2][i], a: 0,
     site: s.route, cd: 0, think: 0 }));
+  if (mode === 'bomb' && s.attack===1) s.pack.owner=(group.find(a=>!a.lane)||group[0]).id;
   if (mode === 'bomb') Object.assign(s.map.sites[s.route], { x: p.x, y: p.y });
   return { s, p, a: group[0], group };
 }
@@ -295,6 +297,7 @@ test('20v20 有两名远点侦察员，左右路口不重复预留，买枪和�
     p.hp=p.maxHp=10000; // 不让交互结束后的击杀提前结束观测。
     a.cd = 100;
     if (side === 'attack') { s.bomb = s.map.sites[s.route]; s.timer = 30; }
+    else s.pack.owner=a.id;
     step(s, 2);
     assert.equal(s.operator, a.id);
     a.cd = 0;

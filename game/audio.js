@@ -64,9 +64,16 @@
     src.onended=function(){ringing.delete(voice);src.disconnect();gain.disconnect();};
     src.start(start);
   }
+  const heard=Object.create(null);
   function play(id) {
     if (!enabled || !ac || ac.state!=='running') return;
     if(id==='headHit'||id==='headKill')return headSound(id==='headKill');
+    // 同一短炮散弹或连爆可在一个声音采样周期中触发多次同类音效。
+    if(id==='chain'||id==='detonation'){
+      const now=ac.currentTime;
+      if(now-heard[id]<(id==='chain'?.045:.065))return;
+      heard[id]=now;
+    }
     const hit = {pistol: [185,.12], sheriff:[98,.23], shorty:[72,.245], frenzy:[218,.078],
       smg:[162,.063], hmg:[70,.11], rocket:[59,.26], chain:[670,.11], rifle: [132,.092], mg: [104,.08], sniper: [80,.27],
       knife: [430,.12],claw: [255,.16],hurt:[85,.15],reload:[670,.055],

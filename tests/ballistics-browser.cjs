@@ -59,6 +59,7 @@ async function open(browser,portrait=false,mode='survival') {
   await page.route(/^https?:/,r=>{errors.push('意外网络请求');return r.abort();});
   await page.goto(pathToFileURL(path.join(root,'game','index.html')).href);
   await page.waitForFunction(()=>document.getElementById('loading').hidden);
+  await require('./fixture20.cjs').mount(page);
   await page.evaluate(()=>document.fonts.ready);
   await page.evaluate(setupRange);
   const act=portrait?'tap':'click';

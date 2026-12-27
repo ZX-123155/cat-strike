@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 global.window={};
 for(const file of ['maps','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim']) require('../game/'+file+'.js');
 const {Sim:S,Bounty:B}=window;
+require('./fixture20.cjs').fullRoster(S);
 const tick=(s,input={},time=1/60)=>S.step(s,input,time);
 const add=(s,kind)=>s.drops.push({kind,x:s.player.x,y:s.player.y,life:36});
 function spawn(id, mode='normal', map='dock', kit=''){
@@ -25,7 +26,7 @@ function spawn(id, mode='normal', map='dock', kit=''){
     assert(S.closeShop(s));tick(s,{},3);
     assert.equal(s.bounty.active.id,id);
     const m=s.map;
-    s.map=Object.assign({},m,{grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===m.w-1||y===m.h-1)))});
+    s.map=Object.assign({},m,{elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===m.w-1||y===m.h-1)))});
     s.fields.clear();
     Object.assign(p,{x:4.5,y:4.5,a:0});
     const boss=s.actors.find(a=>a.kind==='boss');

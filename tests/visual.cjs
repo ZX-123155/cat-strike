@@ -11,6 +11,7 @@ async function check() {
     for(const name of ['maps','art','growth','rogue','engineer','bounty','bosses','treasures','evolution','gadgets','market','sim','render']) {
       await page.addScriptTag({path:path.resolve(__dirname,'../game',name+'.js')});
     }
+    await require('./fixture20.cjs').mount(page);
     const result=await page.evaluate(renderCases);
     console.log('像素渲染测试通过',result);
   } finally {
@@ -20,6 +21,9 @@ async function check() {
 
 function renderCases() {
   const requirePixel=(ok,label)=>{ if(!ok) throw new Error(label); };
+  // 反复读回会让 Chromium 途中切换 Canvas 后端，枪械缩放的像素取整会相差一列。
+  // 让基线、目标与遮挡帧从第一帧起就在相同的读回后端渲染。
+  document.getElementById('world').getContext('2d',{alpha:false,willReadFrequently:true});
   function read(el) {
     return new Uint32Array(el.getContext('2d').getImageData(0,0,el.width,el.height).data.buffer);
   }
@@ -41,7 +45,8 @@ function renderCases() {
     return [changed(on[0],off[0]),changed(on[1],off[1])];
   }
   function cover(s,x) {
-    s.map=Object.assign({},s.map,{grid:s.map.grid.map(row=>{const copy=row.slice();copy[x]=2;return copy;})});
+    // 生成等高的实墙，排除二层平台上方实际可见的光幕。
+    s.map=Object.assign({},s.map,{elev:null,terrain:null,grid:s.map.grid.map(row=>{const copy=row.slice();copy[x]=2;return copy;})});
   }
 
   const stamps=new Set();
@@ -94,6 +99,7 @@ function renderCases() {
 
   const s=Sim.create('survival','dock',5,'attack',789);
   s.barriers=[8,s.map.w-8];s.phase='buy';
+  s.map={...s.map,elev:null,terrain:null,grid:s.map.grid.map((r,y)=>r.map((v,x)=>y===10&&x>=2&&x<12?0:v))};
   requirePixel(compareGate(s).every(n=>n===0),'生存误画光幕');
   const a=s.actors[0];
   Object.assign(s.player,{x:3.5,y:10.5,a:0});

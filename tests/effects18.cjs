@@ -27,7 +27,13 @@ function inspect(reduced) {
     while(!pred()&&++i<300)Sim.step(s,{},1/60);
     ok(pred(),'首领攻击未出现 '+label);
   }
-  const state=()=>Sim.create('survival','dock',5,'attack',43,'normal');
+  // 靶位固定在码头出生区同一条平地射线上，避免依赖首批敌人的刷新位置。
+  function state(){
+    const s=Sim.create('survival','dock',5,'attack',43,'normal');
+    Object.assign(s.player,{x:3.5,y:10.5,a:0,pitch:0});
+    Object.assign(s.actors[0],{x:7.5,y:10.5,a:Math.PI,hp:400,maxHp:400,cd:99});
+    return s;
+  }
   const hud=sheet(3,2), report=[];
   const s=state(),p=s.player;
   p.maxHp=200;s.time=1;
@@ -162,6 +168,7 @@ function inspect(reduced) {
       p.on('pageerror',e=>errors.push(String(e)));
       await p.goto(entry);
       await p.waitForFunction(()=>window.Sim&&window.View&&window.Art&&Achievements.ready());
+      await require('./fixture20.cjs').mount(p);
       const data=await p.evaluate(inspect,reduced);
       assert.deepEqual(errors,[]);
       if(!reduced) {

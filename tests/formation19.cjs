@@ -41,7 +41,7 @@ function course(S,which,kind='grunt',i=0){
     if(which==='open'||x>=12)return 0;
     return +(y!==y0&&!(x===11&&y>=10&&y<=y0));
   }));
-  s.map={...m,grid,spawn:{x:p.x,y:p.y,a:p.a}};
+  s.map={...m,elev:null,terrain:null,grid,spawn:{x:p.x,y:p.y,a:p.a}};
   s.cells=[];
   for(let y=1;y<m.h-1;y++)for(let x=1;x<m.w-1;x++)if(!grid[y][x])s.cells.push({x:x+.5,y:y+.5});
   s.fields.clear();
@@ -165,6 +165,7 @@ function wave(S,map,i,n=15,level='impossible'){
 
 function bomb(S,map,i,side,size=20){
   const s=S.create('bomb',map,size,side,seedAt(i),'normal');
+  if(side==='attack'&&S.passPack)assert.ok(S.passPack(s));
   S.step(s,{},10);
   const rows=[];
   let planted=false,first=0;
@@ -192,7 +193,7 @@ function main(){
   const only=arg.filter(v=>['--lane','--spray','--wave','--bomb','--bio','--shots'].includes(v));
   const run=name=>!only.length||only.includes('--'+name);
   assert.ok(Number.isInteger(n)&&n>0);
-  const S=prior?before():load();
+  const S=prior?before():require('./fixture20.cjs').fullRoster(load());
   console.log(prior?baseline:'working tree');
   const repeat=fn=>Array.from({length:n},(_,i)=>fn(i));
   if(run('lane'))console.table([['open','grunt'],['exit','grunt'],['bend','grunt'],['open','runner'],['open','zombie']]

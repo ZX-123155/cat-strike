@@ -3,13 +3,14 @@
 const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const S=require('./squad13.cjs').load();
+require('./fixture20.cjs').fullRoster(S);
 const frame=(s,input={},dt=1/60)=>S.step(s,input,dt);
 function range(mode='survival',weapon='pistol') {
   const s=S.create(mode,mode==='bomb'?'mill':'dock',5,'attack',mode==='survival'?0:321,'easy'),p=s.player;
   if(mode!=='survival')S.step(s,{},10);
   assert.equal(p.team,0);
   const m=s.map;
-  s.map={...m,grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===m.w-1||y===m.h-1)))};
+  s.map={...m,elev:null,terrain:null,grid:m.grid.map((row,y)=>row.map((_,x)=>Number(!x||!y||x===m.w-1||y===m.h-1)))};
   s.fields.clear();
   Object.assign(p,{x:8.5,y:8.5,a:0,pitch:0});
   const w=S.weapons[weapon];

@@ -3,6 +3,7 @@
   const screen = document.getElementById('world');
   const radar = document.getElementById('radar');
   const pack = {}, tau = Math.PI * 2;
+  let world,zbuf,land,skyline,groundDepth,groundFog;
   let frame, pixels, depth, cols, c, W, H, mid, sight, horizon, focal, eye, dx, dy, tx, ty;
   const marks = new Map();
   let lastId, lastRound, lastWave, lastTime = 0, particles = [];
@@ -12,15 +13,83 @@
     const data = surface.getContext('2d').getImageData(0, 0, surface.width, surface.height);
     return new Uint32Array(data.data.buffer);
   }
+  // 地势侧壁、桥梁、楼梯前缘与消防梯。每个主题只建立一次贴图。
+  function structure(m,part) {
+    const el=document.createElement('canvas');el.width=el.height=64;
+    const g=el.getContext('2d');
+    function box(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h);}
+    const dark='#162e50',ink='#243c5a',bolt='#bad5ea',cream='#fff6d2',amber='#ffc64d';
+    const pal={
+      school:['#ffc6a0','#ce7061','#974156'],tower:['#88bdde','#4768a6','#303973'],
+      market:['#ffae6d','#b84852','#652f50'],park:['#74ddaa','#218e86','#1f586f'],
+      dock:['#e69258','#b4523a','#633540'],pine:['#b0dcf3','#5486af','#415282'],
+      reef:['#63e8e2','#1198bd','#185e90'],sugar:['#ffc3df','#e26789','#823c73'],
+      rail:['#a8cfee','#446d96','#2c4366'],ruins:['#ffd49c','#d17c50','#803d38'],
+      mill:['#ceae92','#945967','#643f53'],town:['#ffcb89','#dd7653','#834454'],
+      isle:['#7ce7ca','#2e9a95','#275175'],orbit:['#9bc0ef','#5f6da1','#343b6e']
+    }[m.id]||['#b6ccd8','#698099','#3b4b62'];
+    const [hi,main,shade]=pal;
+    if(part==='step'){
+      box(0,0,64,64,shade);
+      box(0,0,64,4,cream);box(0,4,64,8,amber);box(0,12,64,7,ink);
+      box(0,22,64,34,main);box(0,22,64,6,hi);
+      box(0,56,64,8,dark);
+      for(let x=4;x<64;x+=16){box(x,34,7,14,shade);box(x+2,35,3,6,bolt);}
+      for(let i=0;i<3;i++)box(52+i*3,10-i*3,3,4,dark);
+    } else if(part==='rail'){
+      box(0,0,64,64,ink);
+      for(let y=0;y<64;y+=16){box(0,y,64,14,shade);box(0,y,64,1,hi);}
+      for(let y=4;y<64;y+=10) {
+        box(14,y,36,6,dark);box(16,y,32,4,'#da7026');
+        box(16,y,32,2,amber);box(18,y,28,1,cream);
+      }
+      for(let x of [10,45]){
+        box(x-1,0,10,64,dark);box(x,0,7,64,'#e66e23');box(x+1,0,4,64,'#ffb529');box(x+1,0,2,64,cream);
+        for(let y=5;y<64;y+=20){box(x+1,y,5,3,dark);box(x+2,y,3,2,bolt);}
+      }
+      for(let k=0;k<4;k++){box(3-k,42+k*2,k*2+2,2,amber);box(59-k,42+k*2,k*2+2,2,amber);}
+    }else if(part==='beam'){
+      box(0,0,64,64,ink);
+      for(let y=4;y<64;y+=10){box(0,y,64,7,shade);box(0,y,64,2,main);}
+      for(let i=0;i<29;i++){
+        const x=i*2,y=52-i*1.55|0;
+        box(x,y,9,10,dark);box(x,y,6,7,main);box(x,y,6,2,hi);
+        box(x,58-y,8,8,ink);box(x,58-y,6,5,main);box(x,58-y,6,1,hi);
+      }
+      for(let y of [0,54]){box(0,y,64,10,dark);box(0,y+1,64,5,main);box(0,y+1,64,1,hi);}
+      for(let x of [0,57]) {box(x,0,7,64,ink);box(x,0,5,64,main);box(x,0,1,64,hi);}
+      box(0,0,64,3,amber);
+      for(let x=1;x<64;x+=12)box(x,0,5,3,dark);
+    } else {
+      box(0,0,64,64,main);
+      for(let y of [0,32]) {
+        box(0,y,64,3,hi);box(0,y+3,64,4,shade);
+        for(let x of [3,34]) {
+          box(x,y+8,27,22,shade);box(x+1,y+7,25,21,dark);
+          box(x+3,y+9,21,16,'#376b98');box(x+3,y+9,21,8,'#62accc');
+          for(let i=0;i<5;i++)box(x+9-i*2,y+10+i*2,5,2,'#a5e5ee');
+          box(x+12,y+8,3,19,ink);box(x+2,y+18,23,2,ink);box(x,y+27,27,2,hi);
+        }
+      }
+      box(0,0,64,2,cream);box(0,3,64,1,shade);
+    }
+    return pixelsOf(el);
+  }
   function assets(m) {
     if (pack[m.id]) return pack[m.id];
-    const walls = [], heights = [];
-    for (const line of m.grid) for (const k of line) {
+    const walls = [], heights = [], caps=[];
+    // 预览、实战或同主题靶场可能按不同顺序首次打开，贴图表取完整主题。
+    const source=window.Maps&&Maps[m.id]||m;
+    for (const line of source.grid) for (const k of line) {
       if (!k || walls[k]) continue;
       walls[k] = pixelsOf(Textures.get(m.id, k));
       heights[k] = Textures.height(m.id, k);
+      const surface=Textures.cap&&Textures.cap(m.id,k);
+      if(surface)caps[k]=pixelsOf(surface);
     }
-    return (pack[m.id] = {walls: walls, heights: heights,
+    const upper=Textures.upperFloor&&Textures.upperFloor(m.id);
+    return (pack[m.id] = {walls,heights,caps,upper:upper&&pixelsOf(upper),
+      base:structure(m,'base'),beam:structure(m,'beam'),step:structure(m,'step'),rail:structure(m,'rail'),
       floor: pixelsOf(Textures.floor(m.id)), sky: pixelsOf(Textures.sky(m.id))});
   }
   function surface(canvas, width, height) {
@@ -33,7 +102,9 @@
       frame = c.createImageData(W, H);
       pixels = new Uint32Array(frame.data.buffer);
       depth = new Float32Array(W);
-      cols = new Int16Array(W);
+      zbuf=new Float32Array(W*H);land=new Float32Array(W*H);
+      cols = new Int16Array(W);skyline=new Int16Array(W);
+      groundDepth=new Float64Array(H);groundFog=new Uint8Array(H);
     }
     c.imageSmoothingEnabled = false;
   }
@@ -43,77 +114,212 @@
     return (0xff000000 | ((((a & 0xff00ff) * (256 - n) + (b & 0xff00ff) * n) >>> 8) & 0xff00ff) |
       ((((a & 0xff00) * (256 - n) + (b & 0xff00) * n) >>> 8) & 0xff00));
   }
-  function skyAndGround(m, p, set, mode) {
-    const wide = Math.atan(mid / focal) * 640 / Math.PI;
-    const center = (p.a / Math.PI + 4) * 640;
-    const sy = Math.min(160 / Math.max(1,horizon), 306 / focal);
-    for (let x = 0; x < W; x++) cols[x] = (Math.floor(center + (x - mid) * wide / mid) % 640 + 640) % 640;
-    for (let y = 0; y <= horizon && y < H; y++) {
-      const off = Math.max(0, 159 - Math.floor((horizon - y) * sy)) * 640;
-      for (let x = 0, i = y * W; x < W; x++) pixels[i++] = set.sky[off + cols[x]];
-    }
-    const A = m.sites[0], B = m.sites[1];
-    for (let y = Math.max(0,horizon + 1); y < H; y++) {
-      const d = eye * focal / (y - horizon);
-      const stride = d / focal, sx = -dy * stride, sy = dx * stride;
-      let fx = p.x + d * dx - mid * sx, fy = p.y + d * dy - mid * sy;
-      const fade = Math.min(155, Math.floor(d * 4));
-      for (let x = 0, i = y * W; x < W; x++, fx += sx, fy += sy) {
-        const floor = set.floor[((fy * 64 & 63) << 6) + (fx * 64 & 63)];
-        const row = m.grid[Math.floor(fy - .33)];
-        let rgb = row && row[Math.floor(fx - .54)] ? tint(floor, 0xff673318, 80) : floor;
-        if (mode === 'bomb') {
-          const a = Math.max(Math.abs(fx - A.x), Math.abs(fy - A.y));
-          const b = Math.max(Math.abs(fx - B.x), Math.abs(fy - B.y));
-          const r = Math.min(a, b);
-          if (r < 1.45) rgb = tint(rgb, a < b ? 0xff3369ff : 0xff41ddff, r > 1.36 ? 232 : 46);
+  // 以每列的可见高度为界，从近到远同时填墙、台阶竖面、地板和墙顶。
+  // 深度随屏幕 y 单调递减，可用二分法裁出被桌子、桥头等局部遮住的精灵。
+  // 樱风学校按教室顶高铺设灯带。星环大楼的采光天井通到三层，楼梯上方保持净空。
+  function overhead(m) {
+    const school=m.id==='school';
+    if(!school&&m.id!=='tower')return;
+    const roof=school?3.14:4.85;
+    const z0=school?1.64:roof;
+    for(let y=0;y<Math.min(H,horizon);y++){
+      const factor=focal/(horizon-y);
+      const range=(roof-eye)*factor,lower=(z0-eye)*factor;
+      const side=range/focal,sx=-dy*side,sy=dx*side;
+      let ax=tx+range*dx+(.5-mid)*sx,ay=ty+range*dy+(.5-mid)*sy;
+      for(let x=0,i=y*W;x<W;x++,i++,ax+=sx,ay+=sy) {
+        if(y>=skyline[x])continue;
+        let u=ax,v=ay,d=range;
+        if(school){
+          const low=lower>0&&tx+(u-tx)*lower/range>=0&&tx+(u-tx)*lower/range<14&&
+            ty+(v-ty)*lower/range>=9&&ty+(v-ty)*lower/range<24;
+          if(low){u=tx+(u-tx)*lower/range;v=ty+(v-ty)*lower/range;d=lower;}
+          else if(!((u<22&&(v<9||v>=24))||(u>=29&&(v<10||v>=23))))continue;
         }
-        pixels[i++] = tint(rgb, 0xffffe1bf, fade);
+        if(d<.05||d>48||u<0||v<0||u>=m.w||v>=m.h)continue;
+        const a=(u*32)&31,b=(v*32)&31;
+        const ix=Math.floor(u),iy=Math.floor(v);
+        if(!school&&v>11&&v<28&&u>3&&u<28){
+          const rim=(ix%3===0&&a<5)||(iy%3===0&&b<5);
+          const brace=a<2||b<2,glint=(a+b)%32<4;
+          const glass=tint(pixels[i],0xffecc266,glint?150:69);
+          pixels[i]=rim?(a===1||b===1?0xffdebd8f:0xff57341e):brace?0xff9f6e45:glass;
+        }else{
+          const long=ix%3===0,short=iy%4===0;
+          const rail=long&&a<4||short&&b<3;
+          let color=rail?(school?0xff9376ae:0xff5c3b23):
+            a<1||b<1?(school?0xffb39ccb:0xff765342):
+            school?((ix+iy)%2?0xffe1edfe:0xffd4e4fa):((ix+iy)%2?0xff966851:0xff885d46);
+          if(ix%3===1&&iy%4===2&&a>=4&&a<=27&&b>=10&&b<=21){
+            color=a<=5||a>=26||b<=11||b>=20?0xff664831:
+              b===15||b===16?0xffdfb296:school?0xffddffff:0xfffffff4;
+          }else if(rail&&(a===3||b===2)) color=school?0xffcbf7ff:0xfff6d287;
+          pixels[i]=tint(color,0xffdddadc,Math.min(125,d*5|0));
+        }
       }
     }
   }
-  // Walk the ray through the grid. A taller facade behind a crate may remain visible.
-  function walls(m, p, set) {
-    for (let x = 0; x < W; x++) {
-      const lateral = (x - mid + .5) / focal;
-      const rx = dx - lateral * dy, ry = dy + lateral * dx;
-      let u = Math.floor(p.x), v = Math.floor(p.y);
-      const sx = rx > 0 ? 1 : -1, sy = ry > 0 ? 1 : -1;
-      const ix = 1 / Math.abs(rx || 1e-10), iy = 1 / Math.abs(ry || 1e-10);
-      let nx = (rx > 0 ? u + 1 - p.x : p.x - u) * ix;
-      let ny = (ry > 0 ? v + 1 - p.y : p.y - v) * iy;
-      let top = H, nearest = true;
-      depth[x] = 100;
-      for (let i = 0; i < m.w + m.h; i++) {
-        const face = nx < ny;
-        let d;
-        if (face) {u += sx; d = nx; nx += ix;}
-        else {v += sy; d = ny; ny += iy;}
-        if (!m.grid[v] || u < 0 || u >= m.w) break;
-        const k = m.grid[v][u];
-        if (!k) continue;
-        if (nearest) { depth[x] = d; nearest = false; }
-        const h = set.heights[k], scale = focal / Math.max(.01, d);
-        const a = horizon - (h - eye) * scale, b = horizon + eye * scale;
-        if (a < top) {
-          const hit = face ? p.y + d * ry : p.x + d * rx;
-          let offset = (hit * 64) & 63;
-          if (face ? rx < 0 : ry > 0) offset = 63 - offset;
-          const tex = set.walls[k];
-          const fade = Math.min(150, Math.floor(Math.max(0, d - 1.5) * 4.7));
-          const shade = face ? (sx > 0 ? 0 : 34) : (sy > 0 ? 56 : 22);
-          const stop = Math.min(top, Math.ceil(b));
-          const stride = 64 / (scale * h), start = Math.max(0, Math.floor(a));
-          for (let y = start, j = y * W + x; y < stop; y++, j += W) {
-            const row = clamp(Math.floor((y - a) * stride), 0, 63);
-            const rgb = tex[(row << 6) + offset];
-            pixels[j] = tint(shade ? tint(rgb, 0xff642111, shade) : rgb, 0xffffe4c4, fade);
-          }
-          top = start;
-        }
-        if (top <= 0 || d > 25 || horizon - (2 - eye) * scale >= top) break;
-      }
+  // 平地在同一屏幕行的深度、雾量相同。每帧只做一次除法，阴影仅需检查脚下格的三个相邻格。
+  function groundStrip(floor,grid,u,v,x,rx,ry,start,top) {
+    const north=grid[v-1],nw=north&&north[u-1],n=north&&north[u],west=grid[v][u-1];
+    const shaded=nw||n||west;
+    for(let y=start,i=y*W+x;y<top;y++,i+=W){
+      const d=groundDepth[y],fx=tx+d*rx,fy=ty+d*ry;
+      let color=floor[(((fy*64)&63)<<6)+((fx*64)&63)];
+      if(shaded&&(fy-.33<v?(fx-.54<u?nw:n):(fx-.54<u&&west)))color=tint(color,0xff673318,80);
+      pixels[i]=tint(color,0xffffe1bf,groundFog[y]);
+      zbuf[i]=d;land[i]=0;
     }
+  }
+  function castWorld(m,p,set,mode) {
+    const wide=Math.atan(mid/focal)*640/Math.PI;
+    const center=(p.a/Math.PI+4)*640;
+    const ratio=Math.min(160/Math.max(1,horizon),306/focal);
+    const A=m.sites[0],B=m.sites[1],bomb=mode==='bomb';
+    for(let x=0;x<W;x++)cols[x]=(Math.floor(center+(x-mid)*wide/mid)%640+640)%640;
+    const flat=eye*focal;
+    for(let y=Math.max(0,horizon+1);y<H;y++){
+      const d=flat/(y-horizon);
+      groundDepth[y]=d;groundFog[y]=Math.min(160,d*4|0);
+    }
+    zbuf.fill(120);land.fill(-1);
+    let maxSky=0;
+    for(let x=0;x<W;x++){
+      const lateral=(x-mid+.5)/focal,rx=dx-lateral*dy,ry=dy+lateral*dx;
+      let u=Math.floor(p.x),v=Math.floor(p.y);
+      const sx=rx>0?1:-1,sy=ry>0?1:-1;
+      const ix=1/Math.abs(rx||1e-10),iy=1/Math.abs(ry||1e-10);
+      let nx=(rx>0?u+1-p.x:p.x-u)*ix,ny=(ry>0?v+1-p.y:p.y-v)*iy;
+      let top=H,near=0,face=false,priorZ=0,priorType=0;
+      for(let n=0;n<m.w+m.h;n++){
+        if(!m.grid[v]||u<0||u>=m.w||!top)break;
+        const tile=m.grid[v][u],ground=m.elev?m.elev[v][u]:0,type=m.terrain?m.terrain[v][u]:0;
+        const h=tile?ground+set.heights[tile]:ground;
+        const fall=(eye-h)*focal;
+        const far=nx<ny?nx:ny;
+        const sideStart=near>0?Math.max(0,Math.ceil(horizon+fall/near)):H;
+        if(sideStart<top){
+          const wallH=tile?set.heights[tile]:0;
+          const baseY=horizon+(eye-ground)*focal/near;
+          const scale=focal/near;
+          const wallTop=horizon+fall/near;
+          const span=ground-priorZ,ladder=priorType===2&&span>.36;
+          const stair=span<=.36&&(type===1||priorType===1);
+          const lower=ladder?set.rail:stair?set.step:type===3?set.beam:set.base;
+          const wall=set.walls[tile],hit=face?p.y+near*ry:p.x+near*rx;
+          let col=(hit*64)&63;
+          if(face?rx<0:ry>0)col=63-col;
+          const fog=Math.min(178,Math.max(0,near-1.5)*4.6|0);
+          const shade=face?(sx>0?0:31):(sy>0?51:19);
+          const sideRate=64/(scale*Math.max(.01,span)),rate=64/(scale*(wallH||1));
+          for(let y=sideStart,i=y*W+x;y<top;y++,i+=W){
+            const upper=tile&&y<baseY;
+            const j=upper?(y-wallTop)*rate:(y-baseY)*sideRate;
+            const tex=upper?wall:lower;
+            const rgb=tex[(clamp(j|0,0,63)<<6)+col];
+            pixels[i]=tint(shade?tint(rgb,0xff642111,shade):rgb,0xffffe4c4,fog);
+            zbuf[i]=near;
+          }
+          top=sideStart;
+        }
+        if(!top)break;
+        if(fall>0){
+          const start=Math.max(0,Math.ceil(horizon+fall/far));
+          const floor=tile&&set.caps[tile]||ground>=1.5&&set.upper||set.floor;
+          if(!bomb&&!tile&&!type&&ground===0){
+            if(start<top)groundStrip(floor,m.grid,u,v,x,rx,ry,start,top);
+          }else for(let y=start,i=y*W+x;y<top;y++,i+=W){
+            const d=fall/(y-horizon),fx=p.x+d*rx,fy=p.y+d*ry;
+            const a=(fx*64)&63,b=(fy*64)&63;
+            let rgb=floor[(b<<6)+a];
+            if(tile) {
+              if(!set.caps[tile])rgb=tint(rgb,0xff775038,85);
+              if(a<2||b<2||a>61||b>61)rgb=tint(rgb,0xff442515,92);
+            }else{
+              if(type===3){
+                const horizontal=(m.terrain[v][u-1]===3&&m.terrain[v][u+1]===3);
+                const edge=horizontal?b:a,along=horizontal?a:b;
+                rgb=tint(rgb,0xff8a5a38,73);
+                if((along&15)<2)rgb=0xff684528;
+                if((edge<4||edge>59)&&((along>>3)&1))rgb=0xff56d6ff;
+                if((along&15)===5&&(edge===8||edge===55))rgb=0xffe2f8ff;
+              }else if(type===1){
+                rgb=tint(rgb,0xffbaa378,64);
+                if(a<3||b<3)rgb=0xff47beff;
+                else if(a<5||b<5)rgb=0xff5b341b;
+              }else if(type===2){
+                if(a<4||a>59||b<4||b>59)rgb=((a+b)&8)?0xff47d3ff:0xff503218;
+              }else{
+                const row=m.grid[Math.floor(fy-.33)];
+                if(row&&row[Math.floor(fx-.54)])rgb=tint(rgb,0xff673318,80);
+                if(ground>.3&&(a<2||b<2))rgb=tint(rgb,0xff543117,53);
+              }
+              if(ground>.36){
+                const drop=(a<5&&m.elev[v][u-1]<ground-.36)||(a>58&&m.elev[v][u+1]<ground-.36)||
+                  (b<5&&m.elev[v-1]&&m.elev[v-1][u]<ground-.36)||(b>58&&m.elev[v+1]&&m.elev[v+1][u]<ground-.36);
+                if(drop)rgb=((a+b)&8)?0xff63cdff:0xff523020;
+              }
+              if(bomb){
+                const da=Math.max(Math.abs(fx-A.x),Math.abs(fy-A.y));
+                const db=Math.max(Math.abs(fx-B.x),Math.abs(fy-B.y));
+                const r=Math.min(da,db);
+                if(r<1.45)rgb=tint(rgb,da<db?0xff3369ff:0xff41ddff,r>1.36?232:46);
+              }
+              land[i]=ground;
+            }
+            pixels[i]=tint(rgb,0xffffe1bf,Math.min(160,d*4|0));
+            zbuf[i]=d;
+          }
+          top=Math.min(top,start);
+        }
+        if(near>44)break;
+        face=nx<ny;
+        if(face){u+=sx;nx+=ix;}else{v+=sy;ny+=iy;}
+        near=far;priorZ=ground;priorType=type;
+      }
+      depth[x]=zbuf[clamp(horizon,0,H-1)*W+x];
+      skyline[x]=top;
+      if(top>maxSky)maxSky=top;
+    }
+    // 只给实际露出的部分画天空、教室灯和采光顶。
+    for(let y=0;y<maxSky;y++){
+      const off=clamp(159-Math.floor((horizon-y)*ratio),0,159)*640;
+      for(let x=0,i=y*W;x<W;x++,i++)if(y<skyline[x])pixels[i]=set.sky[off+cols[x]];
+    }
+    if(maxSky)overhead(m);
+  }
+  function depthAt(x,y) {
+    return x<0||x>=W?0:zbuf[clamp(Math.round(y),0,H-1)*W+(x|0)];
+  }
+  function cutAt(x,d,prior) {
+    // 相邻列大多落在同一格地面或墙面。边界相同时无需再做整列二分。
+    if(prior>=0){
+      const k=prior*W+x;
+      if((!prior||zbuf[k-W]+.012>=d)&&(prior===H||zbuf[k]+.012<d))return prior;
+    }
+    let lo=0,hi=H;
+    while(lo<hi){
+      const y=(lo+hi)>>1;
+      if(zbuf[y*W+x]+.012>=d)lo=y+1;
+      else hi=y;
+    }
+    return lo;
+  }
+  // 合并相邻等高的可见列，角色头顶标记不会隔墙显示。
+  function maskDepth(left,right,d,minimum) {
+    if(minimum>=H||left>=right)return false;
+    let begin=-1,last=-1,visible=false;
+    for(let x=left;x<=right;x++) {
+      const h=x===right?0:cutAt(x,d,last);
+      if(h===last)continue;
+      if(last>minimum){
+        if(!visible){c.save();c.beginPath();visible=true;}
+        c.rect(begin,0,x-begin,last);
+      }
+      begin=x;last=h;
+    }
+    if(visible)c.clip();
+    return visible;
   }
 
   // 光幕一格高，低于或等于所有墙面。按与墙体相同的相机射线检查遮挡。
@@ -160,32 +366,35 @@
     drawGate(s.map,front?a:b);
   }
   function drawGate(m,cut) {
-    let visible=false;
+    let visible=false,painted=false;
     for (let x=0; x<W; x++) {
       const lateral=(x-mid+.5)/focal;
       const rx=dx-lateral*dy;
       if (Math.abs(rx)<1e-6) continue;
       const d=(cut-tx)/rx;
-      if (d<=.001 || d>=depth[x]-.0001) continue;
+      if (d<=.001) continue;
       const hit=ty+d*(dy+lateral*dx);
       // 跳过恰在实墙边缘或穿过箱子的幕段，防止斜视时出现亮边。
       const row=m.grid[Math.floor(hit)];
       if (!row || row[cut-1] || row[cut]) continue;
       if (!visible) {gatePixels.fill(0);visible=true;}
-      const scale=focal/d, top=horizon-(1-eye)*scale;
+      const scale=focal/d, top=horizon-(1+Sim.groundAt(m,cut,hit)-eye)*scale;
       const start=Math.max(0,Math.floor(top)), stop=Math.min(H,Math.ceil(top+scale));
       const u=(Math.floor(hit*64)+24)&63, stride=64/scale;
       for (let y=start,j=y*W+x; y<stop; y++,j+=W) {
         const v=clamp(Math.floor((y-top)*stride),0,63);
-        gatePixels[j]=gateTile[(v<<6)+u];
+        if(zbuf[j]>d){gatePixels[j]=gateTile[(v<<6)+u];painted=true;}
       }
     }
-    if (visible) {
+    if (painted) {
       fieldCtx.putImageData(gateImage,0,0);
       c.drawImage(field,0,0);
     }
   }
-  function project(x, y, z) {
+  function project(x,y,z) {
+    return projectZ(x,y,z+Sim.groundAt(world,x,y));
+  }
+  function projectZ(x, y, z) {
     const a = x - tx, b = y - ty, d = a * dx + b * dy;
     if (d < .09) return null;
     const scale = focal / d;
@@ -195,15 +404,15 @@
     c.fillStyle = color;
     c.fillRect(Math.floor(x), Math.floor(y), Math.round(w), Math.round(h));
   }
-  function star(x, y, size) {
+  function star(x, y, size, draw=rect) {
     const n = Math.max(1, Math.round(size));
-    rect(x - n, y - n, n * 2, n * 2,'#ff9a2b');
-    rect(x - n * 1.6, y - n / 2, n * 3, n, '#ffdb46');
-    rect(x - n / 2, y - n * 1.6, n, n * 3, '#ffed78');
-    rect(x - n / 2, y - n / 2, n, n, '#fff');
+    draw(x - n, y - n, n * 2, n * 2,'#ff9a2b');
+    draw(x - n * 1.6, y - n / 2, n * 3, n, '#ffdb46');
+    draw(x - n / 2, y - n * 1.6, n, n * 3, '#ffed78');
+    draw(x - n / 2, y - n / 2, n, n, '#fff');
   }
   // 三类状态分别占用左身、脚下和右肩。沿用角色被墙遮挡后的裁剪区。
-  function statusFX(a,left,top,side,time) {
+  function paintStatus(a,left,top,side,time,rect) {
     const u=clamp(Math.floor(side/36),1,4), tick=Math.floor(time*14)+(a.id||0);
     if (a.burn>0) {
       for (let i=0;i<4;i++) {
@@ -238,6 +447,38 @@
         rect(x-u,y-u,u,u,'#ffffff');
       }
     }
+  }
+  // 多人同时中毒、着火、冰冻时，复用同一套像素帧，仍按每人的状态和计时分别显示。
+  // 20 帧爆炸和 13 / 4 / 16 帧异常状态共用一张 768 × 480 图集，按需创建一次。
+  let effectSheet=null,denseField=false;
+  function bakeSheet(){
+    const sheet=document.createElement('canvas');
+    sheet.width=768;sheet.height=480;
+    const brush=sheet.getContext('2d');
+    function tile(x,y,w,h,color){
+      brush.fillStyle=color;
+      brush.fillRect(Math.floor(x),Math.floor(y),Math.round(w),Math.round(h));
+    }
+    for(let i=0;i<20;i++){
+      const t=i/20;
+      paintBlast({x:i%8*96+48,y:Math.floor(i/8)*96+48},t,40,Math.ceil(2.56*(1-t)),tile);
+    }
+    for(let i=0;i<33;i++){
+      const a={id:i<13?i:i<17?i-13:i-17,burn:i<13,slow:i>=13&&i<17,poison:i>=17};
+      paintStatus(a,i%12*64+8,296+Math.floor(i/12)*64,48,0,tile);
+    }
+    return sheet;
+  }
+  function statusFX(a,left,top,side,time) {
+    if(!denseField||side<24||side>180)return paintStatus(a,left,top,side,time,rect);
+    if(!effectSheet)effectSheet=bakeSheet();
+    const t=Math.floor(time*14)+(a.id||0),pad=Math.round(side/6),w=side+2*pad;
+    if(a.burn>0)statusFrame(t%13,left-pad,top-pad,w);
+    if(a.slow>0)statusFrame(13+t%4,left-pad,top-pad,w);
+    if(a.poison>0)statusFrame(17+t%16,left-pad,top-pad,w);
+  }
+  function statusFrame(i,x,y,w) {
+    c.drawImage(effectSheet,i%12*64,288+Math.floor(i/12)*64,64,64,x,y,w,w);
   }
   function eliteBadge(ctx,x,y,r) {
     x=Math.round(x);y=Math.round(y);
@@ -355,6 +596,42 @@
       for(let i=-3;i<=3;i++) rect(x+i*u,r-Math.abs(i)*u,u,2*u,j===2?'#ff7c37':'#ffe558');
     }
   }
+  // 粒子相位完全来自模拟时钟，暂停、重绘和降低画质不改变抽签或命中序列。
+  function mutationFX(a,v,top,side,time) {
+    const guard=a.mutation.id==='guard', u=clamp(Math.floor(side/34),1,4);
+    const flat=still&&still.matches, t=flat?.4:time;
+    const tint=guard?'#3cddff':'#ffad2d', spark=guard?'#edffff':'#fff8b0';
+    const x=v.x+Math.round(side*.27), y=top+Math.round(side*.24);
+    if(guard){
+      for(let j=0;j<8;j++){
+        const half=j<1?3:j<5?4:8-j;
+        rect(x-half*u,y+j*u,2*half*u,u,'#102554');
+        if(j&&j<7)rect(x-(half-1)*u,y+j*u,2*(half-1)*u,u,j<3?spark:tint);
+      }
+      rect(x-u,y+2*u,u,3*u,'#167dbe');
+    }
+    for(let k=0;k<6;k++){
+      const f=(t*(guard?1:2.4)+a.id*.37+k*.161)%1, sign=k%2?1:-1;
+      const px=v.x+sign*side*(.23+f*.19), py=top+side*(guard?.84-f*.6:.65+f*.3);
+      const span=guard?u*2:u*(3+k%3);
+      rect(px-span*.5,py,span,u*2,tint);
+      rect(px-u*.5,py,u,u,spark);
+    }
+  }
+  function mutationEdges(s) {
+    const m=s.player.mutation;
+    if(!m || m.until-s.time<=1e-8) return;
+    const guard=m.id==='guard', flat=still&&still.matches;
+    for(let i=0;i<6;i++){
+      const t=flat?.6:(s.time*(guard?.63:1.55)+i*.37)%1;
+      const y=H*(.21+i*.11+(guard?-.06*t:(i-2.5)*t*.026));
+      const n=guard?4:W*(.012+t*.038), x=guard?5+(i%2)*4:W*.14*(1-t);
+      for(const offset of [x,W-x-n]){
+        rect(offset,y,n,guard?9:2,guard?'#26c6ffad':'#ffad2dad');
+        rect(offset,y,n,guard?2:1,guard?'#aeffff':'#fff8b0');
+      }
+    }
+  }
   const muzzleOffset=[-.29,.38,.44,.38,0,-.38,-.44,-.38];
   let tracerBudget,centerBar;
   function tracer(s,a,v,viewer,x,y) {
@@ -363,7 +640,7 @@
     const target=shot?s.units.find(u=>u.id===shot.id):a.target==null?null:s.units[a.target];
     const mx=Math.round(x);
     if (!tracerBudget || !target || target.dead || (!shot && a.heard) || target.team===a.team ||
-        v.d<1.8 || y<0 || y>=H || !(depth[mx]>v.d)) return;
+        v.d<1.8 || y<0 || y>=H || !(depthAt(mx,y)>v.d)) return;
     if(shot) {
       // AI 命中与射偏都读开枪时的射线，横移后光迹不会追着新位置拐弯。
       const t=(s.aiTime-shot.time)/.1;
@@ -378,7 +655,8 @@
       tracerBudget--;
       for(let j=0;j<=10;j++) {
         const f=tail+(head-tail)*j/10;
-        const pt=project(a.x+(shot.x-a.x)*f,a.y+(shot.y-a.y)*f,.38+(z-.38)*f);
+        const start=Sim.foot(s.map,a)+.38,end=Sim.groundAt(s.map,shot.x,shot.y)+z;
+        const pt=projectZ(a.x+(shot.x-a.x)*f,a.y+(shot.y-a.y)*f,start+(end-start)*f);
         if(!pt)break;
         const parallax=(1-f)*pt.scale/v.scale;
         pt.x=Math.round(pt.x+(x-v.x)*parallax);
@@ -388,7 +666,7 @@
         const n=clamp(Math.max(Math.abs(u),Math.abs(w)),1,14);
         for(let i=0;i<n;i++) {
           const a=i/n, px=Math.round(previous.x+u*a),py=Math.round(previous.y+w*a);
-          if(!(depth[px]>previous.d+(pt.d-previous.d)*a))continue;
+          if(!(depthAt(px,py)>previous.d+(pt.d-previous.d)*a))continue;
           const r=pt.d<1.1?2:1;
           rect(px,py-r,1,2*r+1,glow);
           rect(px,py,1,r,j<8?warm:friend?'#e0ffff':'#fff7a6');
@@ -399,7 +677,7 @@
     }
     // 只画从可见枪口飞出的短段，不向玩家透露掩体后方的目标。
     const hit=target===viewer?{x:mid,y:sight+H*.17,d:0}:project(target.x,target.y,.33);
-    if (!hit || !(depth[hit.x]>hit.d)) return;
+    if (!hit || !(depthAt(hit.x,hit.y)>hit.d)) return;
     const span=Math.hypot(hit.x-x,hit.y-y);
     if(span<12) return;
     const reach=Math.min(34,span*.76), n=Math.ceil(reach*.48);
@@ -408,9 +686,21 @@
     tracerBudget--;
     for(let j=0;j<n;j++) {
       const t=(j+start)/span, u=Math.round(x+(hit.x-x)*t), w=Math.round(y+(hit.y-y)*t);
-      if(depth[u]<v.d+(hit.d-v.d)*t) break;
+      if(depthAt(u,w)<v.d+(hit.d-v.d)*t) break;
       rect(u,w,1,j<n*.6?1:2,j<n*.6?warm:team?'#ceffff':'#fff6a6');
     }
+  }
+  // 同一帧的受击精灵只合成一次，避免范围伤害时反复切换 Canvas 混合模式。
+  const flashFrames=new Map();
+  function flashFrame(sprite){
+    let img=flashFrames.get(sprite);
+    if(img)return img;
+    img=document.createElement('canvas');img.width=sprite.width;img.height=sprite.height;
+    const g=img.getContext('2d');
+    g.drawImage(sprite,0,0);g.globalCompositeOperation='lighter';g.globalAlpha=.72;g.drawImage(sprite,0,0);
+    if(flashFrames.size>=96)flashFrames.delete(flashFrames.keys().next().value);
+    flashFrames.set(sprite,img);
+    return img;
   }
   function drawActor(a, v, s, viewer) {
     const time=s.freeze>0 && Number.isFinite(s.freezeAt)?s.freezeAt:(Number.isFinite(s.aiTime)?s.aiTime:s.time);
@@ -427,33 +717,25 @@
     const cadence=kind==='runner'?12:7;
     const step=kind==='bomber'&&a.charge>0?0:Math.floor(time*cadence+a.id)%4;
     const big=a.bossId&&window.BossArt;
-    const sprite=big ? BossArt.sprite(a.bossId,a.stage,a.charge>0?4:a.shot>0?5:step,dir)
-      : Art.sprite(kind,step,a.team,dir);
     const ally = viewer.team === a.team;
     const accent = ally ? '#60eaff' : a.team === 2 ? '#bcfa3d' : '#ff4945';
     const start = Math.max(0, left), end = Math.min(W, right);
-    // Clip the sprite and its shadow to each contiguous group of visible columns.
-    let x = start;
-    while (x < end) {
-      if (depth[x] < v.d) {x++; continue;}
-      const first = x++;
-      while (x < end && depth[x] >= v.d) x++;
-      c.save(); c.beginPath(); c.rect(first, 0, x - first, H); c.clip();
+    if(maskDepth(start,end,v.d,Math.max(0,top+Math.floor(side*.07)))) {
+      const sprite=big ? BossArt.sprite(a.bossId,a.stage,a.charge>0?4:a.shot>0?5:step,dir)
+        : Art.sprite(kind,step,a.team,dir);
+      const first=start,x=end;
       if (ally && v.d < 2) c.globalAlpha = clamp((v.d - .45) / 1.55, .14, 1);
       const shadow = drone ? .23 : .38;
       rect(v.x - side * shadow, v.y - side * .04, side * shadow * 2, Math.max(1, side * .08), '#09193869');
       rect(v.x - side * shadow * .69, v.y - side * .07, side * shadow * 1.38, side * .14, '#09193843');
-      c.drawImage(sprite, left, top, side, side);
-      if (a.flash > 0) {
-        c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = .72;
-        c.drawImage(sprite, left, top, side, side);
-        c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-      }
+      const lit=a.flash>0;
+      c.drawImage(lit?flashFrame(sprite):sprite,left,top,side,side);
+      if(lit)c.globalAlpha=1;
       if (side>=12 && (a.burn>0 || a.slow>0 || a.poison>0)) statusFX(a,left,top,side,time);
       const y = top + (drone ? Math.round(side * .14) : 0) - 5;
       if (a.healFx>0) healFX(a,v,top,side);
       if (a.suppression>0 && side>=15) pressure(a,v,top,side);
+      if (a.mutation && a.mutation.until-s.time>1e-8 && side>=16) mutationFX(a,v,top,side,s.time);
       if (warning[a.kind] && (a.charge>0 || a.shot>0)) elementFX(a,v,y,top,side,time);
       else if (a.kind==='runner' && a.shot>0) bladeRush(a,v,top,side,dir);
       else if (!big && !melee && a.shot > 0 && a.team !== 2 && dir!==4) {
@@ -500,7 +782,7 @@
     if (!big && !melee && a.shot>0 && a.team!==2 && dir!==4 && !warning[a.kind] && s.phase==='fight') {
       tracer(s,a,v,viewer,v.x+side*muzzleOffset[dir],top+side*(dir===3 || dir===5 ? .6 : .7));
     }
-    if (a.kind==='sniper' && a.charge > 0 && depth[v.x] > v.d) {
+    if (a.kind==='sniper' && a.charge > 0 && depthAt(v.x,top+side*.6) > v.d) {
       const ex = v.x - side * .26, ey = top + side * .65;
       c.strokeStyle = 'rgba(252,36,56,' + (.95 - .5 * a.charge) + ')';
       c.lineWidth = 1; c.beginPath(); c.moveTo(ex,ey); c.lineTo(mid, H); c.stroke();
@@ -511,19 +793,7 @@
   const rays = Array.from({length:20},(_,i)=>[Math.cos(i*tau/20),Math.sin(i*tau/20)]);
   function clipFX(v,radius) {
     const span=Math.ceil(radius);
-    let x=Math.max(0,v.x-span), end=Math.min(W,v.x+span);
-    // 合并相邻可见列，让光环、碎片、飞行弹和本体共用墙面深度。
-    while(x<end && depth[x]<=v.d) x++;
-    if(x>=end) return false;
-    c.save(); c.beginPath();
-    while(x<end) {
-      if(depth[x]<=v.d) {x++;continue;}
-      const first=x++;
-      while(x<end && depth[x]>v.d) x++;
-      c.rect(first,0,x-first,H);
-    }
-    c.clip();
-    return true;
+    return maskDepth(Math.max(0,v.x-span),Math.min(W,v.x+span),v.d,Math.max(0,v.y-span*2));
   }
   const kitTint={gun:'#58e4ff',flame:'#ff9f42',medic:'#65ffba',gas:'#d4ff52',orbiter:'#e996ff'};
   function towerFX(t,v,s) {
@@ -816,7 +1086,7 @@
     const boss=s.bosses&&s.bosses.owner!==null;
     const busy=s.pickup&&(s.notice||s.player.reload||boss);
     const front=busy ? .117 : boss||s.pickup ? .221 : .282;
-    const back=s.action||s.canHero ? .12 : medalActive(s) ? .095 : .223;
+    const back=s.action||s.canHero||s.player.mutation ? .12 : medalActive(s) ? .095 : .223;
     const span=Math.min(W,H);
     const pulse=still&&still.matches?1:.91+.09*Math.cos(tau*s.time*1.55);
     c.save();
@@ -930,11 +1200,11 @@
     c.restore();
   }
   function arcEnd(x,y,z,onPlayer) {
-    if(onPlayer || Math.hypot(x-tx,y-ty)<.1) {
+    if(onPlayer || (x-tx)*(x-tx)+(y-ty)*(y-ty)<.01) {
       return {x:Math.round(mid-H*.11),y:H+4,d:.09};
     }
     const v=project(x,y,Number.isFinite(z)?z:.35);
-    if(!v || (v.x>=0 && v.x<W && depth[v.x]<=v.d)) return null;
+    if(!v || (v.x>=0 && v.x<W && depthAt(v.x,v.y)<=v.d)) return null;
     return v;
   }
   function arcSpark(v,color,glow) {
@@ -972,6 +1242,31 @@
     }
     c.restore();
   }
+  // 闪电按同一颜色连续落笔。复用采样坐标，只切换几次画笔，不为每个像素建路径。
+  const boltX=new Int16Array(921),boltY=new Int16Array(921),boltWidth=new Uint8Array(921);
+  function inkBolt(count,dense,vertical,glow,color,repel){
+    if(!dense){
+      c.fillStyle=glow;
+      if(!vertical)for(let i=0;i<count;i++)c.fillRect(boltX[i],boltY[i]-3,1,7);
+      else for(let i=0;i<count;i++){
+        const x=boltX[i],y=boltY[i],s=boltWidth[i];
+        if(s&1)c.fillRect(x-2,y,1,1);
+        if(s&8)c.fillRect(x+2,y,1,1);
+      }
+    }
+    c.fillStyle=color;
+    for(let i=0;i<count;i++){
+      const x=boltX[i],y=boltY[i],s=boltWidth[i];
+      if(dense){
+        if(s)c.fillRect(x-1,y-1,3,3);
+      }else if(vertical){
+        if(s&2)c.fillRect(x-1,y,1,1);
+        if(s&4)c.fillRect(x+1,y,1,1);
+      }else c.fillRect(x,y-1,1,3);
+    }
+    c.fillStyle=repel?'#ffccd9':'#faffff';
+    for(let i=0;i<count;i++)c.fillRect(boltX[i],boltY[i],1,1);
+  }
   function arcFX(e,dense) {
     const a=arcEnd(e.x,e.y,e.z,e.fromPlayer),b=arcEnd(e.tx,e.ty,e.tz,e.toPlayer);
     if(!a || !b || Math.max(a.x,b.x)<-16 || Math.min(a.x,b.x)>W+16) return;
@@ -990,6 +1285,8 @@
     const bee=form==='mg',seeking=recipe&&bounce;
     const curve=seeking?Math.min(len*.62,H*.17)*(bee?1:.62)*e.lane:0;
     const head=clamp(.07+t*1.18,0,1);
+    const vertical=Math.abs(vy)>Math.abs(vx);
+    let count=0;
     c.save();c.globalAlpha=clamp((1-t)*3,0,1)*(dense?.74:1);
     for(let i=0;i<=steps;i++) {
       const f=i/steps, part=f*teeth,cell=Math.floor(part),local=part-cell;
@@ -1015,27 +1312,24 @@
       const x=Math.round(a.x+vx*f+nx*offset),y=Math.round(a.y+vy*f+ny*offset-lift);
       if(x<0||x>=W||y<-8||y>H+8) continue;
       // 屏幕直线沿逆深度插值，逐列检查墙面，防止连接线跨过前方遮挡物。
-      const depthAt=1/((1-f)/a.d+f/b.d);
-      if(depth[x]<=depthAt) continue;
-      if(dense) {
-        if(depth[x-1]>depthAt&&depth[x+1]>depthAt)rect(x-1,y-1,3,3,color);
-        else rect(x,y,1,1,color);
-      } else if(Math.abs(vy)>Math.abs(vx)) {
-        for(const k of [-2,-1,1,2]) {
-          if(depth[x+k]>depthAt) rect(x+k,y,1,1,Math.abs(k)===2?glow:color);
-        }
-      } else {
-        rect(x,y-3,1,7,glow);rect(x,y-1,1,3,color);
+      const distance=1/((1-f)/a.d+f/b.d);
+      if(depthAt(x,y)<=distance) continue;
+      if(!count||boltX[count-1]!==x||boltY[count-1]!==y){
+        boltX[count]=x;boltY[count]=y;
+        if(dense)boltWidth[count]=depthAt(x-1,y)>distance&&depthAt(x+1,y)>distance?1:0;
+        else if(vertical)boltWidth[count]=(depthAt(x-2,y)>distance?1:0)|(depthAt(x-1,y)>distance?2:0)|
+          (depthAt(x+1,y)>distance?4:0)|(depthAt(x+2,y)>distance?8:0);
+        count++;
       }
-      rect(x,y,1,1,repel?'#ffccd9':'#faffff');
       if((repel && (i===Math.round(t*steps) || (i%24===tick*3 && i>10))) ||
          (form==='rifle' && i===Math.round(head*steps))) {
         for(let k=1;k<7;k++) for(const sign of [-1,1]) {
           const px=Math.round(x+(nx*sign-vx/len)*k),py=y+(ny*sign-vy/len)*k;
-          if(depth[px]>depthAt) rect(px,py,1,2,k<4?'#fff6e1':color);
+          if(depthAt(px,py)>distance) rect(px,py,1,2,k<4?'#fff6e1':color);
         }
       }
     }
+    inkBolt(count,dense,vertical,glow,color,repel);
     if(seeking||form==='sniper'){
       const f=head,bend=4*f*(1-f);
       const v={x:Math.round(a.x+vx*f+nx*curve*bend),
@@ -1053,16 +1347,23 @@
     const size=clamp(Math.ceil(v.scale*.055*(1-t)),1,7);
     if(!clipFX(v,radius*1.17+size*3)) return;
     c.globalAlpha=clamp((1-t)*2.5,0,1);
-    if(t<.34) star(v.x,v.y,radius*(.15+t*.42));
+    if(denseField){
+      if(!effectSheet)effectSheet=bakeSheet();
+      const i=Math.min(19,Math.round(t*20)),r=Math.round(radius*1.2);
+      c.drawImage(effectSheet,i%8*96,Math.floor(i/8)*96,96,96,v.x-r,v.y-r,r*2,r*2);
+    }else paintBlast(v,t,radius,size,rect);
+    c.restore();
+  }
+  function paintBlast(v,t,radius,size,rect) {
+    if(t<.34)star(v.x,v.y,radius*(.15+t*.42),rect);
     const r=radius*(.18+.82*(2*t-t*t));
     for(let i=0;i<rays.length;i++) {
       const a=rays[i], offset=r*(i%2 ? 1 : .91);
       const px=v.x+offset*a[0], py=v.y+offset*a[1]-.1*radius*t;
       rect(px-size,py-size,size*2,size*2,'#f4571f');
       rect(px-size,py-size,size,size,i%3 ? '#fff9a2' : '#ffbe29');
-      if(i%4===0) star(px,py,size);
+      if(i%4===0)star(px,py,size,rect);
     }
-    c.restore();
   }
   function grenadeFX(q,v) {
     // 反推榴弹的抛物线，淡出短促的尾烟与火星。镜头移动时尾烟留在弹体经过的地方。
@@ -1070,7 +1371,7 @@
       const dt=n*.009;
       if(dt>=q.age)continue;
       const t=project(q.x-q.vx*dt,q.y-q.vy*dt,q.z-q.vz*dt-3.4*dt*dt);
-      if(!t||t.d<.3||!(depth[t.x]>t.d))continue;
+      if(!t||t.d<.3||!(depthAt(t.x,t.y)>t.d))continue;
       const size=clamp(t.scale*.05*(1.15-n*.08),1,5);
       const off=Math.round(Math.sin(n*4+q.age*11)*size*(.68+n*.25));
       rect(t.x+off-size,t.y-size,size*2,size*2,n>5?'#44355161':'#ff802661');
@@ -1119,7 +1420,7 @@
         for(let j=0;j<n;j++) {
           const x=last?Math.round(pt.x+(last.x-pt.x)*j/n):pt.x;
           const y=last?Math.round(pt.y+(last.y-pt.y)*j/n):pt.y;
-          if(!(depth[x]>pt.d)||y<-35||y>H+35)continue;
+          if(!(depthAt(x,y)>pt.d)||y<-35||y>H+35)continue;
           if(layer) {
             if(layer===2&&(i+phase)%11<3)continue;
             rect(x,y-w*.2,1,Math.max(1,w*.72),'#196bff');
@@ -1228,7 +1529,29 @@
     }
   }
 
+  function bagMarker(s) {
+    if(!s.pack||s.bomb)return;
+    const owner=Sim.carrier(s),at=s.pack.drop||owner;
+    if(!at||at===s.player)return;
+    const v=projectZ(at.x,at.y,Sim.foot(s.map,at));
+    if(!v||v.x<-12||v.x>=W+12)return;
+    const base=Math.round(v.y-(owner?.90:.22)*v.scale);
+    const color=owner?'#ffcd39':'#ff8237';
+    if(!s.attack||Sim.visible(s.map,s.player,at)){
+      if(!owner&&v.d<=depthAt(v.x,v.y-2)+.03){
+        const side=clamp(Math.round(v.scale*.42),8,76);
+        c.drawImage(Art.icon('bomb'),v.x-(side>>1),v.y-side,side,side);
+      }
+      const y=clamp(base-18,32,H-28);
+      const size=H<230?12:15;
+      rect(v.x-size/2-2,y-3,size+4,size+5,'#16243f');
+      rect(v.x-size/2-1,y-2,size+2,size+3,color);
+      c.drawImage(Art.icon('bomb'),Math.round(v.x-size/2),y-1,size,size);
+      rect(v.x-2,y+size+2,5,2,'#14263b');rect(v.x-1,y+size+2,3,1,color);
+    }
+  }
   function beacons(s) {
+    bagMarker(s);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '12px Fusion, sans-serif';
     for (const site of s.map.sites) {
       if (s.bomb && site.name !== s.bomb.name) continue;
@@ -1239,9 +1562,9 @@
       rect(v.x-8, y-8, 16, 14, s.bomb ? '#ff4639' : '#ffbd34');
       rect(v.x-3, y+8, 6, 2, '#112544'); rect(v.x-1, y+10, 2, 2, '#112544');
       c.fillStyle = s.bomb ? '#fffbe2' : '#112544'; c.fillText(site.name, v.x, y-1);
-      if (s.bomb && v.d < depth[v.x]) {
+      if (s.bomb && v.d < depthAt(v.x,v.y)) {
         const w = v.scale * .34;
-        c.drawImage(Art.icon('bomb'), v.x-w/2, horizon+eye*v.scale-w, w, w);
+        c.drawImage(Art.icon('bomb'), v.x-w/2, horizon+(eye-Sim.groundAt(s.map,site.x,site.y))*v.scale-w, w, w);
       }
     }
   }
@@ -1256,20 +1579,21 @@
     const radius=beam?m.width:ring?m.radius+m.width:m.radius;
     const near=Math.max(.05,Math.min(f,f+u)-radius),far=Math.max(f,f+u)+radius;
     if(far<=.05)return;
-    const start=Math.max(0,Math.ceil(horizon+eye*focal/far)),end=Math.min(H-1,Math.floor(horizon+eye*focal/near));
     const left=Math.min(a,a+v)-radius,right=Math.max(a,a+v)+radius;
     const hex=parseInt(Bosses.defs[m.id].color.slice(1),16);
     const color=((hex&255)<<16)|(hex&0xff00)|(hex>>>16),progress=clamp(1-m.left/m.duration,0,1);
     const glow=warn?Math.round(67+progress*57):146;
     const speed=progress*4,spacing=beam?Math.max(3,Math.sqrt(d2)*1.38):0;
     const dash=beam&&(m.id==='rhino'||m.id==='wolf');
-    for(let y=start;y<=end;y++) {
-      const z=eye*focal/(y-horizon),scale=focal/z,h=z-f;
-      const x0=Math.max(0,Math.floor(mid+scale*left)),x1=Math.min(W-1,Math.ceil(mid+scale*right));
-      const edge=Math.min(.13,Math.max(.039,1.5/scale));
+    // 对可见地面逐像素还原真实坐标，预警能随楼梯起伏，也不会涂到墙面和课桌上。
+    const x0=Math.max(0,Math.floor(mid+focal*left/(left<0?near:far)));
+    const x1=Math.min(W-1,Math.ceil(mid+focal*right/(right<0?far:near)));
+    for(let y=0;y<H;y++) {
       for(let x=x0,i=y*W+x;x<=x1;x++,i++){
-        if(depth[x]<z)continue;
-        const b=(x-mid)/scale-a;
+        const z=zbuf[i];
+        if(land[i]<0||z<near||z>far)continue;
+        const h=z-f,b=(x+.5-mid)*z/focal-a;
+        const edge=Math.min(.13,Math.max(.039,1.5*z/focal));
         const t=beam?clamp((h*u+b*v)*inv,0,1):0;
         const df=h-u*t,dl=b-v*t,dd=df*df+dl*dl;
         if(dd>radius*radius)continue;
@@ -1296,7 +1620,7 @@
     const high=Math.min(n,(vertical?v:u)>0?size-coord+10:coord+10);
     for(let i=low;i<high;i++) {
       const f=i/n,x=Math.round(a.x+u*f),y=Math.round(a.y+v*f);
-      if(y<-10||y>H+10||!(depth[x]>1/((1-f)/a.d+f/b.d)))continue;
+      if(y<-10||y>H+10||!(depthAt(x,y)>1/((1-f)/a.d+f/b.d)))continue;
       if(vertical) {
         const da=1/((1-f)/a.d+f/b.d);
         for(let j=-r*2;j<=r*2;j++)if(depth[x+j]>da)rect(x+j,y,1,1,Math.abs(j)>r?glow:color);
@@ -1578,14 +1902,125 @@
     }
     ctx.restore();
   }
+  // 亮起的位置就是本批落点。地面交叉纹按真实可见地板反投影，浮标用钻石/皇冠区分。
+  function spawnMark(s,a) {
+    const boss=!!a.bossId;
+    const t=clamp((s.aiTime-a.warnAt)/(a.enterAt-a.warnAt),0,1);
+    const v=project(a.x,a.y,0);
+    if(!v||v.x<-v.scale||v.x>=W+v.scale||v.y<-v.scale*2||v.y>H+v.scale*.9)return;
+    const ground=Sim.groundAt(world,a.x,a.y),radius=boss?1.12:.66;
+    const side=(a.y-ty)*dx-(a.x-tx)*dy;
+    const span=radius*focal/Math.max(.1,v.d-radius);
+    const l=Math.max(0,Math.floor(v.x-span*2)),r=Math.min(W-1,Math.ceil(v.x+span*2));
+    const h1=horizon+(eye-ground)*focal/Math.max(.08,v.d-radius);
+    const h2=horizon+(eye-ground)*focal/(v.d+radius);
+    const lo=Math.max(0,Math.floor(Math.min(h1,h2))-1),hi=Math.min(H-1,Math.ceil(Math.max(h1,h2))+1);
+    const color=boss?0xffff4ce3:0xff1677fb;
+    for(let y=lo;y<=hi;y++)for(let x=l,i=y*W+x;x<=r;x++,i++){
+      if(Math.abs(land[i]-ground)>.05)continue;
+      const depth=zbuf[i],u=(depth-v.d)/radius,b=((x-mid+.5)*depth/focal-side)/radius;
+      const d=u*u+b*b;
+      if(d>1)continue;
+      const slash=Math.abs(Math.abs(u)-Math.abs(b))<.15&&d<.54;
+      if(d>.75||slash)pixels[i]=tint(color,0xffe4fcff,slash?148:Math.floor(32+168*t));
+      else pixels[i]=tint(pixels[i],color,115);
+    }
+  }
+  function arrivalFX(a,v,s) {
+    const boss=!!a.bossId;
+    const t=clamp((s.aiTime-a.warnAt)/(a.enterAt-a.warnAt),0,1);
+    const stillMode=still&&still.matches,scale=H/270;
+    const twinkle=stillMode?1:Math.sin(t*tau*2);
+    const unit=Math.max(1,Math.round(clamp(v.scale/(boss?22:30),1,3.5*scale)));
+    const x=v.x,y=Math.round(v.y-v.scale*(boss?.51:.31)-unit*(2+twinkle));
+    const size=unit*(boss?7:5);
+    if(x+size<0||x-size>=W||y+size<0||y-size>=H||!maskDepth(Math.max(0,x-size),Math.min(W,x+size+1),v.d,Math.max(0,y-unit*3)))return;
+    const edge='#241b40',body=boss?'#a623e2':'#e23a29',lit=boss?'#ff86f4':'#ffb936',white='#fff6dd';
+    const draw=(a,b,w,h,col)=>rect(x+a*unit,y+b*unit,w*unit,h*unit,col);
+    const beam=Math.round(v.scale*.34);
+    c.globalAlpha=.17+t*.18;rect(x-2*unit,y,4*unit,Math.max(0,v.y-y),lit);
+    for(let j of [-1,1])rect(x+j*size,v.y-beam,unit,beam,lit);
+    c.globalAlpha=1;
+    if(boss){
+      draw(-6,-4,13,8,edge);draw(-1,-6,3,2,edge);
+      for(const i of [-5,0,5]){draw(i-1,i?-5:-6,3,3,edge);draw(i,i?-4:-5,1,2,white);}
+      draw(-5,-2,11,5,body);
+      for(let i=-5;i<=5;i++){
+        const y=-3+Math.min(Math.abs(i),5-Math.abs(i));
+        draw(i,y,1,1,lit);
+      }
+      draw(-5,1,11,1,lit);draw(-1,-2,3,2,white);draw(0,0,1,1,white);
+      draw(-4,4,9,1,edge);draw(-4,4,Math.max(1,Math.floor(9*t)),1,lit);
+    }else{
+      for(let i=-4;i<=4;i++){
+        const w=4-Math.abs(i);draw(-w,i,w*2+1,1,edge);
+        if(w>0)draw(1-w,i,2*w-1,1,body);
+      }
+      for(let i=-1;i<=1;i++){draw(i,i,1,1,white);draw(-i,i,1,1,white);}
+      draw(-3,5,7,1,edge);draw(-3,5,1+Math.floor(6*t),1,lit);
+    }
+    const bottom=Math.round(v.y);
+    rect(x-size,bottom-1,size*2+1,2,edge);rect(x-size+1,bottom-1,2*size-1,1,lit);
+    c.restore();
+  }
+  function arrivalMap(s,ctx,k) {
+    for(const a of s.arrivals||[]){
+      if(!a.warning)continue;
+      const x=Math.round(a.x*k),y=Math.round(a.y*k);
+      if(a.bossId){
+        ctx.fillStyle='#3b114a';ctx.fillRect(x-6,y-4,13,9);
+        ctx.fillStyle='#ff70fa';ctx.fillRect(x-5,y-1,11,4);
+        for(const d of [-5,-1,3])ctx.fillRect(x+d,y-4,3,4);
+        ctx.fillStyle='#fff5c9';ctx.fillRect(x-2,y,5,1);
+      }else{
+        ctx.fillStyle='#5e1821';ctx.fillRect(x-3,y-3,7,7);
+        ctx.fillStyle='#ffb73b';
+        for(let d=-2;d<=2;d++){ctx.fillRect(x+d,y+d,1,1);ctx.fillRect(x+d,y-d,1,1);}
+      }
+    }
+  }
+  // 只保留上一视角的静态几何。地面预警另存一份干净底图，角色、弹道、相机和 HUD 仍逐帧更新。
+  let backdrop=null,clean=null,tiles=null;
+  function sameWorld(m) {
+    const size=m.w*m.h;
+    let same=!!tiles&&tiles.length===size;
+    if(!same)tiles=new Uint32Array(size);
+    for(let y=0,k=0;y<m.h;y++){
+      const row=m.grid[y],floor=m.elev&&m.elev[y],kind=m.terrain&&m.terrain[y];
+      for(let x=0;x<m.w;x++,k++){
+        const tile=row[x]+(floor?floor[x]*1024:0)+(kind?kind[x]*65536:0);
+        if(tile!==tiles[k]){tiles[k]=tile;same=false;}
+      }
+    }
+    return same;
+  }
+  function scenery(m,p,set,mode,marks) {
+    const b=backdrop,unchanged=sameWorld(m);
+    if(unchanged&&b&&m===b.m&&frame===b.frame&&mode===b.mode&&tx===b.x&&ty===b.y&&
+      p.a===b.angle&&eye===b.eye&&horizon===b.horizon&&focal===b.focal&&
+      (mode!=='bomb'||(b.ax===m.sites[0].x&&b.ay===m.sites[0].y&&b.bx===m.sites[1].x&&b.by===m.sites[1].y))){
+      if(b.dirty)pixels.set(clean);
+    }else{
+      castWorld(m,p,set,mode);
+      backdrop={m,frame,mode,x:tx,y:ty,angle:p.a,eye,horizon,focal,ax:m.sites[0].x,ay:m.sites[0].y,
+        bx:m.sites[1].x,by:m.sites[1].y,dirty:false};
+    }
+    if(marks&&!backdrop.dirty){
+      if(!clean||clean.length!==pixels.length)clean=new Uint32Array(pixels.length);
+      clean.set(pixels);
+    }
+    backdrop.dirty=marks;
+  }
   function scene(m, p, zoom, mode, s) {
-    eye = Sim.eyeHeight(p);
+    world=m;eye = Sim.eyeHeight(p)+Sim.foot(m,p);
     sight = Math.round(H * .494);
     dx = Math.cos(p.a); dy = Math.sin(p.a); tx = p.x; ty = p.y;
     focal = Math.max(W * .555, H * .79) * zoom;
     horizon = sight + Math.round((p.pitch || 0) * focal);
     const set = assets(m);
-    skyAndGround(m,p,set,mode); walls(m,p,set);
+    const warnings=s&&s.arrivals&&s.arrivals.length&&s.arrivals[0].warning;
+    scenery(m,p,set,mode,!!(warnings||s&&s.bosses&&s.bosses.marks.length));
+    if(warnings)for(const a of s.arrivals){if(!a.warning)break;spawnMark(s,a);}
     if(s && s.bosses)for(const m of s.bosses.marks)hazardFloor(m);
     c.putImageData(frame, 0, 0);
     if(s && s.bosses)hazardFX(s);
@@ -1603,27 +2038,11 @@
     const rx=u-v*ray.x,ry=v+u*ray.x,rise=shot.shotPitch+ray.y;
     let d=ray.distance;
     if(!(d>0)) {
-      // 未命中的子弹先碰到地面或第一格实体时停止。越过屋顶则只绘短暂曳光。
-      let x=Math.floor(shot.shotX),y=Math.floor(shot.shotY);
-      const stepX=rx<0?-1:1, stepY=ry<0?-1:1;
-      const sx=1/Math.max(1e-10,Math.abs(rx)),sy=1/Math.max(1e-10,Math.abs(ry));
-      let a=(rx<0?shot.shotX-x:x+1-shot.shotX)*sx;
-      let b=(ry<0?shot.shotY-y:y+1-shot.shotY)*sy;
-      const ground=rise<0?-shot.shotEye/rise:Infinity;
-      for(let i=0;i<s.map.w+s.map.h;i++) {
-        if(Math.min(a,b)>ground){d=ground;break;}
-        if(a<b) {x+=stepX;d=a;a+=sx;}
-        else {y+=stepY;d=b;b+=sy;}
-        const tile=s.map.grid[y]&&s.map.grid[y][x];
-        if(tile) {
-          if(shot.shotEye+rise*d>Textures.height(s.map.id,tile))d=Infinity;
-          break;
-        }
-      }
+      d=Sim.rayStop(s.map,shot.shotX,shot.shotY,shot.shotEye,rx,ry,rise,40);
     }
     const contact=Number.isFinite(d);
     d=contact?Math.max(.095,d-.03):28;
-    const pt=project(shot.shotX+d*rx,shot.shotY+d*ry,shot.shotEye+d*rise);
+    const pt=projectZ(shot.shotX+d*rx,shot.shotY+d*ry,shot.shotEye+d*rise);
     if(pt)pt.contact=contact;
     return pt;
   }
@@ -1648,7 +2067,7 @@
   }
   function bulletSpark(pt,age,paint,strength,seed) {
     const t=clamp((age-.015)/.145,0,1);
-    if(t<=0||t>=1||!pt.contact||!(depth[pt.x]+.055>=pt.d))return;
+    if(t<=0||t>=1||!pt.contact||!(depthAt(pt.x,pt.y)+.055>=pt.d))return;
     const radius=clamp(pt.scale*.23,8,22)*(strength*.24+.48);
     c.globalAlpha=clamp((1-t)*2.2,0,1);
     const n=3*strength;
@@ -1656,7 +2075,7 @@
       const [u,v]=rays[(seed+j*7)%20], r=(.36+(j%4)*.22)*radius;
       const step=1-(1-t)*(1-t),x=Math.round(pt.x+u*r*step);
       const y=Math.round(pt.y+v*r*step+radius*(t*t*.73-t*.22));
-      if(!(depth[x]+.1>=pt.d))continue;
+      if(!(depthAt(x,pt.y)+.1>=pt.d))continue;
       rect(x,y,1,2,paint);rect(x,y-1,1,1,'#fffdf3');
       if(strength>1&&t<.6) rect(x-u*2,y-v*2,1,1,paint);
     }
@@ -1670,7 +2089,10 @@
     if(age<0||age>.16)return;
     const pellet=shot.pellets, paint=bulletColor(s,shot), glow=paint+'58';
     const heavy=shot.weapon==='hmg'||shot.weapon==='sniper'||shot.crit;
-    const tip=Art.muzzlePoint(p.weapon,ads?1:0,Math.round(kick*4*(ads?0:1)),Math.round(-kick*6+(ads?6:0)),p.ammo);
+    const stage=Evolution.stage(s,p.weapon);
+    const tip=stage&&window.EvoArt&&EvoArt.muzzlePoint?
+      EvoArt.muzzlePoint(p.weapon,ads,kick,p.ammo,Evolution.route(s,p.weapon),stage):
+      Art.muzzlePoint(p.weapon,ads?1:0,Math.round(kick*4*(ads?0:1)),Math.round(-kick*6+(ads?6:0)),p.ammo);
     const x=mount?mount.x+mount.w*tip.x/240:mid;
     const y=mount?mount.y+mount.h*tip.y/135:sight+H*.23;
     const rays=pellet||[shot];
@@ -1706,7 +2128,7 @@
     const kill=q.kills>0,age=s.time-q.time,life=kill ? .30 : .175;
     if(age<0||age>=life)return;
     const v=project(q.x,q.y,q.z);
-    if(!v||v.x<0||v.x>=W||v.d>depth[v.x]+.03||v.y<0||v.y>=H)return;
+    if(!v||v.x<0||v.x>=W||v.d>depthAt(v.x,v.y)+.03||v.y<0||v.y>=H)return;
     const flat=still&&still.matches;
     const t=flat ? .41 : age/life,power=1-(1-t)*(1-t);
     const scale=H/270,max=kill?39:25;
@@ -1714,7 +2136,7 @@
     c.globalAlpha=flat ? .92 : Math.min(1,(1-t)*2.6);
     const dot=(x,y,size,color)=>{
       x=Math.round(x);y=Math.round(y);
-      if(x<0||x>=W||depth[x]+.035<v.d||(x<mid+5&&x+size>mid-5&&y<sight+5&&y+size>sight-5))return;
+      if(x<0||x>=W||depthAt(x,y)+.035<v.d||(x<mid+5&&x+size>mid-5&&y<sight+5&&y+size>sight-5))return;
       rect(x,y,size,size,color);
     };
     // 四枚破开的菱角先闪在落点外沿，再淡出。留出正中的瞄准点和原有命中叉。
@@ -1942,10 +2364,11 @@
     scene(s.map,viewer,zoom,s.mode,s);
     const effects=s.mode==='survival'&&s.effects?visibleEffects(s.effects):null;
     const queue = [], far = [], buying=hasGates(s);
+    denseField=s.mode==='survival'&&s.alive[1]>=20;
     tracerBudget=4;centerBar=-H;
     for (const a of s.actors) {
       if (a.dead || a === viewer) continue;
-      const v = project(a.x,a.y,0);
+      const v = projectZ(a.x,a.y,Sim.foot(s.map,a));
       if (!v || v.x<=-v.scale || v.x>=W+v.scale) continue;
       if (buying && s.barriers.some(cut => (a.x-cut)*(viewer.x-cut)<0)) far.push([a,v]);
       else queue.push([a,v]);
@@ -1957,6 +2380,10 @@
     }
     if(s.mode==='survival') {
       queueDevices(s,queue);
+      for(const a of s.arrivals||[])if(a.warning) {
+        const v=project(a.x,a.y,0);
+        if(v)queue.push([a,v,arrivalFX]);
+      }
       if(s.bosses)for(const m of s.bosses.marks) {
         if(m.id==='owl'&&m.shape==='line'&&m.state==='live') {
           const z=Math.max(.1,Math.min((m.x-tx)*dx+(m.y-ty)*dy,(m.tx-tx)*dx+(m.ty-ty)*dy)+.01);
@@ -2011,19 +2438,41 @@
     if (s.mode === 'bomb') beacons(s);
     headBurst(s);
     if (!p.dead) gunAndSight(s,zoom>1,moving);
+    if (!p.dead && p.mutation) mutationEdges(s);
     dangerEdges(s);
     if (s.freeze>0) frozenEdges(s.freeze);
   }
 
-  function map(s) {
-    const ctx = radar.getContext('2d'), m = s.map, p = s.player;
-    const k = 150 / Math.max(m.w,m.h);
-    ctx.setTransform(1,0,0,1,0,0);
-    ctx.clearRect(0,0,160,160);
-    ctx.translate(80-m.w*k*.5,80-m.h*k*.5);
+  let radarLayout=null,radarScene=null;
+  function streets(ctx,m,k) {
     ctx.fillStyle = '#7794ab';
     for (let y=0;y<m.h;y++) for (let x=0;x<m.w;x++) {
-      if (m.grid[y][x]) ctx.fillRect(Math.floor(x*k),Math.floor(y*k),Math.ceil(k),Math.ceil(k));
+      const type=m.terrain&&m.terrain[y][x];
+      if(!m.grid[y][x]&&!type)continue;
+      ctx.fillStyle=m.grid[y][x]?'#7794ab':type===1?'#e49c50':type===2?'#ffe289':type===3?'#4b91ab':
+        m.elev[y][x]>=2?'#52588c':'#25486c';
+      ctx.fillRect(Math.floor(x*k),Math.floor(y*k),Math.ceil(k),Math.ceil(k));
+    }
+  }
+  function map(s) {
+    const ctx=radar.getContext('2d'),m=s.map,p=s.player,k=150/Math.max(m.w,m.h);
+    const ox=Math.round(80-m.w*k*.5),oy=Math.round(80-m.h*k*.5);
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,160,160);
+    if(window.Maps&&m===Maps[m.id]){
+      if(m!==radarScene){
+        if(!radarLayout)radarLayout=document.createElement('canvas');
+        radarLayout.width=radarLayout.height=160;
+        const layer=radarLayout.getContext('2d');
+        layer.translate(ox,oy);
+        streets(layer,m,k);
+        radarScene=m;
+      }
+      ctx.drawImage(radarLayout,0,0);
+      ctx.translate(ox,oy);
+    }else{
+      ctx.translate(ox,oy);
+      streets(ctx,m,k);
     }
     if (s.mode === 'bomb') {
       if (hasGates(s)) for (const cut of s.barriers) {
@@ -2039,7 +2488,10 @@
         ctx.fillText(site.name,site.x*k,site.y*k+7);
       }
     }
-    if(s.bosses && s.bosses.marks.length)hazardMap(ctx,s,k);
+    ctx.save();ctx.translate(p.x*k,p.y*k);ctx.rotate(p.a);
+    ctx.fillStyle='#fff08349';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(28,-20);ctx.lineTo(28,20);ctx.fill();
+    ctx.restore();
+    if(s.arrivals)arrivalMap(s,ctx,k);
     if(s.mode==='survival'&&s.xpOrbs) for(const orb of s.xpOrbs) {
       const x=Math.round(orb.x*k), y=Math.round(orb.y*k);
       ctx.fillStyle='#05284d';ctx.fillRect(x-2,y-2,5,5);
@@ -2056,8 +2508,21 @@
       ctx.fillStyle = a.bossId ? Bosses.defs[a.bossId].color : a.team===p.team ? '#53eaff' : (a.team===2 ? '#a5fe46' : '#ff6459');
       ctx.fillRect(a.x*k-r,a.y*k-r,r*2,r*2);
     }
+    if(s.pack&&!s.bomb){
+      const at=s.pack.drop||Sim.carrier(s);
+      if(at&&(!s.attack||Sim.visible(m,p,at))){
+        const x=Math.round(at.x*k),y=Math.round(at.y*k);
+        ctx.fillStyle='#122448';ctx.fillRect(x-6,y-6,13,13);
+        ctx.fillStyle=s.pack.drop?'#ff9839':'#ffd44c';ctx.fillRect(x-5,y-5,11,11);
+        ctx.drawImage(Art.icon('bomb'),x-5,y-5,11,11);
+        if(!s.attack&&s.pack.drop&&s.pack.runner!==-1){
+          const mate=s.actors.find(a=>a.id===s.pack.runner&&!a.dead);
+          if(mate){ctx.fillStyle='#fff89e';ctx.fillRect(mate.x*k-2,mate.y*k-6,5,2);}
+        }
+      }
+    }
+    if(s.bosses&&s.bosses.marks.length)hazardMap(ctx,s,k);
     ctx.translate(p.x*k, p.y*k); ctx.rotate(p.a);
-    ctx.fillStyle = '#fff08349'; ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(28,-20);ctx.lineTo(28,20);ctx.fill();
     ctx.fillStyle = '#fff6b4'; ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.lineTo(-4,0);ctx.lineTo(-6,6);ctx.fill();
     alertRim(ctx,s);
   }

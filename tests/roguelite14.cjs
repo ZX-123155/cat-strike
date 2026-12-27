@@ -34,6 +34,7 @@ async function open(b,desktop=false){
   p.on('request',r=>{if(r.url()!==entry&&!r.url().startsWith('data:'))errors.push(r.url().slice(0,120));});
   await p.goto(entry);
   await p.waitForFunction(()=>typeof render_game_to_text==='function'&&Achievements.ready());
+  await require('./fixture20.cjs').mount(p);
   await p.evaluate(fixture);
   await click(p,'[data-mode=survival]');
   await click(p,'[data-value=normal]');
@@ -115,7 +116,7 @@ async function catalog(p){
         const ids=k==='special'?owned:Object.keys(Rogue[k]);
         ids.forEach((id,i)=>check('album-'+k+'-all-'+(1+Math.floor(i/9))+'-'+id));
       }
-      for(const id of Object.keys(Evolution.paths))for(const i of [0,1,2])check('evo-'+id+'-'+i);
+      for(const [id,rows] of Object.entries(Evolution.paths))for(const r of rows)check('evo-'+id+'-'+r.route);
       check('album-special-all-1--groups');
       check('build');check('treasures');
       const expected=owned.length+Object.keys(Evolution.recipes).length+Bosses.ids.length;
@@ -433,6 +434,6 @@ async function main() {
     if(layouts.length||errors.length)console.error({layouts:layouts.length,first:JSON.stringify(layouts[0]),errors:errors.slice(0,4)});
   }
   assert(!layouts.length&&!errors.length,'检查测试日志与 artifacts/run14-failures.json');
-  console.log('1.9 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
+  console.log('2.0 单文件断网验证通过，7 种视口，天赋翻页与换装、全部进化配方、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

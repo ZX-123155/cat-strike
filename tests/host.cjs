@@ -77,7 +77,7 @@ async function main() {
     await frame.locator('[data-setting=cancel]').tap();
     assert.equal((await state()).screen,'home');
     await frame.locator('[data-mode="survival"]').tap();
-    assert.equal(await frame.locator('.mapSet .map').count(),6);
+    assert.equal(await frame.locator('.mapSet .map').count(),8);
     await frame.locator('[data-cmd="intel"]').tap();
     assert.equal(await frame.locator('button[data-enemy]').count(),12);
     await frame.locator('[data-enemy="frost"]').tap();
@@ -106,7 +106,7 @@ async function main() {
     assert.equal(fresh.player.money,store.player.money-100);
     assert(fresh.market.offers[i].locked&&fresh.market.offers[i].id===round.id);
     assert(fresh.market.offers.every(c=>c.locked||!cards.some(o=>o.id===c.id)));
-    await page.screenshot({path:path.join(out,'host-locked19.png')});
+    await page.screenshot({path:path.join(out,'host-locked20.png')});
     await frame.locator('[data-good="'+round.id+'"]').tap();
     const paid=await state();
     assert.equal(paid.player.money,fresh.player.money-round.price);
@@ -137,6 +137,13 @@ async function main() {
       await page.screenshot({path:path.join(out,'host-'+mode+'.png')});
       await frame.locator('#special').tap();
       assert.equal((await state()).screen,'shop');
+      if(mode==='bomb'){
+        assert.equal(started.pack.owner,0);
+        await frame.locator('[data-carry=list]').tap();
+        assert.equal(await frame.locator('.packList button').count(),20);
+        await frame.locator('[data-carry="18"]').tap();
+        assert.equal((await state()).pack.owner,18);
+      }
       await frame.locator('[data-good=armor]').tap();
       assert.equal((await state()).player.armor,50);
       await frame.locator('.shopFoot [data-cmd=back]').tap();

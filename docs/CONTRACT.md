@@ -2,6 +2,16 @@
 
 `game/index.html` 是开发入口，独立版入口为 `dist/cat-strike.html`。构建脚本保持依赖次序，逐项嵌入样式、经典脚本、字体、图像和许可，检查没有遗留本地相对引用。模拟不依赖 DOM。渲染、操作、界面与本机缓存各自独立。
 
+## 2.0 战场、批次与战斗性能
+
+- `Sim.groundAt(map,x,y)` 读取格面高度，`Sim.foot(map,a)` 计算角色脚底与当前楼梯或梯面的连续高度。地图 `elev`、`terrain`、`grid` 分别表示平台、地形类别和障碍。角色视线、射线与移动共享高度数据。每个平面位置最多一个可站立高度。
+- `Growth.wavePercent(wave)` 返回整个百分数，包含第一波的 100%。`Sim.roster(wave,level)` 给出总编制，`Sim.batches(total,level)` 返回各批的累计截止人数。未入场者只存在于 `s.arrivals`，按 `warnAt`、`enterAt` 和战场时钟决定预警与入场。已入场存活数加候场人数等于界面剩余数。时停不推进战场时钟，升级与清波商店冻结游戏。
+- `Sim.passPack(s,id)` 仅在进攻备战时可交接，未给 id 时顺序切换。`Sim.carrier(s)` 返回持包角色或 null。未结算的爆破回合中，`s.pack.owner >= 0`、`s.pack.drop` 有值、`s.bomb` 有值恰有一项成立。掉包后由 `runner` 和 `jobs` 指定唯一回收者和掩护位。进攻玩家在点外按住 `use` 0.65 秒可主动丢包，1.45 秒内不能自己捡回。
+- 生化在 `s.size` 记录房间总人数，`s.motherCount` 是母体数。母体用 `Sim.chooseMutation(s,'sprint')` 或 `Sim.chooseMutation(s,'guard')` 二选一。普通变异体感染时随机获得一个。激活用 `Sim.activateMutation(s)` 或在输入里传 `hero:true`，持续与冷却由 `Sim.mutationState(s)` 提供。
+- `s.units` 超过 48 人时使用空间网格挑选近邻。格宽 1.25，大于当前角色的最大排斥距离，按原角色索引递增处理，移动跨格立即更新。小队保留全扫描路径。逻辑不依赖画质。
+- `View.draw` 复用静止机位的背景和深度，机位、高度、分辨率、地图或点位变化时失效。画面拥挤时合并同类同路径特效，保留伤害、随机流和完整模拟事件。20 名或更多存活敌人时复用状态与爆炸像素帧。世界画布按 270、225、180 三档自动调节，低负载持续 4.5 秒回升一档。HUD 与触控坐标保持原尺寸。
+- `render_game_to_text()` 增加 `incoming`、`pack`、`mutation`、`size` 和 `motherCount`。备战快照不泄露母体身份。开发测试的时间控制与批量造景仅存在于本地测试进程。
+
 ## 从输入到画面
 
 | 文件 | 负责的接口与约定 |
@@ -30,8 +40,8 @@
 
 ## 模拟入参
 
-- `mode` 可取 `survival`、`bomb`、`bio`。生存和生化使用 `dock` 工业区、`town` 居民小区、`pine` 雪松营地、`market` 暮光街市、`reef` 泡泡水族馆、`park` 橘子球场。爆破使用 `mill` 雾隐工坊、`isle` 晴风群岛、`ruins` 赤沙遗迹、`orbit` 星港基地、`sugar` 熔糖工厂、`rail` 云端车站。
-- `size` 是爆破每队人数，可选 5、10、20。`side` 选 `attack` 或 `defend`。种子可省略。`difficulty` 为 `easy`、`normal`、`hard`、`impossible`，默认中等。
+- `mode` 可取 `survival`、`bomb`、`bio`。生存和生化使用 `dock` 工业区、`town` 居民小区、`pine` 雪松营地、`market` 暮光街市、`reef` 泡泡水族馆、`park` 橘子球场、`school` 樱风学校、`tower` 星环大楼。爆破使用 `mill` 雾隐工坊、`isle` 晴风群岛、`ruins` 赤沙遗迹、`orbit` 星港基地、`sugar` 熔糖工厂、`rail` 云端车站。
+- `size` 在爆破中代表每队人数，可选 5、10、20。在生化中代表全房总人数，可选 7、12、18，缺省 12。`side` 选 `attack` 或 `defend`。种子可省略。`difficulty` 为 `easy`、`normal`、`hard`、`impossible`，默认中等。
 - `input.forward` 与 `input.right` 是归一化移动分量，`turn` 是本步水平转角增量，`tilt` 是俯仰坡度增量，正值向上，`level` 回正。`fire`、`aim`、`use` 可以保持，`jump`、`reload`、`hero` 与 `slot` 仅在首个子步消费。兼容模拟器传来的 `switchTo`，只允许直取当前槽位中的装备。
 - `s.player` 表示玩家，`s.actors` 只含 AI，`s.units` 包含所有角色。队伍 0、1、2 分别对应我方或人类、敌方、感染者。生化会随感染切换阵营。`s.player.lastShot` 提供实际弹着偏移、命中部位、扣血、护甲吸收量和击败标记。`View.direction` 按观察方位选择 0 至 7 的造型。数值见[1.3 规则](UPDATE13.md)。
 
@@ -46,15 +56,15 @@
 
 | 入口或字段 | 规则 |
 | --- | --- |
-| `Rogue.loadout(s,'skill')` 和 `Rogue.loadout(s,'round')` | 读取各自的有序副本。天赋同时最多三项，弹头不限。新购自动装备，天赋满槽换下最早装备的天赋。等级和已学材料另存。再次调用 `Sim.buy(s,'equip:ice')` 可卸下已穿戴的冰爪 |
+| `Rogue.loadout(s,'skill')` 和 `Rogue.loadout(s,'round')` | 读取各自的有序副本。天赋和弹头均不限装备数量。新购自动装备，保留先前选择。等级和已学材料另存。再次调用 `Sim.buy(s,'equip:ice')` 可卸下已穿戴的冰爪 |
 | `p.lastShot.talents`、`rounds` 和 `applied` | 分别记录当枪触发天赋、进入判定的弹头和实际执行的弹头。弹头按固定顺序只各判一次。伤害加成取最高项全额加其余一半，最多 160%。短炮先保留每个直击目标，对尚未计算的目标延后执行溅射 |
 | `s.headGold`、`p.lastShot.headGold` | 仅生存直接枪击爆头击败时，按难度折算后的赏金乘 0.5 取整。分别记全局和本枪额外金币，不占用记录射击加成的 `bonus` |
 | `Sim.capacity(p,id)` | 常规枪按 `ceil(基础容量 × (100 + 12 × 等级) ÷ 100)` 计算。枪店、换弹、补给、已消耗弹位及弹头返匣共用此口径。特殊武器使用原容量。仅真实完成装填才增加 `p.loads` |
-| `Sim.buy(s,'path:rifle:1')` | 生存商店把步枪切到第二条路线。索引 0 至 2。未集齐材料仍可预选。通过 `Evolution.route(s,id)`、`recipe(s,id)`、`stage(s,id,index)` 分别读选中路线、配方和指定路线阶段。图标使用 `evo:武器:路线:阶段` |
+| `Sim.buy(s,'path:rifle:1')` | 生存商店把步枪切到第二条路线。九把普通枪索引 0 至 52，小刀和火箭筒索引 0 至 2。未集齐材料仍可预选。通过 `Evolution.route(s,id)`、`recipe(s,id)`、`stage(s,id,index)` 分别读选中路线、配方和指定路线阶段。图标使用 `evo:武器:路线:阶段` |
 | `render_game_to_text()` | 增加 `routes`、`magazine`、`headGold`、`rogue.slots` 与 `killFeed`。大字模式只改变展示。预览和转线都不刷新现货 |
 | `s.feed` | 爆破、生化各自创建。最多三条，名称、双方阵营、武器、爆头、感染和个人标记按事发瞬间记录。先记录再改变感染者阵营。八倍观战时按真实步进累计 `radioTime`。切换回合清空 |
 
-更多实现见[天赋和弹头触发](cards18.md)、[特殊道具](GADGETS17.md)、[三阶段路线](PATHS17.md)、[人机交火](ai18.md)。
+更多实现见[天赋和弹头触发](cards18.md)、[特殊道具](GADGETS17.md)、[进化分组](paths20.md)、[人机交火](ai18.md)。
 
 ## 1.3 配装、掉落和时钟
 
@@ -99,9 +109,9 @@
 
 | 模式 | 正常顺序 |
 | --- | --- |
-| 生存 | `fight` 清场后进入 `buy`，战场冻结。界面先显示 `clear`，过渡后显示 `shop`。手动关店后进入 `countdown`，3 秒到时波次加一并进入 `fight`。阵亡进入 `end`。 |
+| 生存 | `fight` 已入场与候场敌人均清空后进入 `buy`，战场冻结。界面先显示 `clear`，过渡后显示 `shop`。手动关店后进入 `countdown`，3 秒到时波次加一并进入 `fight`。阵亡进入 `end`。 |
 | 爆破 | `buy` 持续 10 秒，双方受 `s.barriers` 限制。随后 `fight` 最多 180 秒。安放后另计 30 秒，单方满 12 分即 `end`，否则进入 4 秒 `between`。 |
-| 生化 | `buy` 开始即抽取母体，10 秒可购买和全图走位。`fight` 开始揭晓身份，战斗最多 90 秒。非英雄的普通枪击杀感染体后 `reviveAt` 指向 4 秒后，有待复活角色时不判全灭。回合间 `between` 持续 4 秒。人类或感染方达到 12 分进入 `end`。 |
+| 生化 | `buy` 开始即抽取母体，10 秒可购买和全图走位。`fight` 开始揭晓身份，战斗最多 180 秒。非英雄的普通枪击杀感染体后 `reviveAt` 指向 4 秒后，有待复活角色时不判全灭。回合间 `between` 持续 4 秒。人类或感染方达到 12 分进入 `end`。 |
 
 任何消费都先检查 `Sim.canBuy(s)`，再由 `Sim.buy(s,id)` 检验余额、库存、售出和等级上限。常规货架用 `Sim.items(s)`，生存六格用 `Market.items(s)`，刷新传入 `refresh`。只有生存商店会使 `Sim.frozen(s)` 为真。此时 `Sim.step` 不推进，`Sim.closeShop(s)` 仅第一次生效。另两种模式关闭面板仍维持原有购买时间。
 
