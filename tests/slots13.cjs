@@ -82,7 +82,9 @@ async function desktop(browser) {
   const p=await open(browser,1280,720);
   await p.locator('#help').click();
   assert.match(await p.locator('.controls').innerText(),/点图标/);
-  assert.doesNotMatch(await p.locator('#panel').innerText(),/双箭头|Q 换枪|轮换/);
+  const help=await p.locator('#panel').innerText();
+  assert.match(help,/近敌方位[\s\S]*双箭头表示贴近/);
+  assert.doesNotMatch(help.replace('双箭头表示贴近',''),/双箭头|Q 换枪|轮换/);
   const overflow=await p.locator('#panel').evaluate(el=>el.scrollHeight-el.clientHeight);
   assert(overflow<=2,'玩法说明溢出 '+overflow);
   await p.keyboard.press('Escape');

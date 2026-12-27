@@ -15,7 +15,7 @@ async function play(b,width,height,touch){
   const fit=async name=>{
     const out=await p.evaluate(()=>{
       const panel=document.querySelector('#panel'),issues=[];
-      for(const e of [panel,...panel.querySelectorAll('.xpCard,.xpDesc,.manualTabs,.controls,.heroPick,.pinStock,.stockCard,.stockCard small,.manualLink,.stockName')]){
+      for(const e of [panel,...panel.querySelectorAll('.xpCard,.xpDesc,.manualTabs,.controls,.heroPick,.pinStock,.stockCard,.stockCard small,.manualLink,.stockName,.take,.purchase,.pinDetail')]){
         let r=e.getBoundingClientRect();
         if(e.scrollWidth>e.clientWidth+2||e.scrollHeight>e.clientHeight+3||r.left<0||r.right>innerWidth+1||r.top<0||r.bottom>innerHeight+1)issues.push([e.className,e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight]);
       }
@@ -64,24 +64,43 @@ async function play(b,width,height,touch){
     }
     await click('.row [data-cmd=back]');await screen('battle');
     await click('#pause');await click('#panel [data-cmd=manual]');await p.keyboard.press('Escape');
-    await screen('pause');await click('.row [data-cmd=back]');
+    await screen('pause');await click('#panel [data-cmd=help]');await screen('help');await fit('近敌说明');
+    assert.match(await p.locator('#panel').innerText(),/猫耳勋章[\s\S]*近敌方位/);
+    await snap('help');await p.keyboard.press('Escape');await screen('pause');
+    await click('.row [data-cmd=back]');
     await p.evaluate(()=>{for(const a of run.actors)a.dead=true;run.player.money=9999;});
     await screen('shop');await fit('商店');
-    const first=(await state()).market.offers[2];
+    const inventory=(await state()).market.offers;
+    const first=inventory.find(o=>o.kind==='round');
+    assert(first&&first.price>0);assert(inventory.every(o=>o.price>0));
+    assert.doesNotMatch(await p.locator('#panel').innerText(),/免费|赠送/);
+    for(const o of inventory)assert.equal((await p.locator('[data-good="'+o.id+'"]').innerText()).trim(),String(o.price));
     await click('[data-pin="'+first.id+'"]');await click('[data-good=refresh]');
     await snap('lock');
     await click('.manualLink');await click('.row [data-cmd=back]');await screen('shop');
-    const held=(await state()).market.offers[2];
+    const refreshed=(await state()).market.offers;
+    const held=refreshed[3];
     assert(held.locked&&held.id===first.id&&held.price===first.price&&held.price>0);
+    assert(refreshed.every(o=>o.locked||!inventory.some(c=>c.id===o.id)));
     await click('.shopFoot [data-cmd=back]');
     await p.evaluate(()=>{run.timer=.02;});
     await p.waitForFunction(()=>run.wave===2);
     await p.evaluate(()=>{run.actors.forEach(a=>a.dead=true);});
     await screen('shop');
+    const next=(await state()).market.offers;
+    assert(next[3].id===first.id&&next[3].locked&&next[3].price===first.price);
+    assert(next.every(o=>o.locked||!refreshed.some(c=>c.id===o.id)));
     const wallet=(await state()).player.money;
     await click('[data-good="'+first.id+'"]');
     assert.equal((await state()).player.money,wallet-first.price);
-    assert(!(await state()).market.offers[2].locked);
+    assert(!(await state()).market.offers[3].locked);
+    const skill=next[2];
+    await p.evaluate(()=>{run.player.money=10;Screens.shop(run,'','growth');});
+    await click('[data-shelf="item-'+skill.id+'"]');await fit('差额');
+    assert(await p.locator('.purchase').isDisabled());
+    assert.match(await p.locator('.purchase').innerText(),new RegExp('还差\\s*'+(skill.price-10)));
+    assert.equal((await state()).player.money,10);
+    await snap('short');
     await p.evaluate(()=>Screens.awakening());
     await fit('觉醒');await snap('hero');
     assert(await p.evaluate(()=>[...document.querySelectorAll('.heroArt canvas')].every(c=>c.width>100)));

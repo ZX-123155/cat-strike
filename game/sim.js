@@ -180,13 +180,38 @@
     s.fields.set(dest, field);
     return field;
   }
+  // 相同路程的岔路优先走人少的一侧。每格只选一次，同伴临时穿过不会引起原地变向。
+  function turn(s,a,here,dest,field) {
+    const old=a.turn;
+    if(old&&old.here===here&&old.dest===dest&&field[old.next]===field[here]-1)return old.next;
+    const m=s.map,need=field[here]-1;
+    let next=here,best=Infinity;
+    for(let i=0;i<4;i++){
+      const dir=s.dirs[(i+a.id)%4],k=here+dir;
+      if(field[k]!==need)continue;
+      const x=k%m.w+.5,y=Math.floor(k/m.w)+.5;
+      let busy=0;
+      for(const b of s.actors){
+        if(b===a||b.dead||b.team!==a.team)continue;
+        const dx=b.x-x,dy=b.y-y;
+        const r=dx*dx+dy*dy;
+        if(r<3)busy+=(3-r);
+        if(b.turn&&b.turn.next===k&&b.turn.here===cell(m,b))busy+=1.5;
+      }
+      if(busy<best){best=busy;next=k;}
+      if(!busy)break;
+    }
+    a.turn={here,dest,next};
+    return next;
+  }
   function walk(s, a, goal, speed) {
     const m = s.map, here = cell(m, a), dest = cell(m, goal);
     let x = goal.x, y = goal.y;
     if (here !== dest) {
       const field = flow(s, dest);
-      let next = here;
-      for (let i = 0; i < 4; i++) {
+      let next=here;
+      if(s.alive[a.team?1:0]>=5)next=turn(s,a,here,dest,field);
+      else for (let i = 0; i < 4; i++) {
         const n = here + s.dirs[(i + a.id) % 4];
         if (field[n] >= 0 && field[n] < field[next]) next = n;
       }
@@ -600,6 +625,7 @@
   function openBattle(s) {
     if (s.timer !== 0 || s.phase !== (s.mode === 'survival' ? 'countdown' : 'buy')) return;
     s.phase = 'fight';
+    s.headBurst=s.headMedal=null;
     s.barriers = null;
     if (s.mode === 'survival') {
       s.wave++;
@@ -890,6 +916,8 @@
       const impact = { x: p.x + ahead * (dx - dy * lateral), y: p.y + ahead * (dy + dx * lateral) };
       if (!visible(s.map, p, impact)) continue;
       hit = { actor: a, zone: zone, ahead }; best = ahead;
+      // 碎光定位使用实际命中点快照，转身或目标死亡后不再跟随敌人。
+      if(zone==='head'){impact.z=z;hit.point=impact;}
     }
     return hit;
   }
@@ -1155,14 +1183,18 @@
     Market.draft(s);
     return true;
   }
-  function credit(s, a, head) {
+  function credit(s, a, head, bullet) {
     const p = s.player;
     p.kills++;
     if (a.dead) {
       milestone('first');
       if (s.mode === 'survival' && (a.kind === 'elite' || a.kind === 'boss')) milestone(a.kind);
     }
-    sound('kill');
+    if(bullet){
+      // 直接击杀和溅射分开记。短炮同一扳机内的击杀反馈在所有弹丸结算后合并。
+      p.lastShot.directKill=true;
+      if(head)p.lastShot.headKills=(p.lastShot.headKills||0)+1;
+    }else sound('kill');
     if (s.mode === 'survival') {
       dropXP(s,a);
       if(a.bossId && Treasures.award(s,a,supportApi)){
@@ -1198,7 +1230,8 @@
     }
     if (s.mode !== 'survival' && attacker.team !== p.team && s.difficulty === 'impossible')
       damage = Math.round(damage * rules.impossible.damage);
-    if (attacker === p && !secondary) { p.hit = .15; sound('hit'); }
+    const bullet=attacker===p&&!secondary&&p.lastShot&&weapons[p.weapon].mag>0;
+    if (attacker === p && !secondary) { p.hit = .15; if(!bullet)sound('hit'); }
     if (attacker === p && a.bell > 0) damage = Math.round(damage * (1 + a.expose));
     if (a === p) {
       p.hurtAngle = angle(p, attacker);
@@ -1274,7 +1307,7 @@
       if(attacker===p&&guarding.has(s))guarding.get(s).boss=a;
       else Bounty.down(s,a,attacker===p);
     }
-    if (attacker === p) credit(s, a,!secondary&&zone==='head'&&!!p.lastShot&&!!weapons[p.weapon].mag);
+    if (attacker === p) credit(s,a,bullet&&zone==='head',bullet);
     if (a === p && s.mode === 'bomb') notice(s, '已阵亡 · 8 倍速观战', 8);
   }
   // 溅射与持续伤害只进入扣血和奖励流程，不再次触发暴击、吸血和异常状态。
@@ -1286,7 +1319,6 @@
     if (p.lastShot) p.lastShot.crit = crit;
     if (crit) p.critFlash = .25;
     strike(s, p, a, damage,false,zone);
-    if(a.dead&&weapons[p.weapon].mag&&p.lastShot)p.lastShot.directKill=true;
     heal(p, (before - a.hp) * stats.leech);
     // 实弹命中才触发遗物，短炮按整枪首个命中目标结算一次。
     if(weapons[p.weapon].mag && (!group || p.lastShot.hits===1)) {
@@ -1469,8 +1501,8 @@
       s.projectiles.splice(i, 1);
     }
   }
-  function resolveHit(s, stats, a, zone, base, boost, group) {
-    const p = s.player;
+  function resolveHit(s, stats, a, zone, base, boost, group, point) {
+    const p = s.player, report=p.lastShot, prior=report.headKills||0;
     if (stats) upgradedHit(s, a, base, stats, boost, group,zone);
     else {
       // 爆破步枪爆头可一击击穿满甲。机枪与其他模式保留各自分区倍率。
@@ -1478,7 +1510,21 @@
       strike(s, p, a, Math.round(direct * (p.team === 2 ? 1 : s.buff)),false,zone);
     }
     if (p.lastShot) p.lastShot.killed = a.dead;
-    if (a.dead && zone === 'head') milestone('head');
+    if(zone==='head'&&point) {
+      const lethal=report.headKills>prior;
+      if(!report.headPoint||lethal)report.headPoint=point;
+      if(lethal)milestone('head');
+    }
+  }
+  function bulletFeedback(s,shot){
+    if(!shot.zone)return;
+    const at=shot.headPoint, kills=shot.headKills||0;
+    if(at){
+      s.headBurst={time:s.time,x:at.x,y:at.y,z:at.z,kills};
+      if(kills)s.headMedal={time:s.time,kills};
+      sound(kills?'headKill':'headHit');
+    }else sound('hit');
+    if(shot.directKill&&!kills)sound('kill');
   }
   function pellets(s, w, stats, cone, firstHit) {
     // 每颗弹丸独立与墙和身体相交。同一枪打在同一敌人身上只触发一轮强化。
@@ -1495,6 +1541,7 @@
       if (!hit) continue;
       const target = hit.actor;
       const group = hits.get(target) || { power: 0, zone: hit.zone, parts: {} };
+      if(hit.point&&!group.point)group.point=hit.point;
       group.power += impactPower(w, hit.zone, dist(p, target));
       group.parts[hit.zone] = (group.parts[hit.zone] || 0) + 1;
       if (group.parts[hit.zone] > group.parts[group.zone]) group.zone = hit.zone;
@@ -1512,7 +1559,7 @@
         if(shot)shot.pending.delete(a);
         if (a.dead) continue;
         if (!report.hits++) { report.zone = group.zone; report.id = a.id; }
-        resolveHit(s, stats, a, group.zone, group.power, report.hits===1 ? boost : 1, hits);
+        resolveHit(s, stats, a, group.zone, group.power, report.hits===1 ? boost : 1, hits, group.point);
         dealt += report.damage;
         absorbed += report.absorbed;
         killed = killed || report.killed;
@@ -1560,8 +1607,9 @@
     if (w.pellets) pellets(s, w, stats, cone, hit);
     else {
       const boost=stats && w.mag ? Rogue.shot(s,hit && hit.actor,hit && hit.zone) : 1;
-      if (hit) resolveHit(s, stats, hit.actor, hit.zone, impactPower(w, hit.zone, dist(p, hit.actor)), boost);
+      if (hit) resolveHit(s, stats, hit.actor, hit.zone, impactPower(w, hit.zone, dist(p, hit.actor)), boost, null, hit.point);
     }
+    if(w.mag)bulletFeedback(s,p.lastShot);
     if (stats) Evolution.fire(s,w.pellets?p.lastShot.hits>0:!!hit,supportApi);
     if (stats && w.mag) Gadgets.fire(s,supportApi);
   }
@@ -1693,6 +1741,7 @@
     let count = 0;
     for (const b of s.actors) if (!b.dead && b.roleTeam === a.team && b.team === a.team) count++;
     a.roleTeam = a.team;
+    a.stepPlan = a.turn = null;
     a.lane = [0, -1, 1, 0][count % 4];
     a.slot = count;
     a.fireIndex = null;
@@ -1779,6 +1828,90 @@
       }
     }
   }
+  // 小队在同一条枪线上时，后排绕到空侧。只观察附近看得见的同伴和他们短时预留的落点。
+  const approachDirs=[0,.54,-.54,1,-1,1.34,-1.34].map(yaw=>({forward:Math.cos(yaw),side:Math.sin(yaw)}));
+  function laneCost(x,y,goal,mates,closing,fire,crowded) {
+    const ux=goal.x-x,uy=goal.y-y,r=Math.max(.25,Math.hypot(ux,uy));
+    const dx=ux/r,dy=uy/r,width=Math.min(1.7,.82+.10*r);
+    let cost=0;
+    // 只避开刚亲眼见过的扫射。枪线沿用目击快照，躲进墙后不会继续读取枪口方向。
+    if(fire&&!closing){
+      const u=x-fire.x,v=y-fire.y,front=u*fire.gun.x+v*fire.gun.y;
+      if(front>0)cost+=2.2*Math.max(0,.58+.17*front-Math.abs(u*fire.gun.y-v*fire.gun.x));
+    }
+    for(const b of mates){
+      const bx=b.x-x,by=b.y-y,near=bx*bx+by*by;
+      if(closing){
+        if(near<.42)cost+=3.5*(.42-near);
+        continue;
+      }
+      if(near<1.44)cost+=2.6*(1.44-near);
+      const front=bx*dx+by*dy;
+      if(front<(crowded?-3:-.25)||front>r||front>4.2)continue;
+      const side=Math.abs(bx*dy-by*dx);
+      if(side<width)cost+=(width-side)*(1.6-.17*(crowded?Math.abs(front):front));
+      if(crowded&&side<.58)cost+=1.5*(.58-side);
+    }
+    return cost;
+  }
+  function planStep(s,a,goal,d,hold) {
+    const closing=d<2.5&&isChaser(a);
+    const plan={x:goal.x,y:goal.y,until:s.aiTime+(closing?.14:.24+(a.id%5)*.025),dx:0,dy:0};
+    if(!visible(s.map,a,goal))return plan;
+    const mates=[];
+    for(const b of s.actors) {
+      if(b===a||b.dead||b.team!==a.team||(a.x-b.x)**2+(a.y-b.y)**2>21||!visible(s.map,a,b))continue;
+      const next=b.stepPlan;
+      mates.push(next&&next.until>s.aiTime&&next.place?next.place:b);
+    }
+    if(!mates.length)return plan;
+    const dx=(goal.x-a.x)/d,dy=(goal.y-a.y)/d;
+    const prefer=a.lane||(a.slot%4===0?1:-1),span=closing?d-.74:Math.min(1.23,d*.67);
+    // 同一出口拥挤时，前排也让出后排的射界。到位的枪手沿切线补空位，避免越挤越靠近目标。
+    const large=s.mode==='survival'&&s.alive[1]>15,crowded=large&&mates.length>4;
+    const fire=a.contact&&a.contact.gun&&s.aiTime-a.contact.time<.45?a.contact:null;
+    const stay=hold?laneCost(a.x,a.y,goal,mates,closing,fire,crowded):Infinity;
+    let best=stay-.12;
+    if(best<=0)return plan;
+    for(const step of approachDirs){
+      if((hold&&step.forward>.3)||(closing&&step.forward<.5))continue;
+      const side=(hold&&large?Math.sign(step.side):step.side)*prefer;
+      const forward=hold&&large?0:step.forward;
+      const x=dx*forward-dy*side,y=dy*forward+dx*side;
+      const end={x:a.x+x*span,y:a.y+y*span};
+      if(!shortPath(s.map,a,end,a.radius)||(mates.length<=(large?2:5)&&!visible(s.map,end,goal)))continue;
+      const cost=laneCost(end.x,end.y,goal,mates,closing,fire,crowded)+(hold?0:1.35*(1-step.forward));
+      if(cost<best){
+        best=cost;
+        plan.dx=x;plan.dy=y;
+        plan.place={x:a.x+x*span*.58,y:a.y+y*span*.58};
+        if(!best)break;
+      }
+    }
+    return plan;
+  }
+  // 不为每个短落脚点新建距离场。前方封闭、拐角没有空间或接近终点时交回原寻路。
+  function spreadStep(s,a,goal,stride,hold=false) {
+    // 生化人类按原有结伴、交叉掩护和撤退逻辑行动，感染者才沿两侧切入。
+    if((s.mode==='bio'&&a.team===0)||s.alive[a.team?1:0]<3||a.kind==='boss')return false;
+    const d=dist(a,goal);
+    if(d<1.02)return false;
+    let plan=a.stepPlan;
+    if(!plan||plan.until<=s.aiTime||plan.hold!==hold||
+        (plan.x-goal.x)**2+(plan.y-goal.y)**2>.9){
+      a.stepPlan=plan=planStep(s,a,goal,d,hold);
+      plan.hold=hold;
+    }
+    if(!plan.place)return false;
+    const x=plan.dx*stride,y=plan.dy*stride;
+    if(!fits(s.map,a.x+x,a.y+y,a.radius)){a.stepPlan=null;return false;}
+    move(s.map,a,x,y);
+    a.a=Math.atan2(y,x);
+    return true;
+  }
+  function isChaser(a) {
+    return a.kind==='runner'||a.kind==='bomber'||a.team===2;
+  }
   function advance(s, a, goal, speed, key) {
     const gap = dist(a, goal);
     if (a.routeKey !== key) {
@@ -1794,7 +1927,8 @@
     // 真正踏进预留通道后才切回终点，避免在拐角前一格掉头挤回中路。
     if (a.waypoint && (gap < 3.5 || cell(s.map, a) === cell(s.map, a.waypoint) ||
         s.aiTime > a.routeUntil)) a.waypoint = null;
-    walk(s, a, a.waypoint || goal, speed);
+    const dest=a.waypoint||goal;
+    if(!spreadStep(s,a,dest,speed))walk(s,a,dest,speed);
   }
   // 报点是短时有效的位置快照。看不见目标时不能继续读取其当前位置。
   function report(s, a, b) {
@@ -2052,6 +2186,8 @@
     a.waypoint = a.routeKey = null;
     a.a = angle(a, p);
     if (d > (bomber ? 1.55 : .86)) {
+      // 自爆兵保持直扑，疾行兵从两侧补位，避免两种近战单位都绕向同一侧。
+      if(!bomber&&spreadStep(s,a,p,speed*dt))return;
       // 直线冲刺只走能容纳整个碰撞体的路。墙角中心射线可见、身体过不去时沿距离场绕行。
       const dx = (p.x - a.x) * speed * dt / d, dy = (p.y - a.y) * speed * dt / d;
       if (fits(s.map, a.x + dx, a.y + dy, a.radius)) move(s.map, a, dx, dy);
@@ -2064,6 +2200,16 @@
     a.cd = 1.05 * ai.interval;
     if (!Engineer.block(s,a,a.damage,supportApi)) strike(s, a, p, a.damage);
   }
+  // 前排先压近，后排错开交火距离。残局随人数减少收紧，射手最远仍要走进开火范围。
+  function standOff(s,a,ai){
+    if(a.kind==='sniper')return 14-ai.push;
+    if(a.kind==='boss')return 1.25-.3*ai.push;
+    const count=s.alive[1],large=Math.min(1,Math.max(0,(count-15)/20));
+    const depth=Math.min(1,Math.max(0,(count-4)/14))*(a.slot*5%7)*(.82+.25*large);
+    if(a.kind==='shield')return 1.25-.3*ai.push+large*depth*.35;
+    if(a.kind==='drone')return 4-ai.push+depth*large*.75;
+    return Math.min(8.5+2*ai.push,3.3-ai.push+depth+large);
+  }
   function soldier(s, a, dt, stats) {
     if (a.jammed>0 && !a.bossId) return;
     if (a.kind === 'bomber' && a.charge > 0) { fuse(s, a, dt); return; }
@@ -2071,8 +2217,7 @@
     if (a.kind === 'medic' && a.cd <= 0 && treat(s, a)) { a.burst = 0; return; }
     const spec = enemies[a.kind];
     const boss = a.kind === 'boss', drone = a.kind === 'drone', sniper = a.kind === 'sniper';
-    const stop = sniper ? 14 - ai.push : drone ? 4 - ai.push :
-      boss || a.kind === 'shield' ? 1.25 - .3 * ai.push : 3.3 - ai.push;
+    const stop=standOff(s,a,ai);
     const pace = Math.max(.3,(a.slow>0 ? 1-stats.slow : 1)*(a.chill ? 1-a.chill.strength : 1));
     const rush = a.kind === 'runner' || a.kind === 'bomber';
     const speed = (rush ? (a.kind === 'runner' ? 3.25 : 2.18) :
@@ -2133,7 +2278,10 @@
     }
     const shifting = a.peek || (ready && (d <= stop + 1.5||strafe) && sidestep(s, a, p, d, speed * (strafe?1.68:1.22), dt));
     if (d > stop && !a.charge && !shifting) advance(s, a, p, speed * dt, direct ? null : p.id);
-    else a.waypoint = null;
+    else {
+      a.waypoint=null;
+      if(!shifting&&!a.charge&&!drone)spreadStep(s,a,p,speed*dt,true);
+    }
     a.a = angle(a, p);
     if (a.shield) {
       // 重盾无法瞬间转身。近身绕后时有短暂窗口，盾兵重新对正后才能射击。
@@ -2478,6 +2626,17 @@
   }
   // 变异体对可见且持续开火的目标交替斜切，保留受击减速。听声追击仍按格心寻路。
   function weave(s,a,t,d,ai,pace){
+    // 出口贴身时沿实见目标收尾。继续对齐格心会让斜角扑击在相邻格之间反复切换。
+    if(d<1.35&&pace&&s.alive[1]>=3){
+      const x=(t.x-a.x)*pace/d,y=(t.y-a.y)*pace/d;
+      if(fits(s.map,a.x+x,a.y+y,a.radius)){
+        a.waypoint=null;
+        move(s.map,a,x,y);
+        a.a=angle(a,t);
+        return true;
+      }
+    }
+    if(!a.waypoint&&d<=8&&spreadStep(s,a,t,pace))return true;
     if(ai.push<0||a.waypoint||d<1.6||d>8||t.reload>0||!pace)return false;
     // 同伴已从正面扑向同一人时，后排沿侧面封住退路；单人遇到扫射才蛇行。
     const split=a.lane && d>2.3 && s.actors.some(b=>b!==a&&!b.dead&&b.team===a.team&&
@@ -2668,19 +2827,24 @@
       for (let j = 0; j < i; j++) {
         const b = list[j];
         if (b.dead) continue;
-        const x = a.x - b.x, y = a.y - b.y, min = a.radius + b.radius + .1;
-        if (x * x + y * y >= min * min) continue;
+        const x=a.x-b.x,y=a.y-b.y,wide=a.radius+b.radius+.39;
+        if(x*x+y*y>=wide*wide)continue;
+        const allied=j&&a.team===b.team&&(s.mode!=='bio'||a.team===2);
+        const min=allied?wide-(isChaser(a)&&isChaser(b)?.24:0):wide-.29;
+        if(x*x+y*y>=min*min)continue;
         const d = Math.hypot(x, y);
         // 两名队员在窄角落交错时限制排斥速度，仍能沿距离场前进。
-        const scale = Math.min(.5, dt * 3.1) * Math.min(.14, min - d) / (d || 1);
+        const scale = Math.min(.5, dt * (allied?5.5:3.1)) * Math.min(allied?.19:.14,min-d) / (d || 1);
         const sx = (d ? x : 1) * scale, sy = y * scale;
-        if (a.kind !== 'bomber' || !a.charge) move(s.map, a, sx, sy);
-        if (j && (b.kind !== 'bomber' || !b.charge)) move(s.map, b, -sx, -sy);
+        if (s.operator!==a.id&&(a.kind!=='bomber'||!a.charge)) move(s.map,a,sx,sy);
+        if (j&&s.operator!==b.id&&(b.kind!=='bomber'||!b.charge)) move(s.map,b,-sx,-sy);
       }
     }
   }
   function tick(s, input, dt) {
     s.time += dt;
+    if(s.headBurst&&s.time-s.headBurst.time>.30)s.headBurst=null;
+    if(s.headMedal&&s.time-s.headMedal.time>.76)s.headMedal=null;
     s.timer = s.timer - dt < 1e-8 ? 0 : s.timer - dt;
     s.noticeTime -= dt;
     while(s.feed&&s.feed.length&&s.radioTime-s.feed[s.feed.length-1].radioAt>=4.5-1e-8)s.feed.pop();

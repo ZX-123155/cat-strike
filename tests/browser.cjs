@@ -1,5 +1,6 @@
 // Browser acceptance tests use real keyboard, mouse and multitouch dispatch. No gameplay state is injected.
 'use strict';
+const {scanAndFire}=require('./play-keys.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -146,22 +147,7 @@ async function shopping(browser) {
   const p=await open(browser,844,390,true,true);
   const tap=q=>p.locator(q).tap();
   await tap('[data-mode=survival]');await tap('[data-value=easy]');await tap('[data-cmd=start]');
-  // A small keyboard player rotates until the reticle has a hit. All shots and rewards go through gameplay.
-  await p.evaluate(()=>{
-    const pressed=new Set();
-    function key(code,want) {
-      if(pressed.has(code)===want) return;
-      if(want) pressed.add(code); else pressed.delete(code);
-      window.dispatchEvent(new KeyboardEvent(want?'keydown':'keyup',{code,bubbles:true}));
-    }
-    function guard() {
-      const s=JSON.parse(render_game_to_text());
-      key('ArrowRight',s.phase==='fight' && !s.target);
-      key('KeyJ',s.phase==='fight' && s.target);
-      if(s.phase==='fight') requestAnimationFrame(guard);
-    }
-    guard();
-  });
+  await scanAndFire(p);
   await p.waitForSelector('[data-good=refresh]',{timeout:42000});
   await p.waitForTimeout(280);
   const arrival=await state(p);
@@ -236,9 +222,9 @@ async function leaderboard(browser) {
   assert.equal((await state(p)).screen,'setup');
   assert.equal((await state(p)).config.difficulty,'hard');
   await tap('[data-cmd=start]');
-  await p.keyboard.down('j');
-  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.kills>0);
-  await p.keyboard.up('j');
+  // 敌人会绕开出生点的正向枪线。用真实转向和射击键取得首杀，再停手等待自然结算。
+  await scanAndFire(p,1);
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.kills>0,null,{timeout:16000});
   await p.waitForSelector('.scoreStrip',{timeout:36000});
   await assertFit(p);await snap(p,'end');
   const points=Number(await p.locator('.scoreStrip b').textContent());

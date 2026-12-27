@@ -283,8 +283,9 @@ function inspect() {
   }
   report.live=integrated;images.live=live.canvas.toDataURL();
   const stop=battle(2);kit(stop,'hmg');
-  Object.assign(stop.actors[0],{x:6.4,y:9.6,kind:'drone'});
-  Object.assign(stop.actors[1],{x:6.75,y:10.7,kind:'runner'});
+  // 超出近敌示警半径，仅比较时停边框。近敌爪印在时停中隐藏的行为由 alert19 单测。
+  Object.assign(stop.actors[0],{x:8.7,y:9.6,kind:'drone'});
+  Object.assign(stop.actors[1],{x:9.0,y:10.7,kind:'runner'});
   const normal=draw(stop);
   stop.freezeAt=stop.time;stop.freeze=3;
   const stopped=draw(stop,4);
@@ -297,11 +298,13 @@ function inspect() {
   ok(frozen>600,'时停缺少边缘提示');report.frozen=frozen;
   stop.time+=.83;
   const later=draw(stop);
-  const targetRegion=frame=>frame.subarray(0,world.width*135);
+  // 只比较目标，避免把解冻时边框淡出或枪身摆动算成敌人移动。
+  const targetRegion=frame=>frame.subarray(10*world.width,135*world.width)
+    .filter((v,i)=>i%world.width>=120&&i%world.width<350);
   const moved=stopped.findIndex((n,i)=>n!==later[i]);
   report.firstMovement=moved<0?null:[moved%world.width,Math.floor(moved/world.width)];
   ok(!diff(targetRegion(stopped),targetRegion(later)),'时停时目标仍在移动 '+report.firstMovement);
-  stop.freeze=0;
+  stop.freeze=0;stop.aiTime+=.83;
   ok(diff(targetRegion(later),targetRegion(draw(stop)))>200,'解冻后目标姿态不变');
   const tiny=battle(1);kit(tiny,'mg');
   Object.assign(tiny.actors[0],{x:4.65,y:10.1,kind:'bomber',charge:.8});

@@ -61,14 +61,15 @@ function inspect() {
     if(index!=null) fps.drawImage(screen,4+index%3*484,4+Math.floor(index/3)*274);
     return read(screen);
   }
-  function battle(id) {
+  function battle(id,aligned=false) {
     const s=Sim.create('bio','dock',5,'attack',321);
     Sim.step(s,{},10);
     const p=s.player;
     ok(!p.team && s.phase==='fight','生化测试需要人类玩家');
     s.map={...s.map,grid:s.map.grid.map(row=>row.slice())};
     s.actors=s.actors.slice(0,3);
-    s.actors.forEach((a,i)=>Object.assign(a,{x:p.x+6+i*.38,y:p.y+[0,-.58,.56][i],
+    // 剑气穿透需要同线来敌，保留正常走位。散开的感染者有机会从弧线两侧躲开。
+    s.actors.forEach((a,i)=>Object.assign(a,{x:p.x+6+i*(aligned?1.1:.38),y:p.y+(aligned?0:[0,-.58,.56][i]),
       kind:i?'zombie':'mother',team:2,cd:20,a:Math.PI,hp:i?1000:2000,maxHp:i?1000:2000,protectedUntil:0}));
     s.units=[p,...s.actors];
     Sim.step(s,{},1/60);
@@ -113,7 +114,7 @@ function inspect() {
   Sim.step(gun,{reload:true},.92);
   ok(p.reload>.4 && diff(idle,draw(gun,4))>2000,'未绘制装填');
 
-  const sword=battle('blade'), base=draw(sword,5);
+  const sword=battle('blade',true), base=draw(sword,5);
   level=0;ok(!diff(base,draw(sword)),'重剑误挂饰');level=8;
   Sim.step(sword,{fire:true,aim:true},.1);
   ok(!sword.player.zoom && sword.projectiles[0].kind==='wave','重剑误开镜或未发剑气');

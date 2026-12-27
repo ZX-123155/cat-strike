@@ -98,7 +98,7 @@ function shop(s, policy, log) {
     }
     assert.ok(p.money >= 0 && p.money <= before);
   }
-  // 三组都不领免费天赋或弹头，保持只比较军需与两种强化优先级。
+  // 三组均不购买天赋或弹头，保持只比较军需与两种强化优先级。
   // 共用首波手枪。机枪和狙击枪先攒金币，买到前用手枪过渡。
   const primary = log.weapon;
   if (!p.owned.includes(primary)) buy(primary);
@@ -201,20 +201,25 @@ function run(seed, map, difficulty, policy, weapon) {
   Sim.onSound = id => {
     if (s.wave <= 1 || s.player.weapon !== weapon) return;
     if (id === weapon) { log.shots++; hitReported=false; }
-    if (id === 'hit' && !hitReported && s.player.lastShot && s.player.lastShot.weapon===weapon) {
+    if (['hit','headHit','headKill'].includes(id) && !hitReported && s.player.lastShot && s.player.lastShot.weapon===weapon) {
       log.hits++; hitReported=true;
     }
   };
   if (trace) log.history = [];
   let tick = 0, cleared = 0, waveStart = 0, searching = 0, unseen = 0;
   while (s.phase !== 'end' && cleared < horizon) {
+    // 触碰经验球后必须领取奖励才能继续计时。三组均选第一张，避免对照停在弹窗。
+    if (s.xp.choices.length) {
+      assert.ok(Sim.claim(s, s.xp.choices[0].id));
+      continue;
+    }
     if (s.phase === 'buy') {
       cleared = s.wave;
       assert.equal(s.timer, 0);
       assert.ok(Object.values(s.player.debuffs).every(t => t === 0), '过关后残留异常状态');
       assert.equal(Market.items(s).length, 6);
       if (cleared === 1) {
-        assert.equal(s.player.money, Sim.gold(difficulty,300)+s.actors.length*Sim.gold(difficulty,200));
+        assert.equal(s.player.money, Sim.gold(difficulty,300)+s.actors.length*Sim.gold(difficulty,200)+s.headGold);
         log.firstClearSec = fixed(s.time);
         log.firstClearHp = s.player.hp;
       }

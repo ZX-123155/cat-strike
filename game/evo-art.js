@@ -269,7 +269,7 @@
     b(ink,x-n+3,y-n+3,n*2-5,n*2-5,round((n-3)*.5));
   }
   const mounts={pistol:[15,7],sheriff:[9,6],shorty:[8,7],frenzy:[16,6],smg:[21,7],
-    knife:[9,15],rifle:[11,8],mg:[18,7],hmg:[18,7],sniper:[21,7],rocket:[11,9]};
+    knife:[9,15],rifle:[21,6],mg:[18,7],hmg:[18,7],sniper:[6,6],rocket:[7,7]};
   function ionIcon(d,id,c) {
     const {r,b,l,p}=d;
     d.ctx.drawImage(Art.icon(id),0,0);
@@ -961,19 +961,15 @@
 
   // 一阶沿用原枪画面。坐标是原枪的后照门中心、开镜高度和固定座的横向距离。
   const sockets={
-    pistol:[185,104,94,15],sheriff:[182,104,98,22],shorty:[184,106,99,29],
-    frenzy:[190,105,96,16],smg:[199,109,99,19],rifle:[201,96,98,18],
-    mg:[201,96,98,18],hmg:[186,97,91,19],sniper:[201,87,90,19],rocket:[199,96,95,18]
+    pistol:[185,106,102,18],sheriff:[186,106,101,21],shorty:[185,108,102,29],
+    frenzy:[191,106,100,18],smg:[199,111,107,22],rifle:[207,107,102,16],
+    mg:[202,105,100,19],hmg:[205,105,100,20],sniper:[197,95,99,21],rocket:[201,95,96,18]
   };
-  function fitted(d,id,q,n,c) {
+  function fitted(d,id,q,n,c,released) {
     const {a}=q,{r,b,l,p,ctx}=d;
-    const [x,y,z,gap]=sockets[id],drop=round(8*a);
-    // 基础武器返回一张可复用的 135 行画布。枪托下沿多留十行，后坐时不会露出空隙。
-    const base=Art.weapon(id,0,0,a,n);
-    ctx.drawImage(base,0,drop);
-    ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(base,0,134,240,1,0,135+drop,240,10);
-    const u=round(120+(x-120)*(1-a)),v=round(y+(z-y)*a)+round(6*a)+drop;
+    const [x,y,z,gap]=sockets[id];
+    Art.drawFitted(ctx,id,a,n,released);
+    const u=round(120+(x-120)*(1-a)),v=round(y+(z-y)*a)+round(6*a);
     const t=u+gap;
     b(ink,t-10,v-7,17,14,3);r(c.shade,t-8,v-5,12,10);
     r(c.face,t-8,v-5,12,4);r(c.edge,t-7,v-5,8);r(steel,t-7,v+2,8,2);
@@ -1665,14 +1661,14 @@
   function classic(id,route,stage) {
     return stage===3&&route===0&&id!=='rocket';
   }
-  function layer(id,q,n,f,route,stage) {
-    const key=id+route+stage+'/'+(q?q.a:f)+'/'+n;
+  function layer(id,q,n,f,route,stage,released) {
+    const key=id+route+stage+'/'+(q?q.a:f)+'/'+n+(released?'/free':'');
     if(layers.has(key))return layers.get(key).canvas;
     const d=take(layers,key,48,240,145),c=kits[id][route];
     if(id==='knife'){
       if(classic(id,route,stage))moon(d,f);
       else slash(d,f,c,stage);
-    }else if(stage===1)fitted(d,id,q,n,c);
+    }else if(stage===1)fitted(d,id,q,n,c,released);
     else{
       if(!classic(id,route,stage))skeleton(d,id,q,c);
       if(stage===2)prototype(d,id,q,n,c);
@@ -1816,7 +1812,7 @@
   // 开镜时从枪管两侧向外展开，中间留给准星。每种能源有独立的喷射轮廓。
   function burst(id,q,x,y,n,c,stage) {
     const {p,r,l,b,glint}=out;
-    if(id==='shorty')x+=n>0?9:-9;
+    if(id==='shorty'&&stage!==1)x+=n>0?9:-9;
     const heavy=id==='rocket'||id==='hmg'||id==='sniper',size=8+stage*2+(heavy?5:0);
     const center=q.a>=.25;
     for(const k of [-1,1]){
@@ -1864,12 +1860,16 @@
     const n=phase>.72?filled:phase>.26?0:now;
     // 移枪靠近中线时先下压两格，让枪口和两侧装甲从准星下方经过。
     const dx=round(kick*4*(1-a)+load*10);
-    const dy=round(-kick*(q.kick*(1-a)+3*a)+load*22+2*Math.sin(Math.PI*a));
+    const dy=stage===1?round(-kick*6+load*22):round(-kick*(q.kick*(1-a)+3*a)+load*22+2*Math.sin(Math.PI*a));
     if(kick>.42&&!phase){
-      if(classic(id,route,stage))muzzle(id,q.x+dx,q.y+dy,now,a);
+      if(stage===1){
+        // 一阶复用基础枪的瞄准姿势，出焰点也跟随基础枪，双管按消耗的弹位切换。
+        const tip=Art.muzzlePoint(id,a,dx,dy+round(a*6),now);
+        burst(id,q,tip.x,tip.y,now,kits[id][route],stage);
+      }else if(classic(id,route,stage))muzzle(id,q.x+dx,q.y+dy,now,a);
       else burst(id,q,q.x+dx,q.y+dy,now,kits[id][route],stage);
     }
-    ctx.drawImage(layer(id,q,n,0,route,stage),dx,dy);
+    ctx.drawImage(layer(id,q,n,0,route,stage,stage===1&&load>.15),dx,dy);
     if(load>.15)refill(id,phase,load,phase<.24?0:filled,route,stage);
     return out.canvas;
   }

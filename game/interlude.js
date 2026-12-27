@@ -62,7 +62,7 @@
     pair(rust,41,58,3,4);pair(white,41,57,3,2);
   }
 
-  function badge(stage) {
+  function badge(stage,head) {
     const {g,pair}=layer(stage,'wc-badge');
     for(let row=0;row<3;row++) {
       const x=76+row*7,y=16+row*9,w=38-row*7;
@@ -74,7 +74,7 @@
       pair('#7fa2ca',x+9,y+9,w-9,1);
     }
     pair(ink,101,15,12,28);pair(orange,103,17,9,23);pair(light,103,18,3,17);
-    g.drawImage(Art.icon('survival'),108,0,48,48);
+    g.drawImage(Art.icon(head?'headMedal':'survival'),108,0,48,48);
   }
 
   function glints(stage) {
@@ -103,7 +103,9 @@
     node.setAttribute('aria-live','polite');
     root.classList.add('wave-cleared');
     const stage=child(node,'div','wc-stage');
-    ribbons(stage);badge(stage);glints(stage);
+    // 最后一击和清场同一帧，改用爆头章收尾，保持原过渡时长和金币显示。
+    const head=s.headMedal&&Math.abs(s.headMedal.time-s.time)<1e-6;
+    ribbons(stage);badge(stage,head);glints(stage);
     const title=child(stage,'div','wc-title');
     title.textContent=s.nuked?'清图 · '+s.nuked+' 击败':'守住第 '+s.wave+' 波';
     const reward=child(stage,'div','wc-reward');

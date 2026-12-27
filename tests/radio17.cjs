@@ -34,7 +34,8 @@ function configure(){
       const a=target(rivals[2],6.1,100);
       Object.assign(friends[0],{x:5.1,y:5.5,hp:1,armor:0});
       a.cd=0;
-      for(let i=0;i<90&&!s.feed.length;i++)fire();
+      // 允许绕开横向枪线再反击，先用真实交火产生一条敌方播报。
+      for(let i=0;i<180&&!s.feed.length;i++)fire();
       requireState(s.feed.length===1&&!s.feed[0].ally,'敌方反击');
       a.cd=35;Object.assign(a,seats[8]);
       for(let i=0;i<2;i++){

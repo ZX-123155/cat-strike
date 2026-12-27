@@ -356,7 +356,7 @@
     }
   }
   const muzzleOffset=[-.29,.38,.44,.38,0,-.38,-.44,-.38];
-  let tracerBudget;
+  let tracerBudget,centerBar;
   function tracer(s,a,v,viewer,x,y) {
     const shot=a.tracer;
     // 跨波、跨局后实体编号仍然递增，与本轮单位数组的序号分开处理。
@@ -465,6 +465,8 @@
       }
       if (side >= 12) {
         const w = clamp(Math.round(side * .6), 10, 54);
+        // 只记录实际可见且横跨中央的血条。按从远到近的顺序保留最前一条。
+        if(first<=mid+9&&x>=mid-9&&Math.abs(v.x-mid)<=w*.5+9)centerBar=y;
         rect(v.x - w / 2 - 1, y - 1, w + 2, 4, '#122038');
         rect(v.x - w / 2, y, w * a.hp / a.maxHp, 2, accent);
         if (guards) rect(v.x - w / 2, y + 3, w * a.shield / 95, 1, '#75c7ff');
@@ -669,7 +671,7 @@
     const age=orb.age||0, amount=orb.amount||0, phase=age*4+orb.x*.73+orb.y;
     const [rim,edge,light,glow]=orbStyle(orb);
     const rise=.15+.026*Math.sin(phase)+.24*Math.max(0,1-age*2.1)*Math.abs(Math.sin(9*age));
-    const r=clamp(Math.round(v.scale*(.086+Math.min(.04,amount*.0012))),3,14);
+    const r=clamp(Math.round(v.scale*(.086+Math.min(.04,amount*.0012))*.7),2,10);
     const x=v.x,y=Math.round(v.y-rise*v.scale);
     if(y-r*2>H||v.y<0||!clipFX(v,r*2+3))return;
     rect(x-r,v.y-1,r*2,Math.max(1,r*.33),'#07553564');
@@ -681,7 +683,10 @@
       if(u>1&&Math.abs(i)<r)rect(x-u+1,y+i,u*2-1,1,i>r*.21?edge:light);
     }
     const n=Math.max(1,Math.round(r*.24));
-    rect(x-n*2,y-n,n*2,n*2,light);rect(x-n*2,y-n*2,n*2,n,'#ffffff');
+    if(r===2)rect(x-1,y-1,1,1,'#ffffff');
+    else {
+      rect(x-n*2,y-n,n*2,n*2,light);rect(x-n*2,y-n*2,n*2,n,'#ffffff');
+    }
     if(r>4) {
       rect(x+n,y+n,n,n,light);
       const angle=phase*.8;
@@ -746,6 +751,108 @@
     }
   }
   const still=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)');
+  // 0 为前方，顺时针八个扇区。每个扇区只报最高危险等级，不显示人数和精确位置。
+  const signals=new Uint8Array(8), lastSector=new WeakMap();
+  const footRange=4.5, gunRange=8, clearRange=5, urgentRange=2.5;
+  function alerts(s) {
+    const p=s.player;
+    signals.fill(0);
+    if(p.dead||p.hp<=0||s.phase!=='fight'||s.countdown||s.freeze>0||Sim.frozen(s))return signals;
+    for(const a of s.actors) {
+      if(a.dead||a.hp<=0||a.team===p.team)continue;
+      const x=a.x-p.x,y=a.y-p.y,d=x*x+y*y;
+      if(d>gunRange*gunRange||!d)continue;
+      // 短点射之间保留枪声。隔墙只听脚步和枪声，爪击、挥刀、自爆引信与蓄力均不算枪声。
+      const since=s.aiTime-a.firedAt;
+      const shot=a.team!==2&&a.kind!=='runner'&&a.kind!=='bomber'&&!a.bossId&&
+        (a.shot>0||(since>=0&&since<.28));
+      if(!shot&&!(a.moving>.1&&d<=footRange*footRange)&&
+          !(d<=clearRange*clearRange&&Sim.visible(s.map,p,a)))continue;
+      // 临界角留约三度余量，压住左右横移时在两区之间的反复跳动。
+      const angle=(Math.atan2(y,x)-p.a)*8/tau,prev=lastSector.get(a);
+      let i=Math.round(angle)&7;
+      if(prev!==undefined&&Math.abs(angle-prev-8*Math.round((angle-prev)/8))<.57)i=prev;
+      lastSector.set(a,i);
+      signals[i]=Math.max(signals[i],d<=urgentRange*urgentRange?2:1);
+    }
+    return signals;
+  }
+  const pawTiles=[],pawInk='#271b3c',pawGold='#ffd239',pawCream='#fff4ad';
+  // 方向箭头只旋转整直角，斜向另画阶梯轮廓。爪垫始终正立，小屏也能看清三个脚趾。
+  function pawTile(i,level) {
+    const key=i+8*(level-1);
+    if(pawTiles[key])return pawTiles[key];
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=35;
+    const g=tile.getContext('2d');
+    g.translate(17,17);g.save();g.rotate((i>>1)*Math.PI/2);
+    for(let k=0;k<level;k++) {
+      for(let pass=0;pass<3;pass++) {
+        g.fillStyle=pass===0?pawInk:pass===1?'#ff8a21':k?pawCream:pawGold;
+        const r=pass===0?2:1;
+        for(let j=-7;j<=7;j++) {
+          const a=Math.abs(j);
+          const x=(i&1)?8+3*k+Math.min(j,0)-Math.floor(a/4):j;
+          const y=(i&1)?-8-3*k+Math.max(j,0)+Math.floor(a/4):-10-5*k+Math.floor(a/2);
+          g.fillRect(x-r,y-r,2*r+1,2*r+(pass===2?0:1));
+        }
+      }
+    }
+    g.restore();
+    const colors=[null,pawInk,'#ff9026',pawGold,pawCream];
+    const paw=['00001110000','01114341110','14313331431','13312121331','12211111221',
+      '01114441110','00143333100','01333333310','01232223210','00111011100'];
+    for(let y=0;y<paw.length;y++)for(let x=0;x<paw[y].length;x++){
+      const color=colors[paw[y][x]];
+      if(color){g.fillStyle=color;g.fillRect(x-5,y-5,1,1);}
+    }
+    return (pawTiles[key]=tile);
+  }
+  function alertHUD(s) {
+    const levels=alerts(s);
+    if(!levels.some(Boolean))return;
+    const size=H>=250?35:27,half=(size-1)/2;
+    // 按键、正中换弹提示和首领警告之间留出空隙。后侧两角内收，避开斜伸出的枪口。
+    const boss=s.bosses&&s.bosses.owner!==null;
+    const busy=s.pickup&&(s.notice||s.player.reload||boss);
+    const front=busy ? .117 : boss||s.pickup ? .221 : .282;
+    const back=s.action||s.canHero ? .12 : medalActive(s) ? .095 : .223;
+    const span=Math.min(W,H);
+    const pulse=still&&still.matches?1:.91+.09*Math.cos(tau*s.time*1.55);
+    c.save();
+    for(let i=0;i<8;i++) {
+      if(!levels[i])continue;
+      const a=i*tau/8;
+      const x=mid+Math.round(Math.sin(a)*span*(i===3||i===5 ? .198 : .306));
+      let y=sight-Math.round(Math.cos(a)*H*(i===0?front:i===4?back:.244));
+      if(i===0) {
+        const tip=Math.ceil((levels[i]===2?17:12)*size/35);
+        if(centerBar>=y-tip-4&&centerBar<=y+6) {
+          y=centerBar-8-tip>=H*.145||busy ? centerBar-8 : centerBar+tip+4;
+        }
+      }
+      c.globalAlpha=levels[i]===2?pulse:1;
+      c.drawImage(pawTile(i,levels[i]),x-half,y-half,size,size);
+    }
+    c.restore();
+  }
+  // 雷达原有全图点位和视野扇形保持不动。独立边框与准星使用相同的相对方向。
+  function alertRim(ctx,s) {
+    const levels=alerts(s);
+    if(!levels.some(Boolean))return;
+    ctx.setTransform(1,0,0,1,80,80);
+    for(let i=0;i<8;i++) {
+      if(i&&!(i&1))ctx.rotate(Math.PI/2);
+      if(!levels[i])continue;
+      const h=levels[i]===2?6:3;
+      ctx.fillStyle=pawInk;
+      ctx.fillRect(i&1?61:-14,-80,i&1?19:28,h+2);
+      if(i&1)ctx.fillRect(78-h,-80,h+2,19);
+      ctx.fillStyle=pawGold;
+      ctx.fillRect(i&1?63:-12,-80,i&1?17:24,h);
+      if(i&1)ctx.fillRect(80-h,-80,h,17);
+    }
+  }
   let dangerMask;
   function dangerEdges(s) {
     const p=s.player, fraction=p.hp/p.maxHp;
@@ -1587,6 +1694,106 @@
     }
     c.restore();
   }
+  // 实弹在头部击出短促的金属碎光。取结算瞬间的坐标投影，碰到遮挡或转到身后时立即收起。
+  const headRays=Array.from({length:12},(_,i)=>{
+    const a=i*tau/12+.22;
+    return {dx:Math.cos(a),dy:Math.sin(a),reach:[1,.67,.81,.58][i%4]};
+  });
+  const headCorners=[[1,0],[0,1],[-1,0],[0,-1]];
+  function headBurst(s) {
+    const q=s.headBurst;
+    if(!q||s.player.dead||(s.phase!=='fight'&&s.phase!=='between'))return;
+    const kill=q.kills>0,age=s.time-q.time,life=kill ? .30 : .175;
+    if(age<0||age>=life)return;
+    const v=project(q.x,q.y,q.z);
+    if(!v||v.x<0||v.x>=W||v.d>depth[v.x]+.03||v.y<0||v.y>=H)return;
+    const flat=still&&still.matches;
+    const t=flat ? .41 : age/life,power=1-(1-t)*(1-t);
+    const scale=H/270,max=kill?39:25;
+    c.save();
+    c.globalAlpha=flat ? .92 : Math.min(1,(1-t)*2.6);
+    const dot=(x,y,size,color)=>{
+      x=Math.round(x);y=Math.round(y);
+      if(x<0||x>=W||depth[x]+.035<v.d||(x<mid+5&&x+size>mid-5&&y<sight+5&&y+size>sight-5))return;
+      rect(x,y,size,size,color);
+    };
+    // 四枚破开的菱角先闪在落点外沿，再淡出。留出正中的瞄准点和原有命中叉。
+    const rim=Math.max(8,Math.round((11+power*(kill?9:5))*scale));
+    for(const [nx,ny] of headCorners){
+      const half=Math.max(2,Math.round((kill?5:4)*scale*(1-.48*t)));
+      for(let j=-half;j<=half;j++){
+        const a=rim-Math.abs(j);
+        const x=v.x+nx*a-ny*j,y=v.y+ny*a+nx*j;
+        dot(x-1,y-1,3,'#57233a');
+      }
+      for(let j=-half+1;j<half;j++){
+        const a=rim-Math.abs(j),x=v.x+nx*a-ny*j,y=v.y+ny*a+nx*j;
+        dot(x-1,y-1,2,kill?'#ff6334':'#ff9b1c');
+        dot(x,y,1,'#fff4a7');
+      }
+    }
+    for(let i=0;i<headRays.length;i++){
+      if((flat&&i%2)||(!kill&&i%3===1))continue;
+      const {dx,dy,reach}=headRays[i];
+      const r=(8+max*power*reach)*scale;
+      const n=Math.round((flat?3:kill?11:7)*reach*(1-.77*t)*scale);
+      const y0=v.y+(flat?0:(t*t*11-6*t)*scale);
+      const edge=kill?'#ed4b29':'#e49920';
+      for(let j=0;j<=n;j++){
+        const x=v.x+(r-j)*dx,y=y0+(r-j)*dy;
+        if(!j||j===n)dot(x-1,y-1,3,'#57223a');
+        else if(!flat&&H>=225&&j<n*.7)dot(x-1,y-1,3,kill?'#ff5631':'#f48514');
+        dot(x,y,2,j>n*.65?edge:'#ffbd26');
+        dot(x,y,1,j>n*.5?'#ffec58':'#ffffdf');
+      }
+      if(!flat&&kill&&i%2===0&&t<.85){
+        const x=v.x+dx*(r+7*scale),y=y0+dy*(r+9*scale);
+        dot(x-1,y,3,'#b53033');dot(x,y-1,2,'#ffce45');dot(x,y,1,'#fffde8');
+      }
+    }
+    c.restore();
+  }
+  function medalActive(s){
+    return s.headMedal&&s.time-s.headMedal.time<.76&&(s.phase==='fight'||s.phase==='between');
+  }
+  // 下方的猫耳勋章独立于上一发子弹，连射下一枪时不会立刻消失。
+  function headMedal(s) {
+    if(!medalActive(s))return;
+    const m=s.headMedal,t=s.time-m.time,flat=still&&still.matches;
+    const lift=flat?0:Math.round(3*Math.max(0,1-t/.10)),k=H/270;
+    const x=mid-(s.canHero||s.action?Math.round(H*.315):0),y=Math.round(H*.713)+lift;
+    const size=Math.max(22,Math.round((flat?32:32+4*Math.sin(Math.PI*clamp(t/.17,0,1)))*k));
+    const reach=Math.round((flat?33:20+13*clamp(t/.09,0,1))*k);
+    const pair=(color,a,b,w,h)=>{
+      const left=Math.round(a),top=Math.round(b),wide=Math.max(1,Math.round(w)),high=Math.max(1,Math.round(h));
+      rect(x-left,y+top,wide,high,color);rect(x+left-wide,y+top,wide,high,color);
+    };
+    c.save();
+    c.globalAlpha=flat?1:clamp((.76-t)/.17,0,1);
+    // 两道金翼从勋章下展开，短炮命中多颗时也只画一枚。
+    for(let i=0;i<2;i++){
+      for(let j=0;j<6;j++) {
+        const a=reach-(i*5+j*1.2)*k,b=(i*7+j-7)*k;
+        pair('#191d39',a,b,a-6*k,2*k);
+        if(j>0&&j<5)pair(j<2?'#fffbd5':j<4?'#ffcd32':'#ef6126',a-2*k,b,a-9*k,k);
+      }
+    }
+    if(!flat&&t<.31){
+      const gap=reach+Math.round(15*k*t/.31);
+      pair('#ffaf30',gap,-2*k,3*k,3*k);pair('#fffad0',gap+3*k,-k,6*k,k);
+      pair('#fff87a',gap-8*k,-10*k,2*k,2*k);
+    }
+    c.drawImage(Art.icon('headMedal'),x-Math.floor(size/2),y-Math.floor(size/2),size,size);
+    const label=m.kills>1?'爆头 ×'+m.kills:'爆头',font=H<210?10:12;
+    c.font=font+'px Fusion, sans-serif';c.textAlign='center';c.textBaseline='middle';
+    const w=Math.ceil(c.measureText(label).width*.5)+5,ty=y+Math.round(size*.40);
+    rect(x-w-2,ty-2,w*2+4,font+2,'#151831');
+    rect(x-w,ty-3,w*2,font+4,'#151831');
+    rect(x-w,ty-2,w*2,font+1,'#ac2440');
+    rect(x-w,ty+font,w*2,1,'#ffbf34');
+    c.fillStyle='#fffce6';c.fillText(label,x,ty+Math.floor(font*.46));
+    c.restore();
+  }
   function readHit(s,aim) {
     const p=s.player, last=p.lastShot;
     if (!last || (last.weapon!==p.weapon && last.weapon!=='rocket') || s.phase!=='fight') return;
@@ -1652,6 +1859,9 @@
       rect(mid,sight-radius,1,2*radius,'#091933');
       for (let n=-4; n<=4; n++) {rect(mid + n*15,sight-3,1,7,'#091933'); rect(mid-3,sight+n*15,7,1,'#091933');}
     }
+    // 先画近敌，再画准星、弹着和受击弧。跳跃散布变宽或近身重叠也由瞄准反馈优先。
+    headMedal(s);
+    alertHUD(s);
     const landing = p.weapon === 'launcher' && Sim.launchAim(s);
     const target = landing ? landing.actor : Sim.target && Sim.target(s);
     const color = target ? '#ffdf35' : '#fffef0';
@@ -1732,7 +1942,7 @@
     scene(s.map,viewer,zoom,s.mode,s);
     const effects=s.mode==='survival'&&s.effects?visibleEffects(s.effects):null;
     const queue = [], far = [], buying=hasGates(s);
-    tracerBudget=4;
+    tracerBudget=4;centerBar=-H;
     for (const a of s.actors) {
       if (a.dead || a === viewer) continue;
       const v = project(a.x,a.y,0);
@@ -1799,6 +2009,7 @@
     }
     bursts(s);
     if (s.mode === 'bomb') beacons(s);
+    headBurst(s);
     if (!p.dead) gunAndSight(s,zoom>1,moving);
     dangerEdges(s);
     if (s.freeze>0) frozenEdges(s.freeze);
@@ -1848,6 +2059,7 @@
     ctx.translate(p.x*k, p.y*k); ctx.rotate(p.a);
     ctx.fillStyle = '#fff08349'; ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(28,-20);ctx.lineTo(28,20);ctx.fill();
     ctx.fillStyle = '#fff6b4'; ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-6,-6);ctx.lineTo(-4,0);ctx.lineTo(-6,6);ctx.fill();
+    alertRim(ctx,s);
   }
   window.View = {preview:preview, draw:draw, map:map, direction:direction};
 }());

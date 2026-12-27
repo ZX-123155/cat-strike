@@ -1,6 +1,7 @@
 // 用真实按键达成首杀。小工具存档使用按键名分隔的本机替身，所有外网请求都会失败。
 'use strict';
 const {chromium}=require('playwright-core');
+const {scanAndFire}=require('./play-keys.cjs');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 const fs=require('node:fs');
@@ -54,9 +55,8 @@ async function firstUnlock(browser){
   await click('[data-mode=survival]');await click('[data-value=easy]');
   await snap(p,'survival-maps');
   await click('[data-cmd=start]');
-  await p.keyboard.down('j');
-  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.kills>=1);
-  await p.keyboard.up('j');
+  await scanAndFire(p,1);
+  await p.waitForFunction(()=>JSON.parse(render_game_to_text()).player.kills>=1,null,{timeout:16000});
   await p.waitForSelector('#rewardToast canvas');await p.waitForTimeout(240);
   assert.match(await p.locator('#rewardToast').innerText(),/青铜挂饰已佩戴/);
   assert.equal((await state(p)).achievements.equipped,1);

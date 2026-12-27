@@ -141,7 +141,10 @@ async function battle(p,id,mobile){
     await p.waitForFunction(stage=>{
       const text=document.getElementById('objective').textContent;
       const a=s15.actors.find(a=>a.bossId),alert=document.getElementById('bossAlert');
-      const tip=Bosses.defs[a.bossId];
+      const tip=Bosses.defs[a.bossId],g=Bosses.guard(s15,a),ward=document.getElementById('bossWard');
+      // 预警转为实际攻击时，名称、血量和技能说明可能完全不变。等待护盾和蓄力倒数也更新。
+      if(stage===4&&a.charge<=0&&/\d\.\ds/.test(alert.textContent))return false;
+      if(g?(!ward||ward.classList.contains('active')!==g.active):ward)return false;
       return text.includes(a.stage===1?'一阶段':'二阶段')&&text.includes(a.hp+' / '+a.maxHp)&&
         !alert.hidden&&alert.textContent.includes(stage===2?tip.second:tip.skill)&&
         (stage===2||alert.textContent.includes(tip.tip));
