@@ -15,7 +15,6 @@
 .stockCard footer>span{color:var(--accent);font-size:29rem;line-height:1;white-space:nowrap}
 .stockCard .take{flex:0 0 175rem;margin:0;--sz:3rem;font-size:31rem;line-height:1;height:57rem;padding-bottom:4rem}
 .stockCard .take canvas{width:33rem;height:33rem;margin-right:6rem}
-.stockCard .take.free{--face:#08756b;--light:#3cb69b;--edge:#06515d}
 .stockCard .take:disabled{--face:#c6d8e5;--light:#e7f4fa;--edge:#8faec3;--deep:#345275;--outline:#365476;color:#335170;opacity:1}
 .stockCard.sold{--paper:#d8e6ec;--rim:#93adbf;--panel:#c1d7e0;--accent:#536f8c}
 .stockCard.sold .stockArt{filter:saturate(.45)}

@@ -29,7 +29,7 @@
     return '<div class="shelves rogueTabs">'+Object.keys(names).map(k=>tab(k,names[k],main===k)).join('')+opt+'</div>';
   }
   function price(item){
-    return item.sold?'已购入':item.price?coin+item.price:'免费学';
+    return item.sold?'已购入':coin+item.price;
   }
   function label(o){
     if(o.kind==='special')return !o.cap?'扳手':o.cap===1?'唯一':'Lv.'+(o.level+1);
@@ -44,8 +44,8 @@
       '<button data-shelf="item-'+o.id+'" class="inspect" aria-label="查看'+o.name+'详情">'+
       '<span class="stockArt">'+icon(o.icon)+'</span><span class="stockName"><b>'+o.name+'</b><em>'+label(o)+'</em></span>'+
       '<small>'+o.desc+'</small></button><footer>'+pin+'<span>'+(hint?'配方'+typeNames[o.kind]:typeNames[o.kind])+'</span>'+
-      '<button class="chip take'+(o.price?' gold':' free')+'" data-good="'+o.id+'"'+locked(o.disabled)+
-      ' aria-label="'+(o.sold?'已购入':o.price?'购买':'免费学习')+o.name+'">'+price(o)+'</button></footer></article>';
+      '<button class="chip take gold" data-good="'+o.id+'"'+locked(o.disabled)+
+      ' aria-label="'+(o.sold?'已购入':'购买')+o.name+(o.sold?'':' '+o.price+'金币')+'">'+price(o)+'</button></footer></article>';
   }
   function market(s){
     const recipe=Evolution.recipe(s,s.market.tracked);
@@ -191,7 +191,7 @@
     }
     if(shop)action=(offer.sold?'':'<button class="chip pinDetail" data-pin="'+id+'" aria-pressed="'+offer.locked+'">'+(offer.locked?'解除锁定':'锁定本格')+'</button>')+
       '<button class="chip gold purchase" data-good="'+id+'"'+locked(offer.disabled)+'>'+
-      (offer.sold?'已购入':offer.disabled?'暂不可购':offer.price?'购买 '+price(offer):price(offer))+'</button>';
+      (offer.sold?'已购入':offer.disabled?(s.player.money<offer.price?'还差 '+coin+(offer.price-s.player.money):'暂不可购'):'购买 '+price(offer))+'</button>';
     const study='<button type="button" class="readItem" data-read="'+id+'" aria-expanded="false">'+
       '<span>'+subtitle+' · </span><i>放大</i></button>';
     const levels=kind==='skill'||kind==='round'?'<span class="readLevels">'+[1,2,3].map(n=>
@@ -204,7 +204,7 @@
     const data=chosen.kind==='growth'?chosen:collection(s,chosen.kind).find(a=>a.id===chosen.id);
     const cards=list.map(o=>mini(o,'item-'+o.id,price(o),o===chosen)).join('');
     return {body:'<div class="shopBench inspection"><div class="toolGrid">'+cards+'</div>'+panel(s,data,chosen.kind,chosen)+'</div>',
-      note:'本批六件 · 点击左侧查看详情 · 在商店整批刷新'};
+      note:'本批六件 · 未锁商品下波换新 · 锁定保留原价'};
   }
   function evolve(s,page){
     const m=s.market,book=Evolution.paths,ids=Object.keys(book);

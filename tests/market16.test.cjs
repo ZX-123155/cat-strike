@@ -31,7 +31,7 @@ test('单批六格只允许买在架项目，拒绝跨页、伪造、空钱包�
   assert.equal(new Set(line(s)).size,6);
   assert.equal(m.tracked,'pistol');
   assert.equal(list.filter(o=>o.focus).length,2);
-  assert.equal(list.filter(o=>o.price===0).length,1);
+  assert(list.every(o=>o.price>0));
   const bad=[Object.keys(s.eng.levels),Object.keys(s.growth.levels),Object.keys(R.skill),Object.keys(R.round),D.ids]
     .map(pool=>pool.find(id=>!line(s).includes(id)));
   p.money=100000;
@@ -40,7 +40,7 @@ test('单批六格只允许买在架项目，拒绝跨页、伪造、空钱包�
   for(const id of [...bad,'__proto__','constructor','evo:pistol','learn:triple','learn:ice','track:bad','equip:triple',{},null,0])S.buy(s,id);
   assert.equal(before,snapshot());
   for(const item of list)buy(s,item.id);
-  assert.deepEqual(m.free,{skill:0,round:0});
+  assert.equal(m.free,undefined);
   assert(M.items(s).every(o=>o.disabled));
   assert.equal(line(s).length,6);
   assert.equal(m.offers.filter(o=>o.sold).length,6);
@@ -83,7 +83,7 @@ test('库存独立随机流，切换追踪不改现货，下一批补缺，缺�
   assert.equal(other.market.rng===s.market.rng,false);
   assert.equal(other.market.offers.filter(o=>o.sold).length,0);
 });
-test('所有有上限的商品满级，四把可叠加扳手和两件补给仍能组成六格',()=>{
+test('所有有限商品满级，可叠加扳手和补给轮流上架，每批六格互异',()=>{
   const s=create();
   for(const id of Object.keys(s.growth.levels))s.growth.levels[id]=10;
   for(const id of [...Object.keys(R.skill),...Object.keys(R.round)])s.rogue.levels[id]=3;
@@ -95,12 +95,12 @@ test('所有有上限的商品满级，四把可叠加扳手和两件补给仍�
   for(let i=0;i<20;i++){
     const list=M.items(s);
     assert.equal(new Set(line(s)).size,6);
-    assert.deepEqual(list.filter(o=>o.kind==='special').map(o=>o.id).sort(),kits);
-    assert.equal(list.filter(o=>o.kind==='growth').length,2);
-    for(const id of kits)buy(s,id);
+    assert.deepEqual(list.filter(o=>o.kind==='special').map(o=>o.id).sort(),i%2?[]:kits);
+    assert.equal(list.filter(o=>o.kind==='growth').length,i%2?6:2);
+    for(const id of kits)if(line(s).includes(id))buy(s,id);
     S.buy(s,'refresh');
   }
-  for(const id of kits)assert.equal(s.eng.levels[id],20);
+  for(const id of kits)assert.equal(s.eng.levels[id],10);
 });
 test('100 种天赋、100 种弹头、500 件特殊道具和17种强化均可从同一商店获得',()=>{
   const s=create(),catalog=[...D.ids,...Object.keys(s.eng.levels),...Object.keys(R.skill),
@@ -133,11 +133,13 @@ function route(id,last='relic'){
   s.player.money=20000;
   clear(s);
   S.buy(s,'track:'+id);
+  for(const key of [r.skill,r.round])if(line(s).includes(key))S.buy(s,'lock:'+key);
   S.buy(s,'refresh');
   assert.deepEqual(line(s).slice(2,4),[r.skill,r.round]);
   if(last!=='weapon'&&!s.player.owned.includes(id))S.buy(s,id);
   buy(s,r.skill);
   if(last!=='round'&&last!=='skip')buy(s,r.round);
+  else if(last==='round'&&!M.items(s).find(o=>o.id===r.round).locked)S.buy(s,'lock:'+r.round);
   assert(!V.has(s,id));
   for(let i=2;i<=4;i++){advance(s);clear(s);}
   advance(s);

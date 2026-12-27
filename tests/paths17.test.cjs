@@ -403,6 +403,16 @@ test('裂星只打最近六敌、拆盾不穿墙，毒雾半径逐跳扩至 5.2 
 });
 
 // 通过正式买间选择路线、刷新、购买、开战。只给测试预算、指定遗物和固定靶位。
+function getMaterials(s,row){
+  // 追踪补足没上架的材料。已上架的配方成分需手动锁住，否则刷新时必定轮换。
+  const keys=[row.skill,row.round];
+  const present=keys.filter(id=>s.market.offers.some(o=>o.id===id));
+  if(present.length<2){
+    for(const id of present)S.buy(s,'lock:'+id);
+    S.buy(s,'refresh');
+  }
+  for(const id of keys)assert(s.market.offers.some(o=>o.id===id&&o.price>0));
+}
 function range(row,level,relic){
   const s=S.create('survival','dock',5,'attack',21,'easy'),p=s.player,{id,route}=row;
   const frame=(input={},dt=1/60)=>S.step(s,input,dt);
@@ -417,7 +427,7 @@ function range(row,level,relic){
   if(id==='rocket')S.buy(s,'rifle');
   else if(!p.owned.includes(id))S.buy(s,id);
   if(relic)s.treasures.levels[row.relic]=1;
-  S.buy(s,'refresh');
+  getMaterials(s,row);
   assert.equal(s.market.tracked,id);
   if(level>0)S.buy(s,row.skill);
   if(level>1)S.buy(s,row.round);
@@ -510,7 +520,7 @@ test('33 条路线在首店能拿到对应材料，第五波通过正式首领�
         if(route)S.buy(s,'path:'+id+':'+route);
         else S.buy(s,'track:'+id);
         if(id!=='rocket'&&!p.owned.includes(id))S.buy(s,id);
-        S.buy(s,'refresh');S.buy(s,row.skill);S.buy(s,row.round);
+        getMaterials(s,row);S.buy(s,row.skill);S.buy(s,row.round);
         assert.equal(s.rogue.levels[row.skill],1,row.name);
         assert.equal(s.rogue.levels[row.round],1,row.name);
         if(p.slots.secondary!=='pistol')S.buy(s,'pistol');

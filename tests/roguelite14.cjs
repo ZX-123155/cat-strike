@@ -142,7 +142,9 @@ async function catalog(p){
 async function choices(p){
   const initial=await read(p);
   assert.equal(initial.wave,1);
-  assert.deepEqual(initial.market.free,{skill:0,round:1});
+  assert.equal(initial.market.free,undefined);
+  assert(initial.market.offers.every(o=>o.price>0));
+  assert.doesNotMatch(await p.locator('#panel').innerText(),/免费|赠送/);
   assert.equal(await p.locator('.stockCard').count(),6);
   assert.equal(await p.locator('#goods [data-good]').count(),6);
   await snap(p,'market');await sizes(p,'market');
@@ -163,14 +165,13 @@ async function choices(p){
   assert.equal(await highlights(),2);
   for(const kind of ['skill','round']){
     const o=initial.market.offers.find(o=>o.kind===kind);
-    assert.equal(o.price,kind==='skill'?260:0);assert(o.focus);
+    assert.equal(o.price,260);assert(o.focus);
     await select(p,'item-'+o.id);await sizes(p,'detail '+kind);
     assert.equal(await p.locator('.inspection .toolCard').count(),6);
     await buy(p,o.id);
     const s=await read(p);
     assert.equal(s.rogue.equipped[kind],o.id);
-    assert.equal(s.market.free[kind],0);
-    assert.equal(s.player.money,initial.player.money-260);
+    assert.equal(s.player.money,initial.player.money-(kind==='skill'?260:520));
     await select(p,'growth');
     assert(await p.locator('[data-good="'+o.id+'"]').isDisabled());
     await fit(p,'chosen '+kind);
@@ -432,6 +433,6 @@ async function main() {
     if(layouts.length||errors.length)console.error({layouts:layouts.length,first:JSON.stringify(layouts[0]),errors:errors.slice(0,4)});
   }
   assert(!layouts.length&&!errors.length,'检查测试日志与 artifacts/run14-failures.json');
-  console.log('1.8 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
+  console.log('1.9 单文件断网验证通过，7 种视口，天赋翻页与换装、工程学与特殊道具、炮塔合成与首发、波间重建、悬赏与专属遗物。');
 }
 main().catch(err=>{console.error(err);process.exitCode=1;});

@@ -321,7 +321,7 @@
       canHero:s.canHero,buff:s.buff,barriers:s.barriers||null,levels:s.growth?Growth.levels(s):null,
       rogue:s.rogue?{levels:s.rogue.levels,equipped:s.rogue.equipped,slots:s.rogue.slots,
         procs:s.rogue.procs,streak:s.rogue.streak,charges:s.rogue.charges}:null,
-      market:s.market?{offers:Market.items(s),free:s.market.free,tracked:s.market.tracked,
+      market:s.market?{offers:Market.items(s),tracked:s.market.tracked,
         refresh:Growth.refreshCost(s),unlocked:s.market.earnedWave===s.wave?s.market.unlocked:[]}:null,
       evolved:s.evolution?Object.keys(s.evolution.owned):null,
       routes:s.evolution?Object.keys(Evolution.paths).reduce((rows,id)=>{

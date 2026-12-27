@@ -30,7 +30,9 @@
     vest:   { name: '防护衣', price: 500, icon: 'armor', add: 50, desc: '护甲补至50' },
     plate:  { name: '护板', price: 210, icon: 'armor', add: 20, desc: '护甲 +20' },
     rounds: { name: '弹匣', price: 60, icon: 'ammo', add: 1, desc: '常规枪满匣，备弹+1匣' },
-    supply: { name: '弹药箱', price: 150, icon: 'ammo', add: 4, desc: '常规枪满匣，备弹+4匣' }
+    ammoPouch: { name: '双匣包', price: 90, icon: 'ammo', add: 2, desc: '常规枪满匣，备弹+2匣' },
+    supply: { name: '弹药箱', price: 150, icon: 'ammo', add: 4, desc: '常规枪满匣，备弹+4匣' },
+    ammoCrate: { name: '重装弹箱', price: 210, icon: 'ammo', add: 6, desc: '常规枪满匣，备弹+6匣' }
   };
   const monsters = {
     grunt: [50, 8], drone: [36, 6], shield: [72, 8], sniper: [56, 23], boss: [650, 16],
@@ -134,18 +136,26 @@
     const g = s.growth, held = [];
     // 换波和手动刷新共用锁定清单。保留原价与商品，不重掷已锁的格子。
     for (const o of s.market && s.market.offers || []) {
-      if (held.length === 2 || !o.locked || o.sold || o.kind !== 'growth' || held.some(h => h.id === o.id)) continue;
+      if (!o.locked || o.sold || o.kind !== 'growth' || held.some(h => h.id === o.id)) continue;
       if (!(ids.includes(o.id) && g.levels[o.id] < cap) && !Object.prototype.hasOwnProperty.call(supplies,o.id)) continue;
       held.push({id:o.id, sold:false, price:o.price});
     }
-    const fresh = id => !held.some(h => h.id === id);
-    const pool = shuffle(g, ids.filter(id => fresh(id) && g.levels[id] < cap));
-    // 统一六格中有两格强化，其余天赋与特殊道具由 Market 抽取。
-    const slots = 2 - held.length, picks = pool.slice(0, slots);
-    const same = id => g.offers.some(o => o.id === id);
-    if (slots && pool.length > slots && picks.every(same) && pool.some(id => !same(id))) picks[0] = pool.find(id => !same(id));
+    const previous = new Set(g.offers.map(o => o.id));
+    const fresh = id => !previous.has(id) && !held.some(h => h.id === id);
+    // 洗牌后再排除上批编号，同一波的随机序列不受前一波剩余货物数量影响。
+    const pool = shuffle(g, ids.filter(id => g.levels[id] < cap)).filter(fresh);
+    const pins = s.market ? s.market.offers.filter(o => o.locked && !o.sold).length : 0;
+    const slots = Math.min(6 - pins, Math.max(0, 2 - held.length)), picks = pool.slice(0, slots);
     if (picks.length < slots) picks.push(...shuffle(g, Object.keys(supplies).filter(fresh)).slice(0, slots - picks.length));
     g.offers = held.concat(picks.map(id => ({ id, sold: false })));
+  }
+  // 超长局里普通商品也可能售罄。补位只取相邻两批都未占用的消耗品。
+  function backfill(s, count) {
+    const g = s.growth, taken = new Set(s.market.offers.concat(g.offers).map(o => o.id));
+    const next = shuffle(g, Object.keys(supplies).filter(id => !taken.has(id))).slice(0, count);
+    const start = g.offers.length;
+    for (const id of next) g.offers.push({id, sold:false});
+    return items(s).slice(start);
   }
   function roll(s) {
     const g = s.growth;
@@ -154,7 +164,6 @@
     g.refreshes = 0;
     // 分散相邻的局种子，避免首轮洗牌只覆盖少数高位。
     g.rng = (Math.imul(g.seed, 0x85ebca6b) ^ Math.imul(s.wave, 0x9e3779b1)) >>> 0 || 0x6d2b79f5;
-    g.offers = [];
     stock(s);
   }
   function refreshCost(s) {
@@ -238,5 +247,5 @@
     increase(s,id);
     return true;
   }
-  window.Growth = { init, roll, items, refreshCost, buy, grant, preview, explain, stats, levels, details, enemy };
+  window.Growth = { init, roll, items, backfill, refreshCost, buy, grant, preview, explain, stats, levels, details, enemy };
 })();

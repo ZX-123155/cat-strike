@@ -8,7 +8,7 @@ const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'artifacts');
 const entry=pathToFileURL(path.resolve(process.argv[2]||path.join(root,'dist','cat-strike.html'))).href;
-// 首店追踪轻机枪，第三波购买机枪扳手。第五波用真实遗物同时解锁双进化。
+// 首店锁定医疗扳手并追踪轻机枪，第三波购买机枪扳手。第五波用真实遗物同时解锁双进化。
 const seed=21;
 function pilot(seed) {
   const create=Sim.create,step=Sim.step;
@@ -107,7 +107,7 @@ async function main(){
       assert.equal(s.phase,'buy');assert.equal(s.wave,n);assert(!s.player.dead);assert(!s.eng.towers.length);
       if(n===6){
         assert.deepEqual(new Set(s.evolved),new Set(['pistol','mg']));
-        assert.deepEqual(s.gadgets,['gdStartWard']);
+        assert.deepEqual(s.gadgets,['gdEscortTool']);
         assert(s.rogue.slots.skill.includes('hunt'));
         break;
       }
@@ -136,19 +136,22 @@ async function main(){
         assert.equal(s.market.tracked,'pistol');
         await shot('market');await tab('evo');await shot('recipe');await tab('growth');
         await buy('triple');await buy('bounce');
-        assert.equal((await state()).player.money,s.player.money-260);
-        // 首店天赋已收费。第二波继续使用标配，留钱购买机枪和护甲。
+        assert.equal((await state()).player.money,s.player.money-520);
+        // 首店支付天赋和弹头各 260 金币。暂缓购买医疗扳手，下一波再买。
+        await click('[data-pin=medicKit]');
+        await shot('locked');
         await tab('evo');await tab('evo-mg');await buy('track:mg');
       }
       if(n===2){
-        await buy('hunt');await buy('bell');await buy('crit');
-        await tab('weapons');await buy('mg');await buy('armor');
+        assert(s.market.offers[4].locked&&s.market.offers[4].id==='medicKit');
+        await shot('carried');await buy('hunt');await buy('bell');await buy('medicKit');
+        await tab('weapons');await buy('mg');
       }
       if(n===3){
-        await buy('gunKit');await buy('gdStartWard');await shot('workshop');
+        await buy('gunKit');await buy('gdEscortTool');await shot('workshop');
         await tab('weapons');await buy('ammo');
-        await tab('growth');await buy('refresh');await buy('triple');await buy('bell');
-        assert.equal((await state()).rogue.levels.triple,2);
+        await tab('growth');await buy('refresh');await buy('bell');
+        assert.equal((await state()).rogue.levels.bell,2);
         await buy('refresh');await buy('refresh');await buy('capacity');
         assert.equal((await state()).magazine,68);
       }

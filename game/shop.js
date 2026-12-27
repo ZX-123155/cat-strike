@@ -19,13 +19,14 @@
     return Workshop.navigation(s,shelf,refresh);
   }
   function progress(s) {
-    const m=s.market,key=m.tracked,f=m.free;
+    const m=s.market,key=m.tracked;
     const item=key&&Evolution.recipe(s,key);
     const done=m.earnedWave===s.wave&&m.unlocked.length;
     if(done)return '新进化 · '+m.unlocked.map(id=>Evolution.recipe(s,id).name).join('、')+'　去进化页查看';
     const hint=item?(s.player.owned.includes(key)?'':'需购'+Sim.weapons[key].name+' · ')+
       '追踪 '+item.name:'点击商品查看详情';
-    return hint+'　免费弹头 ×'+f.round;
+    const count=m.offers.filter(o=>o.locked).length;
+    return hint+(count?'　锁定 '+count+' / 6':'　未锁商品下波换新');
   }
   function armory(s) {
     const list=Sim.items(s), p=s.player;
@@ -34,7 +35,7 @@
       const w=Sim.weapons[item.id],ascended=Evolution.stage(s,item.id);
       const product=ascended?name(item.id):item.name;
       const state=item.equipped?' fitted':item.owned?' stocked':'';
-      const price=item.equipped?'已装备':item.owned?'免费换装':coin+item.price;
+      const price=item.equipped?'已装备':item.owned?'换装':coin+item.price;
       const damage=w && (w.pellets?w.damage+'×'+w.pellets:w.damage);
       const sub=ascended?Evolution.recipe(s,item.id).desc:w?damage+' 伤 · '+Sim.capacity(p,item.id)+' 发':item.desc;
       const title=w?product+' · '+item.desc+' · 移速 '+w.speed+' 格/秒 · '+sub:item.desc;

@@ -3,11 +3,12 @@
   'use strict';
   const {Growth,Rogue,Engineer,Gadgets,Evolution,Bosses}=window;
   const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+  const trainingPrice=level=>260+140*level;
   const available=s=>s.mode==='survival'&&s.market&&s.phase==='buy'&&s.market.wave===s.wave&&
     !s.player.dead&&s.player.hp>0;
   function init(s){
     if(s.mode!=='survival')return;
-    s.market={seed:s.seed>>>0,wave:0,rng:0,offers:[],free:{skill:0,round:0},
+    s.market={seed:s.seed>>>0,wave:0,rng:0,offers:[],
       tracked:'',manual:false,priority:false,unlocked:[],earnedWave:0};
   }
   function random(m){
@@ -42,45 +43,45 @@
     m.priority=!!m.tracked;
     if(!m.tracked)return m.manual?'已暂停追踪 · 下批随机抽取':'已恢复自动推荐';
     const r=Evolution.recipe(s,m.tracked);
-    return '追踪 '+r.name+' · '+(!s.rogue.levels[r.skill]||!s.rogue.levels[r.round]?'下批优先出现缺少的材料':'天赋和弹头已齐');
+    return '追踪 '+r.name+' · '+(!s.rogue.levels[r.skill]||!s.rogue.levels[r.round]?'轮换时优先补缺，同款请锁定':'天赋和弹头已齐');
   }
   function talent(s,kind,previous,focus){
     const m=s.market,lv=s.rogue.levels;
-    const held=m.offers.find(o=>o.locked&&!o.sold&&o.kind===kind);
-    if(held)return held;
-    const ids=Object.keys(Rogue[kind]).filter(id=>!(lv[id]>=3));
-    if(!ids.length)return null;
-    const pool=ids.filter(id=>!previous.has(id));
+    if(m.offers.some(o=>o.locked&&!o.sold&&o.kind===kind))return null;
+    // 进化追踪只调高新货的优先级，不代替玩家锁定上一批。
+    const pool=Object.keys(Rogue[kind]).filter(id=>!previous.has(id)&&!(lv[id]>=3));
+    if(!pool.length)return null;
     const preferred=focus&&focus[kind];
     const active=Rogue.loadout(s,kind).filter(id=>pool.includes(id));
     const current=active.length>1?choose(m,active):active[0];
     // 没有待学材料时给当前搭配留升级机会，避免大池淹没常用天赋。
-    const id=preferred&&!lv[preferred]?preferred:
-      pool.includes(current)&&random(m)<.19?current:choose(m,pool.length?pool:ids);
+    const id=preferred&&!lv[preferred]&&pool.includes(preferred)?preferred:
+      current&&random(m)<.19?current:choose(m,pool);
     const level=lv[id]||0,info=Rogue.info(id,level+1);
     return {id,kind,icon:id,name:info.name,level,cap:3,desc:info.desc,detail:info.detail,explain:info.explain,
-      price:kind==='round'&&m.free.round?0:260+level*140,focus:id===preferred&&!level};
+      price:trainingPrice(level),focus:id===preferred&&!level};
   }
   function stock(s){
     const m=s.market,refreshes=s.growth.refreshes;
-    const previous=new Set(m.offers.map(o=>o.id));
+    const batch=m.offers, previous=new Set(batch.map(o=>o.id));
+    const pinned=o=>!!(o&&o.locked&&!o.sold);
+    const pins=batch.filter(pinned),space=6-pins.length;
     if(!m.manual||Evolution.has(s,m.tracked)){m.manual=false;m.tracked=plan(s);}
     const focus=(m.priority||refreshes%3===0)&&Evolution.recipe(s,m.tracked);
     m.priority=false;
-    const offers=Growth.items(s).map(i=>Object.assign(i,{kind:'growth',cap:10}));
+    // 先扣除所有锁格的容量，避免某个接近耗尽的品类重新入池时挤出第七格。
+    const offers=Growth.items(s).filter(o=>!previous.has(o.id)).map(i=>Object.assign(i,{kind:'growth',cap:10}));
     for(const k of ['skill','round']){
+      if(offers.length>=space)break;
       const item=talent(s,k,previous,focus);
       if(item)offers.push(item);
     }
-    // 一格常驻工程池，一格优先新奇物。四种扳手可反复合成，所有有限道具满级后仍能补满六格。
+    // 优先留一个工程格，避免追踪、扳手合成或购买后等逻辑无意中把旧货放回。
     const tools=Engineer.items(s).filter(i=>!i.cap||i.level<i.cap);
     const gadgets=Gadgets.items(s).filter(i=>i.level<i.cap);
-    const pins=m.offers.filter(o=>o.locked&&!o.sold);
-    const selected=new Set(pins.map(o=>o.id));
+    const selected=new Set(previous);
     function pick(pool){
-      const usable=pool.filter(i=>!selected.has(i.id));
-      const fresh=usable.filter(i=>!previous.has(i.id));
-      return choose(m,fresh.length?fresh:usable);
+      return choose(m,pool.filter(i=>!selected.has(i.id)));
     }
     function add(item){
       selected.add(item.id);
@@ -88,22 +89,25 @@
     }
     const kits=tools.filter(i=>i.counts);
     const building=kits.filter(i=>i.level&&i.level%3);
-    const kept=pins.filter(o=>o.kind==='special');
-    offers.push(...kept);
-    if(offers.length<6 && !kept.some(o=>owns(s.eng.levels,o.id))){
+    if(offers.length<space && !pins.some(o=>owns(s.eng.levels,o.id))){
       const kit=building.length&&random(m)<.36?pick(building):
         ((!refreshes&&s.wave===1)||random(m)<.32)?pick(kits):null;
-      add(kit||pick(tools));
+      const tool=kit||pick(tools);
+      if(tool)add(tool);
     }
-    while(offers.length<6)add(pick(gadgets)||pick(tools));
+    while(offers.length<space){
+      const item=pick(gadgets)||pick(tools);
+      if(!item)break;
+      add(item);
+    }
+    // 有限商品耗尽时，用未出过的补给补齐空位。与四种可重复工程扳手共 12 种。
+    if(offers.length<space){
+      const supplies=Growth.backfill(s,space-offers.length);
+      for(const item of supplies)offers.push(Object.assign(item,{kind:'growth',cap:10}));
+    }
     // 锁定商品固定在原位置。其余依照本批顺序填空，不重算锁定价格。
-    const fresh=offers.filter(o=>!selectedPin(o));
-    function selectedPin(o){return pins.some(p=>p.id===o.id);}
-    const previousBatch=m.offers;
-    m.offers=offers.map((o,i)=>{
-      const kept=previousBatch[i];
-      return kept&&kept.locked&&!kept.sold?kept:fresh.shift();
-    });
+    let cursor=0;
+    m.offers=Array.from({length:6},(_,i)=>pinned(batch[i])?batch[i]:offers[cursor++]);
     // 只记录报价与售出状态。余额等动态条件在读取时重算。
     m.offers=m.offers.map(o=>({locked:!!o.locked,id:o.id,icon:o.icon,name:o.name,kind:o.kind,desc:o.desc,explain:o.explain||'',detail:o.detail||'',
       level:o.level,cap:o.cap,price:o.price,focus:!!o.focus,sold:false}));
@@ -114,9 +118,7 @@
        m.wave>=s.wave||s.actors.some(a=>!a.dead))return;
     m.wave=s.wave;
     m.rng=(Math.imul(m.seed,0x846ca68b)^Math.imul(m.wave,0x9e3779b1)^0x5d588b65)>>>0||1;
-    if(!m.offers.some(o=>o.locked&&!o.sold))m.offers=[];
-    const room=Object.keys(Rogue.round).reduce((n,id)=>n+3-(s.rogue.levels[id]||0),0);
-    m.free.round=Math.min(room,m.free.round+1);
+    // 保留原批次供 stock 排除。只有未售出的锁定格能原样跨波。
     Growth.roll(s);
     stock(s);
   }
@@ -125,7 +127,7 @@
     const growth=Growth.items(s),closed=!available(s);
     return s.market.offers.map(o=>{
       const now=o.kind==='growth'&&growth.find(g=>g.id===o.id);
-      const disabled=!!(closed||o.sold||s.player.money<o.price||(now&&now.disabled));
+      const disabled=!!(closed||o.sold||!Number.isSafeInteger(o.price)||o.price<=0||s.player.money<o.price||(now&&now.disabled));
       return Object.assign({},o,{disabled});
     });
   }
@@ -145,8 +147,7 @@
     let result;
     if(item.kind==='skill'||item.kind==='round'){
       const old=Rogue.loadout(s,item.kind);
-      if((item.price===0&&(item.kind==='skill'||!m.free[item.kind]))||!Rogue.acquire(s,id))return fail;
-      if(item.price===0)m.free[item.kind]--;
+      if(item.price!==trainingPrice(s.rogue.levels[id]||0)||!Rogue.acquire(s,id))return fail;
       p.money-=item.price;
       const replaced=item.kind==='skill'&&old.length===Rogue.limit&&!old.includes(id)?Rogue.info(old[0]).name:'';
       result='已装备 '+item.name+' Lv.'+(1+item.level)+(replaced?' · 换下 '+replaced:'');

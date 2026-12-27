@@ -308,6 +308,7 @@ if(process.argv.includes('--play'))test('六位首领在真实前五波里的四
   function pilot(s) {
    let n=0;
    while(s.phase==='fight'&&n<1200){
+     if(s.xp.choices.length){assert(S.claim(s,s.xp.choices[0].id));continue;}
      const p=s.player,w=S.weapons[p.weapon];
      const {nearest,turn,tilt,fire}=track(S,s,'head',.21,.3);
      const near=Number.isFinite(nearest);
@@ -321,13 +322,13 @@ if(process.argv.includes('--play'))test('六位首领在真实前五波里的四
   }
   function autoShop(s){
     const p=s.player;
+    if(s.wave===1)S.buy(s,'smg');
     for(const k of ['skill','round']){
-      const item=window.Market.items(s).find(o=>o.kind===k&&!o.disabled&&!o.price);
+      const item=window.Market.items(s).find(o=>o.kind===k&&!o.disabled&&o.price>0);
       const pref=k==='skill'?'triple':'fuse';
       if(item)S.buy(s,item.id);
       if(s.rogue.levels[pref]&&s.rogue.equipped[k]!==pref)S.buy(s,'equip:'+pref);
     }
-    if(s.wave===1)S.buy(s,'smg');
     if(s.wave>1&&p.reserve<100)S.buy(s,'ammo');
     if(p.armor<30)S.buy(s,'armor');
     const preferred=['gunKit','orbiter','medicKit'].slice(0,s.wave-1);
