@@ -511,8 +511,9 @@ test('中途感染玩家按感染方胜负计分，保留个人感染和击败�
     if (a !== human) a.team = 2;
     a.cd = 100;
   }
-  step(s, Sim.heroDelay+.05);
+  step(s,1/60);
   assert.equal(human.kind,'hero');
+  step(s,p.cd+1/60); // 刚被感染的玩家仍有短暂出爪冷却。
   // 最后一位幸存者已觉醒。前两爪消耗 200 生命，最后一爪才计为感染。
   for(const hp of [120,40,1000]){
     Object.assign(human,{x:p.x+.65,y:p.y,armor:0});

@@ -37,7 +37,10 @@
       const state=item.equipped?' fitted':item.owned?' stocked':'';
       const price=item.equipped?'已装备':item.owned?'换装':coin+item.price;
       const damage=w && (w.pellets?w.damage+'×'+w.pellets:w.damage);
-      const sub=ascended?Evolution.recipe(s,item.id).desc:w?damage+' 伤 · '+Sim.capacity(p,item.id)+' 发':item.desc;
+      const size=w&&Sim.capacity(p,item.id);
+      const reserve=w&&w.reserveMags?(item.owned?p.stock[item.id].reserve:size*w.reserveMags):null;
+      const stats=reserve==null?damage+' 伤 · '+size+' 发':damage+'伤 '+size+'发 备'+reserve;
+      const sub=ascended?Evolution.recipe(s,item.id).desc:w?stats:item.desc;
       const title=w?product+' · '+item.desc+' · 移速 '+w.speed+' 格/秒 · '+sub:item.desc;
       return '<button type="button" class="goods arm'+(ascended?' ascended':'')+state+'" data-good="'+item.id+'" title="'+title+
         '"'+(item.disabled?' disabled':'')+'><span class="product">'+icon(ascended?'evo:'+item.id+':'+Evolution.route(s,item.id)+':'+ascended:item.id)+'<b>'+product+

@@ -192,7 +192,7 @@
       ['战场标记','右上金框显示你的交战。爆头有金光和脆响，击杀亮猫耳勋章。'],
       ['装置交接','商店点持包人换人。阵亡或点外按住安拆 0.65 秒丢包，攻方靠近拾取。'],
       ['近敌方位','爪印指向近敌，上前下后。双箭头表示贴近，红弧表示受击。'],
-      ['生化对决','余 3 人时，玩家自选，人机每 4 秒觉醒一名。英雄或近战击杀可阻止复活。'],
+      ['生化对决','剩 3 人玩家可选英雄。人类不足全房 20% 时人机一起觉醒。英雄、近战可终结。'],
       ['键鼠操作',moveKeys()+' 移动，右键拖动瞄准，左键或 '+key('fire')+' 开火。'+key('lookUp')+' / '+key('lookDown')+' 调高低，'+key('level')+' 回正。']
     ];
     const list=entries.map(pair=>'<div><b>'+pair[0]+'</b><span>'+pair[1]+'</span></div>');
@@ -520,7 +520,7 @@
       if(!s.alive[1])goal='感染体复活中 · 抓紧换弹';
     }
     if (s.player.dead && s.phase==='fight') goal=s.player.reviveAt?
-      Math.max(1,Math.ceil(s.player.reviveAt-s.time))+' 秒后复活':(s.mode==='bio'?'本回合已被终结 · ':'')+'观战中 · 8 倍速';
+      Math.max(1,Math.ceil(s.player.reviveAt-s.time))+' 秒后复活 · '+s.player.maxHp+' 生命':(s.mode==='bio'?'本回合已被终结 · ':'')+'观战中 · 8 倍速';
     if(phaseText!==str){$('stats').innerHTML=str;phaseText=str;}
     label('objective',goal);
   }

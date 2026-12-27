@@ -128,6 +128,17 @@ test('爆破和生化支援准备开火的近处队友，多人已压制时分�
   }
 });
 
+test('变异体主动起跑后，枪手从原目标转火突进者',()=>{
+  const {s,p,squad,other,step}=focus(Sim,'bio');
+  other.mutation={id:'sprint',until:0,readyAt:0};
+  step();
+  assert.equal(s.units[squad[0].target],p);
+  step(.17);
+  assert(Sim.mutationState(s,other).active);
+  assert.equal(s.units[squad[0].target],other);
+  assert(squad.some(a=>a.roundsFired>0));
+});
+
 test('集火时自己看不见队友的目标就射击另一人，近身威胁优先', () => {
   for (const mode of ['bomb', 'bio']) for (const hidden of [false, true]) {
     const { step, block, squad, s, p, other } = focus(Sim, mode, 2);

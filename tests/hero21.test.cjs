@@ -13,51 +13,56 @@ function loneBot(n,seed,gap=6) {
   const s=start(n,seed),p=s.player,h=s.actors.find(a=>!a.team);
   assert.equal(p.kind,'mother');
   Object.assign(p,{x:2.5,y:11.5,a:0,protectedUntil:0});
-  for(const a of s.actors){a.dead=a!==h;a.cd=4.15;}
+  for(const a of s.actors){a.dead=a!==h;a.cd=.15;}
   Object.assign(h,{x:p.x+gap,y:p.y,a:Math.PI});
   tick(s);
-  assert.equal(h.kind,'human');
-  assert.equal(h.awakenAt,s.time+4);
-  tick(s,239);
-  assert.equal(h.kind,'human');
-  tick(s);
-  Object.assign(h,{x:p.x+gap,y:p.y,a:Math.PI,think:0});
   assert.equal(h.kind,'hero');
   assert.equal(h.hp,200);
   return {s,p,h};
 }
-test('四人不触发。三人起错峰觉醒，人机独立随机，玩家保留选择，受伤不会重新满血',()=>{
-  for(const n of [7,12,18]){
+test('严格低于房间人数的 20% 时，人机同帧独立抽武器，不重复回满。玩家三人时可选',()=>{
+  for(const [n,limit] of [[7,1],[12,2],[18,3]]){
     const weapons=new Set();
     let distinct=false;
-    for(let seed=0;seed<12;seed++){
+    for(let seed=0;seed<24;seed++){
       const s=start(n,seed),p=s.player;
       if(p.team) continue;
-      const f=s.actors.filter(b=>!b.team).slice(0,3);
-      for(const a of s.actors){a.cd=10;a.dead=!a.team && !f.includes(a);}
+      const f=s.actors.filter(a=>!a.team).slice(0,limit+1);
+      for(const a of s.actors){a.cd=99;a.dead=!a.team && !f.includes(a);}
       tick(s);
-      assert(!s.canHero && f.every(a=>a.kind==='human'));
+      assert.equal(s.canHero,limit+2<=3);
+      assert(f.every(a=>a.kind==='human'));
+      assert.equal(p.kind,'human');
+      assert.equal(S.awaken(s,'launcher'),limit+2<=3);
+      p.dead=true;
+      tick(s);
+      assert.equal(s.alive[0],limit+1);
+      assert(f.every(a=>a.kind==='human'));
       f.pop().dead=true;
       tick(s);
-      assert(s.canHero && p.kind==='human');
-      assert.deepEqual(f.map(a=>Math.round(a.awakenAt-s.time)),[4,8]);
-      tick(s,240);
-      assert.deepEqual(f.map(a=>a.kind),['hero','human']);
-      tick(s,240);
-      assert(s.canHero && p.kind==='human');
+      assert.equal(s.alive[0],limit);
       assert(f.every(a=>a.kind==='hero' && a.hp===200 && a.weapon===a.heroWeapon));
       const ids=f.map(a=>a.weapon);
       ids.forEach(id=>weapons.add(id));
-      if(ids[0]!==ids[1])distinct=true;
+      if(new Set(ids).size>1)distinct=true;
       f[0].hp=12;
       tick(s,3);
       assert.deepEqual(f.map(a=>a.weapon),ids);
       assert.equal(f[0].hp,12);
-      assert(S.awaken(s,'blade'));
-      assert.equal(p.weapon,'blade');
     }
     assert.deepEqual([...weapons].sort(),['blade','launcher']);
-    assert(distinct);
+    if(limit>1)assert(distinct);
+  }
+});
+test('玩家与人机同为最后幸存者时，只给人机自动选武器',()=>{
+  for(const n of [12,18]) {
+    const s=start(n,17),p=s.player,bots=s.actors.filter(a=>!a.team).slice(0,n===12?1:2);
+    assert(!p.team);
+    for(const a of s.actors){a.dead=!a.team&&!bots.includes(a);a.cd=99;}
+    tick(s);
+    assert(s.canHero&&p.kind==='human'&&bots.every(a=>a.kind==='hero'));
+    assert(S.awaken(s,'blade'));
+    assert.equal(p.weapon,'blade');
   }
 });
 for(const [n,bladeSeed,gunSeed] of [[7,18,17],[12,3,5],[18,8,0]]){
@@ -186,35 +191,32 @@ test('持续重击、松手、换枪和取消输入之间不会泄露蓄力',()=
   assert(!p.lastShot&&!p.bladeCharge);
 });
 
-test('觉醒读条被感染打断时，剩余人机递补。换轮后武器和进度都清空',()=>{
+test('一次感染触发最后一人同帧觉醒，新回合全部清空',()=>{
   const s=start(7,17),p=s.player,bots=s.actors.filter(a=>!a.team).slice(0,2);
   for(const a of s.actors){a.dead=!bots.includes(a);a.cd=99;}
   Object.assign(p,{x:2.5,y:11.5,a:0});
   tick(s);
   const [a,b]=bots;
-  assert.equal(a.awakenAt,s.time+4);
-  assert.equal(b.awakenAt,s.time+8);
-  tick(s,75);
-  Object.assign(a,{x:3.1,y:11.5});
+  assert.equal(a.kind,'human');assert.equal(b.kind,'human');
+  tick(s,300);
+  assert.equal(b.kind,'human');
+  Object.assign(a,{x:3.1,y:11.5,armor:0});
   Object.assign(b,{x:9.5,y:11.5});
   tick(s,1,{fire:true});
   assert.equal(a.kind,'zombie');
-  assert(!a.awakenAt&&!a.heroWeapon);
-  a.cd=100;
-  assert.equal(b.awakenAt,s.time+4);
-  tick(s,240);
+  assert(!a.heroWeapon);
   assert.equal(b.kind,'hero');
-  assert(!b.awakenAt&&['blade','launcher'].includes(b.weapon));
+  assert(['blade','launcher'].includes(b.weapon));
   s.timer=1/60;tick(s);
   assert.equal(s.phase,'between');
   tick(s,240);
-  assert(s.units.every(u=>!u.awakenAt&&!u.heroWeapon&&u.kind==='human'));
+  assert(s.units.every(u=>!u.heroWeapon&&u.kind==='human'));
 });
 test('两名英雄同时开火时，一人感染只清除自己的弹体，另一人照常结算',()=>{
   const s=start(12,17),p=s.player,m=s.actors.find(a=>a.team),h=s.actors.find(a=>!a.team);
   for(const a of s.actors){a.dead=a!==m&&a!==h;a.cd=100;}
   Object.assign(p,{x:2.5,y:11.5,a:0});
-  tick(s,241);
+  tick(s);
   assert(S.awaken(s,'blade'));
   assert.equal(h.kind,'hero');
   Object.assign(m,{x:10.5,y:11.5,hp:4000,maxHp:4000,mutation:null});

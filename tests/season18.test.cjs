@@ -133,7 +133,7 @@ test('玩家成为母体后被普通枪击倒，以正常速度等满 4 秒，�
   assert(p.dead&&Math.abs(s.time-down-3.98)<1e-6);
   tick(s,.03);
   assert(!p.dead&&!p.reviveAt);
-  assert.deepEqual([p.kind,p.weapon,p.hp,p.maxHp,p.suppression],['mother','claw',2000,2000,0]);
+  assert.deepEqual([p.kind,p.weapon,p.hp,p.maxHp,p.suppression],['mother','claw',2200,2200,0]);
   const x=p.x,y=p.y;
   tick(s,.04,{forward:1});
   assert(Math.hypot(p.x-x,p.y-y)>.01);
@@ -155,7 +155,7 @@ test('仅存母体被普通枪击倒不提前结束，4秒复活且不在身旁�
     tick(s,1/60,{fire:true});
     assert(a.dead&&a.reviveAt);assert.equal(s.phase,'fight');assert(s.canHero);
     tick(s,3.98);assert(a.dead);
-    tick(s,.02);assert(!a.dead);assert.equal(a.hp,2000);assert.equal(a.reviveAt,0);
+    tick(s,.02);assert(!a.dead);assert.equal(a.hp,2200+i*200);assert.equal(a.reviveAt,0);
     assert(Math.hypot(p.x-a.x,p.y-a.y)>5);
   }
 });

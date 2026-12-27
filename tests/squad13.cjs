@@ -71,7 +71,8 @@ function focus(Sim, mode, count = 4) {
   squad.forEach((b, i) => { b.y = [8.7, 11.3, 11.5, 11.9][i]; });
   const other = s.actors.find(b => b.dead);
   Object.assign(other, { dead: false, x: 13.1, y: 12.5, hp: 1000, maxHp: 1000, team: p.team,
-    kind: mode === 'bio' ? 'zombie' : 'human', cd: 100 });
+    // 固定集火对照中的替身不能继承开局母体的冲刺，突进另作实测。
+    kind: mode === 'bio' ? 'zombie' : 'human', mutation:null, cd: 100 });
   return { ...env, other };
 }
 

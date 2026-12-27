@@ -55,7 +55,7 @@
       speed: 2.84, adsSpeed: 1.62, hip: .39, ads: .075, walk: 1.62, kick: .38, limit: 1.75, recover: 1.96, desc: '中距连射' },
     mg: { name: '轻机枪', slot: 'primary', price: 2100, mag: 60, damage: 26, interval: .077, load: 2.25,
       speed: 2.48, adsSpeed: 1.38, hip: .65, ads: .18, walk: 2, kick: .43, limit: 2.66, recover: 2.5, desc: '机动压制' },
-    hmg: { name: '重机枪', slot: 'primary', price: 3400, mag: 100, damage: 36, interval: .084, load: 3.2,
+    hmg: { name: '重机枪', slot: 'primary', price: 3400, mag: 100, reserveMags: 3, damage: 36, interval: .084, load: 3.2,
       speed: 2.06, adsSpeed: 1.04, hip: .86, ads: .21, walk: 2.77, kick: .52, limit: 3.04, recover: 2.2, desc: '重火力' },
     sniper: { name: '狙击枪', slot: 'primary', price: 2800, mag: 6, damage: 175, interval: .92, load: 1.85,
       speed: 2.53, adsSpeed: 1.38, hip: 2.1, ads: .018, walk: 2.7, kick: 1.55, limit: 2.2, recover: 2.7, desc: '穿盾重击' },
@@ -370,12 +370,14 @@
     if(!w||!w.mag)return 0;
     return Number.isFinite(w.price)?Math.ceil(w.mag*(100+boost)/100):w.mag;
   }
+  // 首购和免费补足按枪型算，商店付费补给与扩容仍按实有弹匣计算。
+  const initialReserve=(p,id)=>capacity(p,id)*(weapons[id].reserveMags||4);
   function give(p, id) {
     const w = weapons[id];
     if (!p.owned.includes(id)) {
       p.owned.push(id);
       const size=capacity(p,id);
-      p.stock[id] = { ammo:size, reserve:size*4 };
+      p.stock[id] = { ammo:size, reserve:initialReserve(p,id) };
     }
     if (id === 'claw') { p.weapon = id; return; }
     p.slots[w.slot] = id;
@@ -390,6 +392,7 @@
     p.reload = p.shot = p.spread = p.bloom = 0;
     p.zoom = false;
     p.lastShot = null;
+    p.clawLeft=false;
     ids.forEach(id => give(p, id));
   }
   function resupply(p, magazines, fill) {
@@ -578,7 +581,7 @@
     s.player.spread = spread(s.player);
     for (const a of s.units) {
       a.flash = a.shot = a.charge = 0;
-      if (s.mode === 'bio') { clearSuppression(a); cancelBlade(a); a.mutation = null; a.awakenAt=0; }
+      if (s.mode === 'bio') { clearSuppression(a); cancelBlade(a); a.mutation = null; }
     }
     s.projectiles.length = s.effects.length = 0;
   }
@@ -816,7 +819,7 @@
           if (p.dead) { loadout(p, ['knife', 'pistol']); p.armor = 0; }
           for (const k of p.owned) {
             p.stock[k].ammo = weapons[k].mag;
-            p.stock[k].reserve = Math.max(p.stock[k].reserve, weapons[k].mag * 4);
+            p.stock[k].reserve = Math.max(p.stock[k].reserve, initialReserve(p,k));
           }
           Object.assign(p, base, { dead: false, hp: 100, jump: 0, vz: 0, flash: 0, hit: 0,
             shot: 0, cd: 0, reload: 0, hurtAt: -10, hurtAngle: 0, pitch: 0, bloom: 0, lastShot: null });
@@ -1141,7 +1144,6 @@
     }
     cancelBlade(a);
     a.heroWeapon='';
-    a.awakenAt=0;
     a.reload=0;
     a.tracer=a.heroTrack=null;
     if(a!==s.player)a.weapon='claw';
@@ -1213,18 +1215,24 @@
     const bonus=mutationActive(s,a,'sprint') ? mutations.sprint[a.kind].power/100 : 0;
     return (1+bonus)*suppressionScale(a);
   }
+  // 只有看见活人才能决策。技能与爪击冷却独立，近身时不等人类先开火。
   function useMutation(s,a,t,d,ai) {
     const m=a.mutation;
-    if (!m || m.readyAt-s.time>1e-8 || a.cd>0 || d>11) return;
+    if (!m || !m.id || m.readyAt-s.time>1e-8 || d>11) return;
     if (m.id==='guard') {
-      // 不把护盾浪费在初始保护期。受击或进入正在开火的视野再举盾。
-      if (a.protectedUntil-s.time<=1e-8 && (a.suppression>0 || a.flash>0 || t.loud>.45)) castMutation(s,a);
-    } else if (d>1.6 && d<6.6+ai.push && (!a.suppression || a.breakout>0 || a.stacks===1)) {
-      // 同一目标的突击手错开起跑，后排等前排逼出弹匣再上。
-      if (d>3 && !t.reload && s.actors.some(b=>b!==a && !b.dead && b.team===2 && b.target===a.target &&
-          mutationActive(s,b,'sprint') && dist(a,b)<4 && dist(b,t)<d && visible(s.map,a,b))) return;
-      castMutation(s,a);
+      if (a.protectedUntil-s.time>1e-8) return;
+      const threatened=a.suppression>0 || t.loud>.45 || (t.kind==='hero' && d<6);
+      if (threatened || (d<=3.35+ai.push*.28 && openRun(s,a,t))) castMutation(s,a);
+      return;
     }
+    // 直线可达才冲刺。能直接命中就先抓，追逃和换弹空档允许顶着压制突进。
+    if(d<=.81 || d>6.6+ai.push+(t.reload>0?1.4:0) || !openRun(s,a,t))return;
+    if(d>3.2 && !t.reload){
+      if(a.stacks>=2 && !a.breakout)return;
+      if(s.actors.some(b=>b!==a && !b.dead && b.team===2 && b.target===a.target &&
+        mutationActive(s,b,'sprint') && dist(a,b)<4 && dist(b,t)<d && visible(s.map,a,b)))return;
+    }
+    castMutation(s,a);
   }
   function settleBio(s) {
     const p = s.player, humansWin = s.alive[0] > 0;
@@ -1250,6 +1258,7 @@
   function waitingInfected(s) {
     return s.units.some(a=>a.dead && a.team===2 && a.reviveAt>0);
   }
+  const reviveGain=a=>a.kind==='mother'?200:100;
   // 复活点限定为连通地格，优先选离人类 6～11 格、没有直接射线的位置。
   function revive(s) {
     for(const a of s.units) {
@@ -1276,7 +1285,7 @@
         flash:.18,shot:0,cd:.55,think:0,roleTeam:null,tracer:null,lockId:null,target:null,scan:null,burst:0,
         pitch:0,hurtAt:-10,protectedUntil:0,lastShot:null,stuck:0});
       clearSuppression(a);
-      if(a===s.player)notice(s,'已复活 · 追击人类',1.2);
+      if(a===s.player)notice(s,'已复活 · 生命上限 +'+reviveGain(a)+' · '+a.maxHp+' 生命',1.65);
     }
   }
   function infection(s, input) {
@@ -1287,19 +1296,14 @@
     s.canHero = !p.team && !p.dead && s.alive[0] <= 3 && p.kind !== 'hero';
     if (!s.alive[0] || (!s.alive[1] && !waitingInfected(s)) || s.timer <= 0) return settleBio(s);
     s.objective = p.team ? '近战感染 · 已感染 ' + s.roundInfections : '抵御感染';
-    if (s.alive[0] <= 3) awakenBots(s);
+    if (s.alive[0]*5 < s.size) awakenBots(s);
     if (input.hero) awaken(s, input.hero);
   }
 
-  // 同一残局中的人机错峰觉醒。前一位被感染时，其余人向前递补，已累计的时间不清零。
-  const heroDelay=4;
+  // 按房间总人数严格判定 20%。所有符合条件的人机在这一步独立抽装备。
   function awakenBots(s){
-    let next=s.time+heroDelay;
     for (const a of s.actors) {
-      if(a.dead || a.team || a.kind!=='human') continue;
-      a.awakenAt=Math.min(a.awakenAt||Infinity,next);
-      next=a.awakenAt+heroDelay;
-      if(s.time+1e-8<a.awakenAt)continue;
+      if(a.dead || a.team || a.kind!=='human')continue;
       const id=rand(bioLuck.get(s).hero)<.5?'blade':'launcher';
       becomeHero(a,id);
       a.weapon=id;
@@ -1311,7 +1315,6 @@
     }
   }
   function becomeHero(a,id) {
-    a.awakenAt=0;
     a.kind='hero';
     a.heroWeapon=id;
     a.hp=a.maxHp=200;
@@ -1808,8 +1811,10 @@
       if (a.mutation) a.mutation.until=0; // 击倒中断效果，复活沿用原技能和冷却。
       const killer=weapons[weapon||attacker.weapon];
       const out=attacker.kind==='hero'||zone==='melee'||(killer&&killer.slot==='melee');
+      // 只在存活转为倒地的一瞬间累加一次。延后找到重生点不会重复加血。
+      if(!out)a.maxHp+=reviveGain(a);
       a.reviveAt=out?0:s.time+4;
-      if(a===p)notice(s,out?'被终结 · 本回合无法复活':'倒地 · 4 秒后复活',2);
+      if(a===p)notice(s,out?'被终结 · 本回合无法复活':'倒地 · 4 秒后复活至 '+a.maxHp+' 生命',2);
       else if(attacker===p)notice(s,out?'终结 · 本回合不再复活':'击倒 · 4 秒后复活',1);
     }
     broadcast(s,attacker,a,zone,weapon);
@@ -2149,6 +2154,16 @@
     const hit = special ? null : trace(s, x, y);
     p.lastShot = { time: s.time, weapon: p.weapon, shotX:p.x, shotY:p.y, shotEye:foot(s.map,p)+eyeHeight(p), shotAngle:p.a, shotPitch:p.pitch, distance:hit&&hit.ahead, spread: cone, x: x, y: y,
       zone: hit ? hit.zone : '', id: hit ? hit.actor.id : null, damage: 0, absorbed: 0, crit: false, killed: false };
+    if(w.slot==='melee'||p.weapon==='claw'||p.weapon==='blade'){
+      p.lastShot.swingAt=s.time;
+      if(p.weapon==='blade'&&!heavy)p.lastShot.wind=Math.min(1,p.bladeCharge/w.chargeTime);
+      const action=p.weapon==='blade'?(heavy?.48:.36):p.weapon==='claw'?.32:.29;
+      p.lastShot.duration=Math.max(1/60,Math.min(action,p.cd*.94));
+    }
+    if(p.weapon==='claw'){
+      p.clawLeft=!p.clawLeft;
+      p.lastShot.left=p.clawLeft;
+    }
     if (w.mag) p.bloom = Math.min(w.limit, p.bloom + w.kick);
     if (stats && p.weapon === 'rocket') s.rogue.quiet=0;
     if (p.weapon === 'rocket') return launchRocket(s, x, y, stats);
@@ -3670,7 +3685,7 @@
     target: target, aimAt: aimAt, spread: spread, heightOf: heightOf, eyeHeight: eyeHeight,
     elevation: elevation, zoneDamage: zoneDamage,
     awaken: awaken, cancelBlade, suppressionScale: suppressionScale, launchAim: launchAim,
-    bioRooms, heroDelay, mutations, chooseMutation, activateMutation, mutationState,
+    bioRooms, mutations, chooseMutation, activateMutation, mutationState,
     slots, resupply, capacity, groundAt, terrainAt, stairHeight, canStep, foot, rayStop, visible, impactPower, rules, gold, roster, waves, batches, lootTable, lootOdds,
     deviceStats(s,id){return Engineer.preview(s,id,supportApi);},
     weapons: weapons, enemies: enemies, onSound: null, onMilestone: null };

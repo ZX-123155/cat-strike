@@ -201,7 +201,7 @@ test('技能中被普通枪击倒，4 秒后保留选择与原冷却，新回合
   human.cd=20;
   tick(s,4-frame);assert(p.dead);
   tick(s);
-  assert(!p.dead&&p.hp===2000);
+  assert(!p.dead&&p.hp===2200);
   assert.equal(p.mutation.id,'guard');
   assert.equal(p.mutation.readyAt,ready);
   assert(!S.mutationState(s).active&&!S.activateMutation(s));
