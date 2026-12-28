@@ -698,7 +698,7 @@ test('透明光幕在两侧阻挡斜走和跳跃；开战时消失，生化购�
   }
   const s = bio();
   assert.equal(s.barriers, null);
-  step(s, 2.1, { forward: 1 });
+  step(s, 3, { forward: 1 });
   assert.ok(s.player.x > 8);
   assert.equal(s.alive[1], 0);
 });
@@ -834,7 +834,7 @@ test('燃烧、中毒和缓速仅刷新，按时到期，持续伤害不吸血�
   assert.equal(a.poison, 4);
   assert.equal(a.slow, 2);
   step(s, 1 - 1 / 60);
-  approx(start - a.x, .56);
+  approx(start - a.x, .56*.7);
   step(s, 1 / 60, { fire: true });
   assert.equal(a.hp, 1000 - 52 - 8);
   assert.equal(a.burn, 2);
@@ -864,7 +864,7 @@ test('再生、疾步、速射、快装在实际战斗生效，敌人属性取�
   Object.assign(levels, { regen: 10, speed: 10, haste: 10, reload: 10 });
   const start = p.x;
   step(s, .2, { fire: true, forward: 1 });
-  approx(p.x - start, 3.05 * 1.4 * .2);
+  approx(p.x - start, 3.05*.7 * 1.4 * .2);
   assert.equal(p.ammo, 10);
   step(s, .7, { reload: true });
   assert.equal(p.reload, 0);
@@ -989,7 +989,7 @@ test('负面效果命中才生效，重复命中只刷新，缓速影响真实�
     a.cd = 100;
     p.armor = 50;
     step(s, .5, { forward: 1 });
-    approx(p.x - start, 3.05 * .5 * (key === 'slow' ? .75 : 1));
+    approx(p.x - start, 3.05*.7 * .5 * (key === 'slow' ? .75 : 1));
     step(s, duration - .5);
     assert.equal(p.debuffs[key], 0);
     assert.equal(p.armor, 50);
@@ -997,7 +997,7 @@ test('负面效果命中才生效，重复命中只刷新，缓速影响真实�
       assert.equal(p.hp, hp);
       const x = p.x;
       step(s, .25, { forward: 1 });
-      approx(p.x - x, 3.05 * .25);
+      approx(p.x - x, 3.05*.7 * .25);
     } else {
       assert.equal(p.hp, hp - 8);
       approx(p.hurtAt, s.time);

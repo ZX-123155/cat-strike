@@ -168,7 +168,7 @@
       b.marks=lines(second?[-.34,-.17,0,.17,.34]:[-.2,0,.2],d.range,.29);
     }
   }
-  function release(s,a,ctx) {
+  function release(s,a,ctx,api) {
     const b=s.bosses,t=b.attack;
     t.launched=true;a.shot=.16;
     const activate=(m,life)=>{
@@ -183,6 +183,7 @@
     }else if(dash(t)){
       const m=b.marks[0];
       m.speed=t.alt?clamp(10.5*ctx.speed,8,15):clamp(8.5*ctx.speed,6.2,13);
+      m.speed*=api.paceScale||1;
       activate(m,Math.hypot(m.tx-a.x,m.ty-a.y)/m.speed+.05);
     }else if(t.id==='bear'){
       for(const m of b.marks)activate(m,.26);
@@ -320,7 +321,7 @@
       for(const m of b.marks)m.left=a.charge;
       if(a.charge>eps)return;
       a.charge=0;
-      release(s,a,ctx);
+      release(s,a,ctx,api);
       if(window.Sim&&window.Sim.onSound)window.Sim.onSound(dash(t)?'blade':b.marks[0].shape==='disc'?'detonation':b.marks[0].shape==='ring'?'freeze':'launcher');
       dt=0;
     }

@@ -99,7 +99,7 @@ function metrics(rows){
 function lane(S,which='open',kind='grunt',i=0){
   const s=course(S,which,kind,i),p=s.player,rows=[],cross=new Map(),engaged=new Map();
   const melee=kind!=='grunt',bend=which==='bend';
-  const limit=melee?12:bend?24:20,at=which==='open'?2:bend?10:6;
+  const limit=melee?18:bend?35:29,at=which==='open'?2:bend?10:6;
   for(let k=1;k<=limit*60;k++){
     S.step(s,{},frame);
     if(k%6)continue;
@@ -125,7 +125,7 @@ function spray(S,which,i) {
   p.owned.push('mg');
   p.slots.primary=p.weapon='mg';
   p.stock.mg={ammo:60,reserve:0};
-  S.step(s,{},which==='open'?3.5:7);
+  S.step(s,{},(which==='open'?3.5:7)/.7);
   let hits=0,damage=0;
   for(let k=0;k<360&&p.ammo>0;k++){
     const yaw=Math.PI+Math.sin(2*Math.PI*k/60)*Math.PI/45,prior=p.ammo;
@@ -148,7 +148,7 @@ function wave(S,map,i,n=15,level='impossible'){
   s.player.hp=s.player.maxHp=1e6;
   const rows=[],ms=[];
   let dealt=0;
-  for(let k=1;k<=60*15;k++){
+  for(let k=1;k<=60*15/.7;k++){
     while(s.xp.choices.length)assert.ok(S.claim(s,s.xp.choices[0].id));
     const start=performance.now(),hp=s.player.hp;
     S.step(s,{},frame);

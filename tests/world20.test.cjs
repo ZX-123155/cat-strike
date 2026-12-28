@@ -262,7 +262,7 @@ test('学校两层，实走首间教室至南北楼梯、二层教室再返回�
     for(const [x,y] of path.slice(1).concat(path.slice(0,-1).reverse())) {
       const a=x+.5,b=y+.5;
       p.a=Math.atan2(b-p.y,a-p.x);
-      for(let frame=0;frame<300&&Math.hypot(a-p.x,b-p.y)>.05;frame++)Sim.step(s,{forward:1},1/60);
+      for(let frame=0;frame<450&&Math.hypot(a-p.x,b-p.y)>.05;frame++)Sim.step(s,{forward:1},1/60);
       assert.ok(Math.hypot(a-p.x,b-p.y)<.06,'到达 '+x+','+y);
       assert.equal(Sim.foot(m,p),Math.abs(16-y)>=8?1.5:0,'上下楼 '+x+','+y);
     }

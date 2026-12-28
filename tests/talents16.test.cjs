@@ -127,9 +127,9 @@ function setupMovement(s,id,yes,ctx) {
   switch(id){
     case 'pawLand': frame(s,{jump:true},yes?.65:1.25);break;
     case 'pawSet': frame(s,{},yes?.65:.57);break;
-    case 'pawDash': fire(s);frame(s,{forward:yes?1:-1},.26);break;
+    case 'pawDash': fire(s);frame(s,{forward:yes?1:-1},.38);break;
     case 'pawDodge':
-      fire(s);frame(s,{right:yes?1:0,forward:yes?0:1},.26);a.y=p.y;break;
+      fire(s);frame(s,{right:yes?1:0,forward:yes?0:1},.38);a.y=p.y;break;
     case 'pawBrake': frame(s,{forward:1},.23);if(!yes)frame(s,{},.35);break;
     case 'pawWall': s.map.grid[6][yes?5:4]=1;break;
     case 'pawFlank': a.a=yes?0:Math.PI;break;
@@ -181,7 +181,7 @@ function setupNew(s,id,yes,ctx) {
     case 'pawPatrol':
       s.eng.towers=[{kind:'gun',tier:1,x:5,y:5,hp:20,maxHp:20,cd:10,flash:0,shot:yes?.12:0}];break;
     case 'pawAnchor':
-      frame(s,{forward:-1},yes?.6:.7);a.x=p.x+2;break;
+      frame(s,{forward:-1},yes?.85:1);a.x=p.x+2;break;
     case 'pawBuff': p.hurtAt=s.time;frame(s,{},yes?3:2.95);break;
     default: assert.fail('未覆盖 '+id);
   }

@@ -212,7 +212,7 @@ test('队列前方拥挤就从两翼分流，狭道只有一条路仍向前压',
   const open = traffic(Sim), narrow = traffic(Sim, true);
   assert.ok(open.crossing !== null && open.crossing !== 10, JSON.stringify(open));
   assert.equal(narrow.crossing, 10);
-  assert.ok(open.progress > 14 && narrow.progress > 14);
+  assert.ok(open.progress > 14*.7 && narrow.progress > 14*.7);
 });
 
 test('同一个可见目标换到另一侧后，侧翼会放弃已经背离目标的旧路', () => {
@@ -224,7 +224,7 @@ test('同一个可见目标换到另一侧后，侧翼会放弃已经背离目�
   assert.ok(wing.y < 9.5);
   Object.assign(p, { x: 2.5, y: 16.5 });
   const before = gap(wing, p);
-  step(2.3);
+  step(3.3);
   assert.ok(wing.y > 11 && gap(wing, p) < before - 1);
 });
 
@@ -269,7 +269,7 @@ test('近战兵在远处只冲锋，贴身才挥击，跳起和夹角能躲过',
   const { s, a, p, step, block } = arena(Sim);
   a.kind = 'runner';
   p.x = 14.5;
-  step(.75);
+  step(1.08);
   assert.ok(a.x - 7.5 > 2);
   assert.equal(a.roundsFired, 0);
   assert.equal(p.hp, p.maxHp);
@@ -316,7 +316,7 @@ test('自爆兵接触前玩家已跑出点火范围时继续追，不会凭上�
   const { a, p, step } = arena(Sim);
   a.kind = 'bomber';
   p.x = a.x + 1.55;
-  step(.6, { forward: 1 });
+  step(.86, { forward: 1 });
   assert.ok(a.x > 8.5 && gap(a, p) > 1.55);
   assert.equal(a.charge, 0);
 });

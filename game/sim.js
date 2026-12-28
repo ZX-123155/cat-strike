@@ -262,7 +262,11 @@
       !m.grid[b][i]&&canStep(m,i,j,i,b)&&canStep(m,i,b,a,b);
   }
   // 寻路可以主动下跳，横移躲枪和队友分离不应把人机挤下楼。
-  function move(m, p, x, y, drop=false) {
+  const paceScale=.7;
+  function move(m,p,x,y,drop=false){
+    displace(m,p,x*paceScale,y*paceScale,drop);
+  }
+  function displace(m, p, x, y, drop=false) {
     if(terrainAt(m,p.x,p.y)===2){
       const z=foot(m,p)-groundAt(m,p.x,p.y);
       if(z>.01){x*=.37;y*=.37;}
@@ -531,7 +535,7 @@
       side: side === 'defend' ? 'defend' : 'attack', seed: seed == null ? Math.random() * 4294967296 >>> 0 : seed >>> 0,
       fields: new Map(), queue: new Int32Array(m.w * m.h), dirs: [1, m.w, -1, -m.w],
       nextId: 0, actors: [], time: 0, aiTime: 0, phase: 'fight', timer: 0, countdown: 0,
-      wave: 1, round: 1, score: [0, 0], alive: [0, 0], streak: 0, bomb: null,
+      wave: 1, round: 1, objectives:0, roundWins:0, score: [0, 0], alive: [0, 0], streak: 0, bomb: null,
       effects: [], projectiles: [], barriers: null, drops: [], freeze: 0, clearGold: 0,
       progress: 0, action: '', objective: '', notice: '', noticeTime: 0,
       result: '', won: false, buff: 1, canHero: false };
@@ -889,7 +893,7 @@
   }
   function settle(s, team, reason) {
     const win = team === 0;
-    if (win) milestone('bomb');
+    if (win) {s.roundWins++;milestone('bomb');}
     s.score[team]++;
     s.streak = win ? 0 : s.streak + 1;
     const reward = win ? 3000 : Math.min(2900, 1900 + (s.streak - 1) * 500);
@@ -1103,6 +1107,7 @@
     if (!op) return;
     s.progress = Math.min(1, s.progress + dt / (s.bomb ? s.defuseSeconds : 2.5));
     if (s.progress < 1 - 1e-8) return;
+    if(op===p)s.objectives++;
     if (s.bomb) return settle(s, def, '装置已拆除');
     s.bomb = pointAt(s, op);
     s.pack.owner=-1;s.pack.drop=null;s.pack.runner=-1;s.pack.jobs={};
@@ -1258,7 +1263,8 @@
     const p = s.player, humansWin = s.alive[0] > 0;
     s.winningTeam = humansWin ? 0 : 2;
     s.roundWon = s.winningTeam === p.team;
-    if (s.roundWon) milestone('bio');
+    if (s.roundWon) {s.roundWins++;milestone('bio');}
+    if(humansWin && !p.dead && p.team===0)s.objectives++;
     const winner = humansWin ? 0 : 1;
     s.score[winner]++;
     s.won = s.roundWon;
@@ -1602,7 +1608,7 @@
     hit(s,a,n) { if(!a.dead && n>0)strike(s,s.player,a,Math.round(n),true); }
   };
   const bossApi={
-    visible,move,advance,report,strike,
+    visible,move:displace,paceScale,advance,report,strike,
     hurtTower(s,t,n){
       if(s.eng && s.eng.towers.includes(t) && t.hp>0 && n>0)Engineer.hurt(s,t,Math.round(n));
     },
@@ -2221,7 +2227,7 @@
       else p.x = Math.max(p.x, s.barriers[1] + p.radius);
     }
     p.speed = Math.hypot(p.x - px, p.y - py) / dt;
-    p.moving = Math.min(1, p.speed / maxSpeed);
+    p.moving = Math.min(1, p.speed / (maxSpeed*paceScale));
     p.bloom = gun.mag ? Math.max(0, p.bloom - gun.recover * dt) : 0;
     p.onLadder = !p.fallZ && terrainAt(s.map,p.x,p.y)===2;
     if (input.jump && !p.jump && !p.fallZ) p.vz = 2.6;
@@ -2444,7 +2450,7 @@
   }
   function planStep(s,a,goal,d,hold) {
     const closing=d<2.5&&isChaser(a);
-    const plan={x:goal.x,y:goal.y,until:s.aiTime+(closing?.14:.24+(a.id%5)*.025),dx:0,dy:0};
+    const plan={x:goal.x,y:goal.y,until:s.aiTime+(closing?.14:.24+(a.id%5)*.025)/paceScale,dx:0,dy:0};
     if(!visible(s.map,a,goal))return plan;
     const mates=[];
     for(const b of s.actors) {
@@ -2506,7 +2512,7 @@
     if (a.routeKey !== key) {
       a.routeKey = key;
       a.waypoint = a.lane && gap >= 5.5 && key !== null ? flank(s, a, goal, gap) : null;
-      a.routeUntil = s.aiTime + Math.min(9, gap / 2 + 1.5);
+      a.routeUntil = s.aiTime + Math.min(9, gap / 2 + 1.5)/paceScale;
       a.routeX = goal.x; a.routeY = goal.y;
       a.split = a.lane;
       a.checkAt = s.aiTime + .3 + (a.slot % 4) * .04;
@@ -3264,7 +3270,7 @@
     return true;
   }
   function tactic(s, a, dt) {
-    if (!s.bomb && a.team === s.attack && a.site !== s.route && FIGHT_SECONDS - s.timer > 12) a.site = s.route;
+    if (!s.bomb && a.team === s.attack && a.site !== s.route && FIGHT_SECONDS - s.timer > 12/paceScale) a.site = s.route;
     const ai = skill(s, a), target = track(s, a, dt, ai), d = target ? dist(a, target) : Infinity;
     if(!s.pack||!s.pack.drop)redirect(s,a,target);
     const carrying=!s.bomb&&s.pack&&s.pack.owner===a.id;
@@ -3703,7 +3709,7 @@
       if (frozen(s) || (fast && s.phase !== 'fight')) break;
     }
   }
-  const Sim = window.Sim = { create: create, step: step, buy: buy, items: items,
+  const Sim = window.Sim = { paceScale, create: create, step: step, buy: buy, items: items,
     claim, xpValues, carrier, passPack, closeShop: closeShop, frozen: frozen, canBuy: canBuy,
     target: target, aimAt: aimAt, spread: spread, heightOf: heightOf, eyeHeight: eyeHeight,
     elevation: elevation, zoneDamage: zoneDamage,

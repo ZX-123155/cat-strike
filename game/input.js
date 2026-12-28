@@ -189,7 +189,7 @@
     const inMotion = Number(held('turnRight')) - Number(held('turnLeft'));
     const drag = turn + dt * inMotion * 2.25;
     const vertical = tilt + dt * (Number(held('lookUp'))-Number(held('lookDown'))) * .42;
-    const sensitivity = zoom ? (p.weapon === 'sniper' ? .34 : .61) : 1;
+    const sensitivity = (window.Editor ? window.Editor.sensitivity() : 1) * (zoom ? (p.weapon === 'sniper' ? .34 : .61) : 1);
     const forward = axis[1] + Number(held('forward')) - Number(held('back'));
     const right = axis[0] + Number(held('right')) - Number(held('left'));
     const scale = Math.max(1, Math.hypot(forward, right));

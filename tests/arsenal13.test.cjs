@@ -324,7 +324,7 @@ test('四种掉落均可由实际首杀产生，沿走廊步行就能拾取，�
     assert.equal(s.drops.length,1);
     assert.equal(s.drops[0].kind,kind);
     assert.deepEqual([p.ammo,p.reserve,p.money],[10,48,300]);
-    frame(s,{forward:1},1.8);
+    frame(s,{forward:1},2.55);
     assert.equal(s.drops.length,0);
     if(kind==='ammo') assert.deepEqual([p.ammo,p.reserve],[10,60]);
     if(kind==='freeze') assert.ok(s.freeze>4.7&&s.freeze<5);

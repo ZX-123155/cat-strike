@@ -383,7 +383,7 @@ test('正式短炮同一枪的末发回填与群伤均生效，二次爆炸计�
   S.buy(s,'shorty');S.closeShop(s);S.step(s,{},3);
   p.a=0;s.freeze=6;
   S.step(s,{forward:1},dt);
-  assert(Math.abs(p.speed-S.weapons.shorty.speed*1.35)<1e-6);
+  assert(Math.abs(p.speed-S.weapons.shorty.speed*.7*1.35)<1e-6);
   for(const enemy of s.actors)enemy.dead=true;
   const [a,b,c]=s.actors;
   for(const [who,x,y,hp] of [[a,1.4,0,1],[b,1.4,.7,1],[c,1.6,-1.3,100]]){

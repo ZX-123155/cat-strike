@@ -255,8 +255,8 @@ test('换枪后实际位移与武器移速一致，斜向不加速，撞墙不�
       const { x, y } = p;
       step(s, { switchTo: id, aim, forward: 1, right: 1 });
       assert.equal(p.weapon, id);
-      near(p.speed, speed);
-      near(Math.hypot(p.x - x, p.y - y), frame * speed);
+      near(p.speed, speed*.7);
+      near(Math.hypot(p.x - x, p.y - y), frame * speed*.7);
     }
   }
   const {s, p} = range('rifle');

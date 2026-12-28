@@ -219,8 +219,8 @@ test('六张生存图真实开局，持刀左右绕行均能看到普通兵从�
     const s = Sim.create('survival', id, 5, 'attack', 17);
     const a = s.actors[0], p = s.player;
     const seen = new Set();
-    for (let i = 0; i < 190; i++) {
-      const advance = distance(a, p) > .56;
+    for (let i = 0; i < 490; i++) {
+      const advance = distance(a, p) > .42;
       const turn = Math.atan2(a.y - p.y, a.x - p.x) - p.a;
       Sim.step(s, { turn, forward: advance ? 1 : .13, right: advance ? 0 : sign, switchTo: 'knife' }, frame);
       if (Sim.target(s) === a) seen.add(direction(a, p));
@@ -234,7 +234,7 @@ test('实际寻路横移时露侧面，生化人类背离感染者时露背面�
   Object.assign(a, { x: 6.5, y: 10.5, cd: 100 });
   Object.assign(p, { x: 8.5, y: 10.5 });
   s.map.grid[10][7] = 1;
-  Sim.step(s, { forward: .2 }, .24);
+  Sim.step(s, { forward: .2 }, .34);
   assert.ok(p.moving > .1 && a.trail && a.target === null);
   assert.ok(Math.abs(a.y - 10.5) > .2);
   assert.ok([2, 6].includes(direction(a, p)));

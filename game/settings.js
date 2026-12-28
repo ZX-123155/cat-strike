@@ -6,6 +6,7 @@
   const clone=v=>JSON.parse(JSON.stringify(v));
   const touchHelp='拖动按键，选中后用减号或加号调大小';
   const keysHelp='点击动作再按新键 · 重复键自动交换 · Esc 返回';
+  let look=100;
   let touch=PadLayout.defaults(), draft=null, view=null, onClose;
   let mode='touch', selected='fire', pending='', drag=null, dirty=false;
   let api=null, load=null, queue=Promise.resolve(), serial=0, dismiss=0, failure=false;
@@ -29,6 +30,7 @@
         if(!keys || !layout) throw new Error('invalid preferences');
         if(serial===0) {
           touch=layout;
+          if(Number.isInteger(data.look)&&data.look>=30&&data.look<=200)look=data.look;
           Keymap.apply(keys);
           if(view) PadLayout.apply(touch,view);
           if(draft && !dirty && !drag) {draft=copySaved();showTab(mode);}
@@ -44,7 +46,7 @@
   }
   function save() {
     if(!draft || !PadLayout.valid(draft.touch) || !Keymap.apply(draft.keys)) return false;
-    touch=clone(draft.touch);
+    touch=clone(draft.touch);look=draft.look;
     const body=JSON.stringify(copySaved());
     const revision=++serial;
     queue=queue.then(async()=>{
@@ -61,7 +63,7 @@
     });
     return true;
   }
-  function copySaved() {return {touch:clone(touch),keys:Keymap.current()};}
+  function copySaved() {return {touch:clone(touch),keys:Keymap.current(),look:look};}
   function renderTargets() {
     if(!draft || !view) return;
     const boxes=PadLayout.arrange(draft.touch,view);
@@ -85,14 +87,22 @@
   }
   function showTab(id) {
     mode=id;drag=null;pending='';
-    for(const tab of ['touch','keys']) {
+    for(const tab of ['touch','keys','look']) {
       button(tab).classList.toggle('chosen',mode===tab);
       button(tab).setAttribute('aria-pressed',String(mode===tab));
     }
-    pad.hidden=$('adjust').hidden=id==='keys';grid.hidden=id==='touch';
-    ui.classList.toggle('keyMode',id==='keys');
+    pad.hidden=$('adjust').hidden=id!=='touch';grid.hidden=id!=='keys';
+    $('lookPanel').hidden=id!=='look';
+    ui.classList.toggle('keyMode',id!=='touch');
     ui.classList.remove('low');
     button('dock').textContent='下移面板';
+    if(mode==='look'){
+      $('lookValue').textContent='视角灵敏度 '+draft.look+'%';
+      button('slower').disabled=draft.look<=30;
+      button('faster').disabled=draft.look>=200;
+      label('触屏、鼠标与方向键同步调整 · 开镜保留减速');
+      return;
+    }
     if(mode==='touch') renderTargets(); else renderKeys();
     label(mode==='touch'?touchHelp:keysHelp);
   }
@@ -132,10 +142,14 @@
     if(id) {
       pending=id;renderKeys();label('请按一个新键 · Esc 取消本次改键');
     } else if(op==='save' || op==='cancel') close(op==='save');
-    else if(op==='touch' || op==='keys') showTab(op);
+    else if(op==='touch' || op==='keys'||op==='look') showTab(op);
+    else if(mode==='look' && op!=='reset'){
+      const value={slower:draft.look-10,faster:draft.look+10,low:60,normal:100,high:150}[op];
+      if(value){dirty=true;draft.look=Math.max(30,Math.min(200,value));showTab(mode);}
+    }
     else if(op==='reset') {
       dirty=true;
-      if(mode==='touch') draft.touch=PadLayout.defaults(); else draft.keys=Keymap.defaults();
+      if(mode==='look')draft.look=100;else if(mode==='touch') draft.touch=PadLayout.defaults(); else draft.keys=Keymap.defaults();
       showTab(mode);label('已恢复本页默认值，点保存生效');
     } else if(op==='flip') {
       dirty=true;PadLayout.flip(draft.touch);renderTargets();label('左右手已互换，仍可继续微调');
@@ -218,5 +232,5 @@
     PadLayout.apply(touch,v);
     if(draft && mode==='touch') renderTargets();
   }
-  window.Editor={bind:bind,resize:resize,open:open,action:action,opened:()=>!!draft};
+  window.Editor={sensitivity:()=>look/100,bind:bind,resize:resize,open:open,action:action,opened:()=>!!draft};
 }());

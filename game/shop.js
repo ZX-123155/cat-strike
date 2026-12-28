@@ -41,7 +41,7 @@
       const reserve=w&&w.reserveMags?(item.owned?p.stock[item.id].reserve:size*w.reserveMags):null;
       const stats=reserve==null?damage+' 伤 · '+size+' 发':damage+'伤 '+size+'发 备'+reserve;
       const sub=ascended?Evolution.recipe(s,item.id).desc:w?stats:item.desc;
-      const title=w?product+' · '+item.desc+' · 移速 '+w.speed+' 格/秒 · '+sub:item.desc;
+      const title=w?product+' · '+item.desc+' · 移速 '+Number((w.speed*Sim.paceScale).toFixed(2))+' 格/秒 · '+sub:item.desc;
       return '<button type="button" class="goods arm'+(ascended?' ascended':'')+state+'" data-good="'+item.id+'" title="'+title+
         '"'+(item.disabled?' disabled':'')+'><span class="product">'+icon(ascended?'evo:'+item.id+':'+Evolution.route(s,item.id)+':'+ascended:item.id)+'<b>'+product+
         '</b></span><small>'+sub+'</small><span class="price">'+price+'</span></button>';

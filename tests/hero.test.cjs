@@ -270,7 +270,7 @@ test('真实手枪命中叠加三层压制，AI 母体和普通变异体减速�
       assert.equal(target.suppression > 0, k > 0 && k < 5);
       near(Sim.suppressionScale(target), scales[k]);
       const distance = Math.hypot(target.x - (p.x + 8), target.y - p.y);
-      near(distance * 60, speed * scales[k]);
+      near(distance * 60, speed * .7 * scales[k]);
     }
   }
 });
@@ -294,12 +294,12 @@ test('人类 AI 命中玩家母体和普通变异体后，前进位移同步减�
     shooter.cd = 100;
     const x = p.x;
     frame({ forward: 1 });
-    near((p.x - x) * 60, 3.75 * scale);
+    near((p.x - x) * 60, 3.75*.7 * scale);
     frame({}, 22);
     assert.deepEqual([p.stacks,p.suppression,Sim.suppressionScale(p)], [0,0,1]);
     const after = p.x;
     frame({ forward: 1 });
-    near((p.x - after) * 60, 3.75);
+    near((p.x - after) * 60, 3.75*.7);
   }
 });
 

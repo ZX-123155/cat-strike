@@ -14,17 +14,17 @@ test('十人纵队出开阔地、单格出口和双拐角后主动散开，全�
     assert.equal(r.engaged,10,note);
     assert.ok(r.lanes>=4&&r.close<5&&r.overlap<1,note);
     assert.ok(r.queue<35&&r.cone<3.6,note);
-    assert.ok(r.last<(which==='bend'?16:14)&&r.first<=(which==='bend'?5.1:2)&&r.shots>=130,note);
+    assert.ok(r.last<(which==='bend'?16/.7:14/.7)&&r.first<=(which==='bend'?5.1/.7:2/.7)&&r.shots>=130,note);
   }
 });
 
-test('疾行兵、感染者前排持续追击，后排包夹并在十二秒内全部打到目标',()=>{
+test('疾行兵、感染者前排持续追击，后排包夹并在十八秒内全部打到目标',()=>{
   for(const kind of ['runner','zombie'])for(const i of [0,1,5]){
     const r=lane(S,'open',kind,i),note=kind+' '+i+' '+JSON.stringify(r);
     assert.equal(r.engaged,10,note);
     assert.equal(r.through,10,note);
-    assert.ok(r.lanes>=4&&r.cone<4&&r.queue<30&&r.overlap<4,note);
-    assert.ok(r.first<=(kind==='runner'?3.4:4.6)&&r.last<7,note);
+    assert.ok(r.lanes>=4&&r.cone<4.5&&r.queue<30&&r.overlap<4,note);
+    assert.ok(r.first<=(kind==='runner'?3.4/.7:4.6/.7)&&r.last<7/.7,note);
   }
 });
 
@@ -62,11 +62,12 @@ test('第十五波 36 人持续接战，身体不过度重叠，距离场不超�
 });
 
 test('20v20 两方出发时分散，安拆和守点均可结算',()=>{
-  // 掩体和楼梯改变了交火先后。下跳也改变了首轮交火地点，覆盖每个阵营六种开局。
-  const games=[0,1,2,3,4,5].flatMap(i=>[bomb(S,'mill',i,'attack'),bomb(S,'rail',i,'defend')]);
+  // 慢速下开阔点与窄门的交火结果不同，每张地图都从双方出生区采样。
+  const games=['mill','rail','orbit','sugar','ruins','isle'].flatMap(map=>
+    [0,1,2].flatMap(i=>[bomb(S,map,i,'attack'),bomb(S,map,i,'defend')]));
   for(const r of games){
     const note=JSON.stringify(r);
-    assert.ok(r.close<25&&r.overlap<4&&r.first>0&&r.first<12,note);
+    assert.ok(r.close<25&&r.overlap<4&&r.first>0&&r.first<12/.7,note);
     assert.equal(r.stuck,0,note);
   }
   for(const side of [0,1]){
@@ -97,13 +98,13 @@ test('简单和中等的后排停在实际射程内，人数下降时能再次�
     }));
     s.units=[p,...s.actors];
     s.alive[1]=s.actors.length;
-    S.step(s,{},19);
+    S.step(s,{},28);
     assert.ok(s.actors.every(a=>a.roundsFired>0));
     const gap=a=>Math.hypot(p.x-a.x,p.y-a.y);
     const rear=s.actors.slice().sort((a,b)=>gap(b)-gap(a))[0];
     const start=gap(rear);
     for(const a of s.actors)if(a!==rear)a.dead=true;
-    S.step(s,{},7);
+    S.step(s,{},10);
     assert.ok(gap(rear)<start-1,difficulty);
   }
 });

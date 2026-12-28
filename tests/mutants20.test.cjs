@@ -91,12 +91,12 @@ test('母体选一次，选中不会自动消耗。疾跑保持压制倍率，�
   assert(!ready.active&&!ready.wait);
   const x=p.x;
   tick(s,frame,{hero:true,forward:1});
-  near(p.x-x,frame*S.weapons.claw.speed*(1+ready.power/100));
+  near(p.x-x,frame*.7*S.weapons.claw.speed*(1+ready.power/100));
   const until=p.mutation.until, cooldown=p.mutation.readyAt;
   Object.assign(p,{suppression:.36,stacks:3});
   const u=p.x;
   tick(s,frame,{hero:true,forward:1});
-  near(p.x-u,frame*S.weapons.claw.speed*(1+ready.power/100)*.4);
+  near(p.x-u,frame*.7*S.weapons.claw.speed*(1+ready.power/100)*.4);
   assert.equal(p.mutation.readyAt,cooldown);
   assert(!S.activateMutation(s));
   tick(s,until-s.time-frame);

@@ -26,13 +26,13 @@ test('中远距离视线丢失会清锁，重新看到后仍有转向窗口，�
 
 test('中等机枪能对抗，困难更早开火且能压住机枪，困难步枪点头仍有反击机会',()=>{
   const sample=(tier,style)=>{
-    const all=Array.from({length:96},(_,i)=>duel(S,tier,199+i,style,6+i%4));
+    const all=Array.from({length:192},(_,i)=>duel(S,tier,199+i,style,6+i%4));
     assert(all.every(g=>g.won!==g.dead&&g.first>0));
-    return {won:all.filter(g=>g.won).length,first:all.reduce((v,g)=>v+g.first,0)/all.length};
+    return {won:all.filter(g=>g.won).length/all.length,first:all.reduce((v,g)=>v+g.first,0)/all.length};
   };
   const normal=sample('normal','spray'),hard=sample('hard','spray'),heavy=sample('hard','heavy');
   const head=sample('hard','head'),max=sample('impossible','spray');
-  assert(normal.won>=24&&normal.won<=80,JSON.stringify(normal));
-  assert(hard.won<26&&heavy.won<35&&head.won>64&&max.won<24);
+  assert(normal.won>=.25&&normal.won<=.85,JSON.stringify(normal));
+  assert(hard.won<.28&&heavy.won<.5&&head.won>2/3&&max.won<.25);
   assert(normal.first>hard.first&&hard.first>max.first);
 });

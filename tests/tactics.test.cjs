@@ -145,7 +145,7 @@ test('三模式在三处路口分别走正面和两翼，检查实际越线格�
     assert.equal(new Set(group.map(b => b.lane)).size, 3);
     assert.equal(new Set(group.filter(b => b.waypoint).map(b => b.waypoint.y)).size, 2);
     const crossings = new Map();
-    for (let i = 0; i < 720 && crossings.size < 3; i++) {
+    for (let i = 0; i < 1080 && crossings.size < 3; i++) {
       step(s);
       for (const b of group) {
         assert.equal(s.map.grid[Math.floor(b.y)][Math.floor(b.x)], 0);
