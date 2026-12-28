@@ -54,7 +54,7 @@ test('四档首波、过波与单兵奖励真实结算，六图后期出兵可�
           const rear=units.slice(easy);
           assert.ok(units.every(a=>gap(a)>=6),'倒计时结束后不能贴身出生');
           const used=new Set(units.slice(0,easy).map(a=>a.x+','+a.y));
-          const m=game.map,nav=game.fields.get(Math.floor(game.player.y)*m.w+Math.floor(game.player.x));
+          const m=game.map,nav=game.fields.get(~(Math.floor(game.player.y)*m.w+Math.floor(game.player.x)));
           const far=game.cells.filter(c=>gap(c)>=6&&gap(c)<=18&&nav[Math.floor(c.y)*m.w+Math.floor(c.x)]<=24&&!used.has(c.x+','+c.y))
             .map(gap).sort((a,b)=>b-a);
           const limit=Math.min(14,far[rear.length-1]||0);

@@ -160,18 +160,21 @@
     if(!m.elev)return true;
     const z=m.elev[y][x],h=m.elev[v][u],gap=Math.abs(z-h);
     if(gap<=1.80001&&m.terrain&&(z<h?m.terrain[y][x]:m.terrain[v][u])===2)return true;
-    if(!m.steps || !m.terrain || m.terrain[y][x]!==1 && m.terrain[v][u]!==1)return gap<=.36001;
+    if(!m.steps || !m.terrain || m.terrain[y][x]!==1 && m.terrain[v][u]!==1)return h-z<=.36001;
     const k=stairAt(m,x,y),l=stairAt(m,u,v),dx=u-x,dy=v-y;
     for(let f=.25;f<1;f+=.5){
       const a=dx?(dx+1)/2:f,b=dy?(dy+1)/2:f;
       const left=k?stairHeight(z,k,a,b):z;
       const right=l?stairHeight(h,l,a-dx,b-dy):h;
-      if(Math.abs(left-right)>.36001)return false;
+      if(right-left>.36001)return false;
     }
     return true;
   }
   // 镜头平滑经过每个高度仅 0.25 的半格踏面。梯子仍在入口格的后半段抬升。
   function foot(m,p) {
+    return p.fallZ>0 ? Math.max(p.fallZ,surfaceHeight(m,p)) : surfaceHeight(m,p);
+  }
+  function surfaceHeight(m,p) {
     const x=Math.floor(p.x),y=Math.floor(p.y);
     if(!m.elev||!m.grid[y]||m.grid[y][x]!==0)return groundAt(m,p.x,p.y);
     const base=m.elev[y][x],type=m.terrain&&m.terrain[y][x];
@@ -258,19 +261,33 @@
     return !m.grid[j][a]&&canStep(m,i,j,a,j)&&canStep(m,a,j,a,b)||
       !m.grid[b][i]&&canStep(m,i,j,i,b)&&canStep(m,i,b,a,b);
   }
-  function move(m, p, x, y) {
+  // 寻路可以主动下跳，横移躲枪和队友分离不应把人机挤下楼。
+  function move(m, p, x, y, drop=false) {
     if(terrainAt(m,p.x,p.y)===2){
       const z=foot(m,p)-groundAt(m,p.x,p.y);
       if(z>.01){x*=.37;y*=.37;}
     }
     const u=p.x+x,v=p.y+y;
-    if (fits(m,u,p.y,p.radius)&&floorMove(m,p.x,p.y,u,p.y))p.x=u;
-    if (fits(m,p.x,v,p.radius)&&floorMove(m,p.x,p.y,p.x,v))p.y=v;
+    const crosses=(Math.floor(u)!==Math.floor(p.x)||Math.floor(v)!==Math.floor(p.y));
+    const before=crosses?foot(m,p):0;
+    if (fits(m,u,p.y,p.radius)&&floorMove(m,p.x,p.y,u,p.y)&&(drop||floorMove(m,u,p.y,p.x,p.y)))p.x=u;
+    if (fits(m,p.x,v,p.radius)&&floorMove(m,p.x,p.y,p.x,v)&&(drop||floorMove(m,p.x,v,p.x,p.y)))p.y=v;
+    if(before>0 && !p.fallZ && before-surfaceHeight(m,p)>.36){
+      p.fallZ=before;
+      p.fallSpeed=0;
+    }
+  }
+  function descend(m,a,dt){
+    a.fallSpeed+=9*dt;
+    a.fallZ-=a.fallSpeed*dt;
+    if(a.fallZ<=surfaceHeight(m,a))a.fallZ=a.fallSpeed=0;
   }
   // 同一目标的所有 AI 复用反向广搜的距离场，缓存仅保留最近 24 个目标格。
-  function flow(s, dest) {
+  function flow(s, dest, outward=false) {
+    // 落差变为单向边。去目标从终点反搜，选绕侧点和搜索区时从起点正搜。
+    const key=outward ? ~dest : dest;
     const m = s.map;
-    if (s.fields.has(dest)) return s.fields.get(dest);
+    if (s.fields.has(key)) return s.fields.get(key);
     if (s.fields.size >= 24) s.fields.delete(s.fields.keys().next().value);
     const field = new Int16Array(m.w * m.h).fill(-1);
     const queue = s.queue;
@@ -281,14 +298,15 @@
       const k = queue[head++];
       for (let i = 0; i < 4; i++) {
         const j = k + s.dirs[i];
-        if (field[j] === -1 && m.grid[Math.floor(j / m.w)][j % m.w] === 0 &&
-            canStep(m,k%m.w,Math.floor(k/m.w),j%m.w,Math.floor(j/m.w))) {
+        if (field[j]!==-1 || m.grid[Math.floor(j/m.w)][j%m.w]!==0)continue;
+        const from=outward?k:j,to=outward?j:k;
+        if (canStep(m,from%m.w,Math.floor(from/m.w),to%m.w,Math.floor(to/m.w))) {
           field[j] = field[k] + 1;
           queue[tail++] = j;
         }
       }
     }
-    s.fields.set(dest, field);
+    s.fields.set(key, field);
     return field;
   }
   // 相同路程的岔路优先走人少的一侧。每格只选一次，同伴临时穿过不会引起原地变向。
@@ -336,7 +354,7 @@
     if (d < .025) return;
     const f = Math.min(speed / d, 1);
     a.a = Math.atan2(y - a.y, x - a.x);
-    move(m, a, (x - a.x) * f, (y - a.y) * f);
+    move(m, a, (x - a.x) * f, (y - a.y) * f, true);
   }
   function actor(s, pos, kind, team, hp) {
     return { id: s.nextId++, x: pos.x, y: pos.y, a: pos.a || 0,
@@ -577,9 +595,10 @@
     s.player.hit = s.player.reload = s.player.jump = s.player.vz = s.player.critFlash = 0;
     s.player.lastShot = null;
     s.player.pitch = s.player.bloom = s.player.moving = s.player.speed = 0;
-    s.player.zoom = false;
+    s.player.zoom = s.player.onLadder = false;
     s.player.spread = spread(s.player);
     for (const a of s.units) {
+      a.fallZ = a.fallSpeed = 0;
       a.flash = a.shot = a.charge = 0;
       if (s.mode === 'bio') { clearSuppression(a); cancelBlade(a); a.mutation = null; }
     }
@@ -691,7 +710,8 @@
       .filter(c=>fits(s.map,c.x,c.y,.24)&&visible(s.map,p,c)) : [];
     // 新波开始时仅共享部署区的格心。玩家离开后仍需凭实际目击和声音追击。
     s.sector=n===1?null:{x:Math.floor(p.x)+.5,y:Math.floor(p.y)+.5};
-    const nav=flow(s,cell(s.map,p));
+    // 出生点按玩家可走到的距离筛选，避免把只能让敌人单向跳下的远端高台当作近处。
+    const nav=flow(s,cell(s.map,p),true);
     const cells = s.cells.filter(c => dist(c, p) >= 6 && dist(c, p) <= 18 && nav[cell(s.map,c)]>=0 && nav[cell(s.map,c)]<=24 &&
       opening.every(a => dist(a, c) > 2));
     // 边角清波后，优先从远处补足可达空格，避免高难度重叠和贴脸出生。
@@ -1281,7 +1301,7 @@
         if(best===8)break;
       }
       if(!pos)continue;
-      Object.assign(a,{x:pos.x,y:pos.y,a:angle(pos,target),dead:false,hp:a.maxHp,reviveAt:0,
+      Object.assign(a,{x:pos.x,y:pos.y,fallZ:0,fallSpeed:0,onLadder:false,a:angle(pos,target),dead:false,hp:a.maxHp,reviveAt:0,
         flash:.18,shot:0,cd:.55,think:0,roleTeam:null,tracer:null,lockId:null,target:null,scan:null,burst:0,
         pitch:0,hurtAt:-10,protectedUntil:0,lastShot:null,stuck:0});
       clearSuppression(a);
@@ -1380,8 +1400,8 @@
     const gun = weapons[p.weapon];
     if (!gun.mag) return 0;
     const ads = p.zoom && !p.reload;
-    const degrees = (ads ? gun.ads : gun.hip) + p.moving * gun.walk * (ads ? .55 : 1) +
-      p.bloom * (ads ? .64 : 1) + (p.jump > .01 ? 2.4 : 0);
+    const degrees = (ads ? gun.ads : gun.hip) + (p.onLadder ? 1 : p.moving) * gun.walk * (ads ? .55 : 1) +
+      p.bloom * (ads ? .64 : 1) + (!p.onLadder && (p.jump > .01 || p.fallZ>0) ? 2.4 : 0);
     return Math.tan(degrees * Math.PI / 180);
   }
   function shotNoise(s) {
@@ -2195,7 +2215,7 @@
     const stride = dt * maxSpeed / Math.max(1, Math.hypot(f, r));
     const px = p.x, py = p.y;
     const dx = Math.cos(p.a), dy = Math.sin(p.a);
-    move(s.map, p, stride * (dx * f - dy * r), stride * (dy * f + dx * r));
+    move(s.map, p, stride * (dx * f - dy * r), stride * (dy * f + dx * r),true);
     if (s.barriers) {
       if (p.team === s.attack) p.x = Math.min(p.x, s.barriers[0] - p.radius);
       else p.x = Math.max(p.x, s.barriers[1] + p.radius);
@@ -2203,7 +2223,8 @@
     p.speed = Math.hypot(p.x - px, p.y - py) / dt;
     p.moving = Math.min(1, p.speed / maxSpeed);
     p.bloom = gun.mag ? Math.max(0, p.bloom - gun.recover * dt) : 0;
-    if (input.jump && !p.jump) p.vz = 2.6;
+    p.onLadder = !p.fallZ && terrainAt(s.map,p.x,p.y)===2;
+    if (input.jump && !p.jump && !p.fallZ) p.vz = 2.6;
     p.vz -= 9 * dt;
     p.jump = Math.max(0, p.jump + p.vz * dt);
     if (!p.jump) p.vz = 0;
@@ -2335,7 +2356,7 @@
       reserved.push(b.waypoint);
       if (reserved.length >= budget) return null;
     }
-    const m = s.map, from = flow(s, cell(m, a)), to = flow(s, cell(m, goal));
+    const m = s.map, from = flow(s, cell(m, a),true), to = flow(s, cell(m, goal));
     const direct = to[cell(m, a)], extra = s.mode === 'bomb' ? 5 : 4;
     const offset = Math.min(4.6, gap * .32);
     const dx = (goal.x - a.x) / gap, dy = (goal.y - a.y) / gap;
@@ -2471,7 +2492,8 @@
     }
     if(!plan.place)return false;
     const x=plan.dx*stride,y=plan.dy*stride;
-    if(!fits(s.map,a.x+x,a.y+y,a.radius)||!floorMove(s.map,a.x,a.y,a.x+x,a.y+y)){a.stepPlan=null;return false;}
+    if(!fits(s.map,a.x+x,a.y+y,a.radius)||!floorMove(s.map,a.x,a.y,a.x+x,a.y+y)||
+       !floorMove(s.map,a.x+x,a.y+y,a.x,a.y)){a.stepPlan=null;return false;}
     move(s.map,a,x,y);
     a.a=Math.atan2(y,x);
     return true;
@@ -2542,7 +2564,7 @@
     }
     const scan = a.scan;
     if (dist(a, scan.goal) < .72 || s.aiTime > scan.until) {
-      const self = flow(s, cell(m, a)), center = flow(s, cell(m, scan.origin));
+      const self = flow(s, cell(m, a),true), center = flow(s, cell(m, scan.origin),true);
       const other = s.actors.find(b => b !== a && !b.dead && b.scan);
       let best = Infinity, goal = null;
       for (const c of s.cells) {
@@ -2775,7 +2797,7 @@
       if(!bomber&&spreadStep(s,a,p,speed*dt))return;
       // 直线冲刺只走能容纳整个碰撞体的路。墙角中心射线可见、身体过不去时沿距离场绕行。
       const dx = (p.x - a.x) * speed * dt / d, dy = (p.y - a.y) * speed * dt / d;
-      if (fits(s.map, a.x + dx, a.y + dy, a.radius)&&floorMove(s.map,a.x,a.y,a.x+dx,a.y+dy)) move(s.map, a, dx, dy);
+      if (fits(s.map, a.x + dx, a.y + dy, a.radius)&&floorMove(s.map,a.x,a.y,a.x+dx,a.y+dy)) move(s.map, a, dx, dy, true);
       else walk(s, a, p, speed * dt);
       return;
     }
@@ -3222,7 +3244,7 @@
       const x=(t.x-a.x)*pace/d,y=(t.y-a.y)*pace/d;
       if(fits(s.map,a.x+x,a.y+y,a.radius)){
         a.waypoint=null;
-        move(s.map,a,x,y);
+        move(s.map,a,x,y,true);
         a.a=angle(a,t);
         return true;
       }
@@ -3610,6 +3632,7 @@
     for (const a of s.units) {
       a.flash = Math.max(0, a.flash - dt);
       if (stopped && a !== s.player) continue;
+      if (a.fallZ) descend(s.map,a,dt);
       if (stats && a!==s.player) Rogue.timers(a,dt);
       if (a.team === 2) recoverSuppression(a, dt);
       a.shot = Math.max(0, a.shot - dt);

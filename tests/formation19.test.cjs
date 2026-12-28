@@ -62,8 +62,8 @@ test('第十五波 36 人持续接战，身体不过度重叠，距离场不超�
 });
 
 test('20v20 两方出发时分散，安拆和守点均可结算',()=>{
-  // 掩体和楼梯改变了交火先后。保留原两局，再覆盖双方另外两组开局。
-  const games=[0,1,2].flatMap(i=>[bomb(S,'mill',i,'attack'),bomb(S,'rail',i,'defend')]);
+  // 掩体和楼梯改变了交火先后。下跳也改变了首轮交火地点，覆盖每个阵营六种开局。
+  const games=[0,1,2,3,4,5].flatMap(i=>[bomb(S,'mill',i,'attack'),bomb(S,'rail',i,'defend')]);
   for(const r of games){
     const note=JSON.stringify(r);
     assert.ok(r.close<25&&r.overlap<4&&r.first>0&&r.first<12,note);

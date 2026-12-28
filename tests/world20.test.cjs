@@ -49,15 +49,14 @@ function walkGraph(m) {
         const a=x+(dx?(dx+1)/2:f),b=y+(dy?(dy+1)/2:f);
         const z1=Sim.groundAt(m,a-.01*dx,b-.01*dy);
         const z2=Sim.groundAt(m,a+.01*dx,b+.01*dy);
-        return Math.abs(z2-z1)<=.36;
+        return z2-z1<=.36;
       });
       assert.equal(Sim.canStep(m,x,y,u,v),allowed,pos);
-      assert.equal(Sim.canStep(m,u,v,x,y),allowed,pos+' 逆向');
       if(allowed){neighbours[index].push(u+v*m.w);delta.push(d);}
       else {
-        // 护栏提示移动边界，两侧在上层地面以上 0.3 格的子弹仍可飞过。
+        // 上行高差只限制行走，两侧在上层地面以上 0.3 格的子弹仍可飞过。
         const high=Math.max(z,m.elev[v][u]);
-        assert.ok(Sim.rayStop(m,x+.5,y+.5,high+.3,dx,dy,0,1)>=1,pos+' 护栏不应阻挡弹道');
+        assert.ok(Sim.rayStop(m,x+.5,y+.5,high+.3,dx,dy,0,1)>=1,pos+' 高台上方不应阻挡弹道');
       }
     }
     if(type===1){
@@ -138,7 +137,7 @@ test('六张爆破图攻防出生区光幕齐平，A/B 路线留有绕行余量'
   }
   if(show)console.table(rows);
 });
-test('通过实际移动输入逐条上下楼梯与爬梯，普通断崖不得通过',()=>{
+test('通过实际移动输入逐条上下楼梯与爬梯，普通断崖允许下落且不能反向穿墙',()=>{
   let stairLanes=0,ladderFaces=0,cliffs=0;
   for(const [id,m] of Object.entries(Maps)) {
     const demolition=bomb.includes(id);
@@ -187,6 +186,14 @@ test('通过实际移动输入逐条上下楼梯与爬梯，普通断崖不得�
           Object.assign(p,{x:x+.5,y:y+.5,a:Math.atan2(dy,dx)});
           Sim.step(s,{forward:1},1);
           assert.equal(toCell(m,p),k,id+' 断崖可误穿');
+          Object.assign(p,{x:u+.5,y:v+.5,a:Math.atan2(-dy,-dx)});
+          const hp=p.hp;
+          for(let i=0;i<60 && toCell(m,p)!==k;i++)Sim.step(s,{forward:1},1/60);
+          assert.equal(toCell(m,p),k,id+' 高台边缘仍有空气墙');
+          assert.ok(Sim.foot(m,p)>z+1,id+' 越过边缘时不能瞬移落地');
+          Sim.step(s,{},.8);
+          assert.equal(Sim.foot(m,p),z,id+' 应落到地面');
+          assert.equal(p.hp,hp);
           stopped=true; cliffs++;
         }
       }
@@ -195,6 +202,27 @@ test('通过实际移动输入逐条上下楼梯与爬梯，普通断崖不得�
   }
   assert.equal(stairLanes,Object.values(graphs).reduce((n,g)=>n+g.counts[1]/3,0));
   if(show)console.log({stairLanes,ladderFaces,cliffs});
+});
+test('挂梯可转向实弹射击，停住与慢爬均使用移动散布，离梯恢复',()=>{
+  for(const id of ['school','tower']){
+    const m=Maps[id],key=graphs[id].keys.find(k=>m.terrain[Math.floor(k/m.w)][k%m.w]===2);
+    const x=key%m.w,y=Math.floor(key/m.w);
+    const [dx,dy]=dirs.find(([i,j])=>!m.grid[y+j][x+i] && m.elev[y+j][x+i]===m.elev[y][x]+1.5);
+    for(const aim of [false,true])for(const forward of [0,.25]){
+      const s=Sim.create('survival',id,5,'attack',17,'easy'),p=s.player;
+      Object.assign(p,{x:x+.5+dx*.27,y:y+.5+dy*.27,a:Math.atan2(dy,dx)});
+      const ammo=p.ammo;
+      Sim.step(s,{forward,turn:Math.PI,aim,fire:true},1/60);
+      assert.ok(p.onLadder && p.moving<.5);
+      assert.equal(p.ammo,ammo-1);
+      assert.equal(p.lastShot.spread,Sim.spread({...p,onLadder:false,moving:1,bloom:0}));
+      assert.ok(p.lastShot.shotEye>m.elev[y][x]+.5);
+      Object.assign(p,{...m.spawn,bloom:0});
+      Sim.step(s,{aim},1/60);
+      assert.equal(p.onLadder,false);
+      assert.ok(p.spread<p.lastShot.spread);
+    }
+  }
 });
 test('教室课桌、分层中庭与主楼梯保持可用，梯子中段有真实高度',()=>{
   const {school,tower}=Maps;

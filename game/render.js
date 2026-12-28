@@ -171,43 +171,6 @@
       zbuf[i]=d;land[i]=0;
     }
   }
-  // 护栏只标记确实走不过去的高差。按射线保存可见栏杆，天空铺完后从远到近上色。
-  // 双横梁间透空，不改写地面深度，也不让栏杆变成子弹掩体。
-  const railCuts=[];
-  function drawRails() {
-    for(let n=railCuts.length-5;n>=0;n-=5){
-      const x=railCuts[n],d=railCuts[n+1],height=railCuts[n+2];
-      const u=railCuts[n+3],v=railCuts[n+4];
-      // 贴住护栏时保留上下两根横梁在视野边缘，避免镜头越过模型后又出现空气墙。
-      const scale=focal/Math.max(.34*focal/H,d),floor=horizon+(eye-height)*scale;
-      const post=u<.036 || u>.964, bolt=u<.015 || u>.985;
-      const light=v?0xffc88643:0xff976334,shade=0xff523421;
-      const fog=Math.min(165,Math.max(0,d-1)*5|0);
-      const top=Math.round(floor-scale*.408),thick=Math.max(1,Math.round(scale*.047));
-      const center=Math.round(floor-scale*.148),low=Math.round(floor-scale*.039);
-      const first=Math.max(0,top-(post?Math.max(1,scale*.025|0):0));
-      const end=Math.min(H,Math.ceil(floor));
-      for(let y=first,i=y*W+x;y<end;y++,i+=W){
-        if(zbuf[i]+.008<d)continue;
-        let color;
-        if(y<top)color=light;
-        else if(y<top+thick){
-          const f=(y-top)/thick;
-          color=f<.2&&thick>2?0xffb4f5ff:f>.72?0xff2269b4:0xff40c1ff;
-        }else if(y===top+thick)color=shade;
-        else if(post)color=bolt&&y<top+thick*1.7?0xffe1fbff:
-          u>.982||u<.013?light:shade;
-        else if(y>=center && y<center+Math.max(1,thick*.62))
-          color=y===center&&thick>1?0xffe7cf98:shade;
-        else if(y>=low && thick>=2)
-          color=y===low?light:shade;
-        else continue;
-        const mix=tint(color,0xffffe4c4,fog);
-        pixels[i]=d<.24?tint(pixels[i],mix,Math.round(74+730*d)):mix;
-        land[i]=-1;
-      }
-    }
-  }
   function castWorld(m,p,set,mode) {
     const wide=Math.atan(mid/focal)*640/Math.PI;
     const center=(p.a/Math.PI+4)*640;
@@ -219,7 +182,7 @@
       const d=flat/(y-horizon);
       groundDepth[y]=d;groundFog[y]=Math.min(160,d*4|0);
     }
-    zbuf.fill(120);land.fill(-1);railCuts.length=0;
+    zbuf.fill(120);land.fill(-1);
     let maxSky=0;
     for(let x=0;x<W;x++){
       const lateral=(x-mid+.5)/focal,rx=dx-lateral*dy,ry=dy+lateral*dx;
@@ -227,7 +190,7 @@
       const sx=rx>0?1:-1,sy=ry>0?1:-1;
       const ix=1/Math.abs(rx||1e-10),iy=1/Math.abs(ry||1e-10);
       let nx=(rx>0?u+1-p.x:p.x-u)*ix,ny=(ry>0?v+1-p.y:p.y-v)*iy;
-      let top=H,near=0,face=false,priorZ=0,priorType=0,priorTile=1,middle=false;
+      let top=H,near=0,face=false,priorZ=0,priorType=0;
       for(let n=0;n<2*(m.w+m.h);n++){
         if(!m.grid[v]||u<0||u>=m.w||!top)break;
         const tile=m.grid[v][u];
@@ -242,19 +205,6 @@
           const t=(near+far)*.5;
           ground=Sim.stairHeight(ground,k,p.x+t*rx-u,p.y+t*ry-v);
           if(ground%1.5===0)type=ground?4:0;
-        }
-        if(!middle && !tile && !priorTile && (Math.abs(ground-priorZ)>.36 || k || priorType===1) &&
-           near>0 && near<32){
-          const a=u-(face?sx:0),b=v-(face?0:sy);
-          if(!Sim.canStep(m,u,v,a,b)){
-            const hit=face?p.y+near*ry:p.x+near*rx;
-            let high=Math.max(ground,priorZ);
-            if((ground>priorZ?type:priorType)===1){
-              const t=near+(ground>priorZ?1:-1)*.00001;
-              high=Sim.foot(m,{x:p.x+t*rx,y:p.y+t*ry});
-            }
-            railCuts.push(x,near,high,hit-Math.floor(hit),face?1:0);
-          }
         }
         const h=tile?ground+set.heights[tile]:ground;
         const fall=(eye-h)*focal;
@@ -302,7 +252,7 @@
                 const edge=horizontal?b:a,along=horizontal?a:b;
                 rgb=tint(rgb,0xff8a5a38,73);
                 if((along&15)<2)rgb=0xff684528;
-                if((edge<4||edge>59)&&((along>>3)&1))rgb=0xff56d6ff;
+                if(edge<3||edge>60)rgb=0xff684528;
                 if((along&15)===5&&(edge===8||edge===55))rgb=0xffe2f8ff;
               }else if(type===1){
                 rgb=tint(rgb,0xffbaa378,64);
@@ -312,16 +262,11 @@
                 if(nose<3)rgb=0xff47beff;
                 else if(nose<5)rgb=0xff5b341b;
               }else if(type===2){
-                if(a<4||a>59||b<4||b>59)rgb=((a+b)&8)?0xff47d3ff:0xff503218;
+                if(a<2||a>61||b<2||b>61)rgb=tint(rgb,0xff543117,53);
               }else{
                 const row=m.grid[Math.floor(fy-.33)];
                 if(row&&row[Math.floor(fx-.54)])rgb=tint(rgb,0xff673318,80);
                 if(ground>.3&&(a<2||b<2))rgb=tint(rgb,0xff543117,53);
-              }
-              if(ground>.36&&type!==1){
-                const drop=(a<5&&m.elev[v][u-1]<ground-.36)||(a>58&&m.elev[v][u+1]<ground-.36)||
-                  (b<5&&m.elev[v-1]&&m.elev[v-1][u]<ground-.36)||(b>58&&m.elev[v+1]&&m.elev[v+1][u]<ground-.36);
-                if(drop)rgb=((a+b)&8)?0xff63cdff:0xff523020;
               }
               if(bomb){
                 const da=Math.max(Math.abs(fx-A.x),Math.abs(fy-A.y));
@@ -337,9 +282,8 @@
           top=Math.min(top,start);
         }
         if(near>44)break;
-        near=far;priorZ=ground;priorType=type;priorTile=tile;
-        middle=far<edge;
-        if(middle){face=Math.abs(k)===1;continue;}
+        near=far;priorZ=ground;priorType=type;
+        if(far<edge){face=Math.abs(k)===1;continue;}
         face=nx<ny;
         if(face){u+=sx;nx+=ix;}else{v+=sy;ny+=iy;}
       }
@@ -353,7 +297,6 @@
       for(let x=0,i=y*W;x<W;x++,i++)if(y<skyline[x])pixels[i]=set.sky[off+cols[x]];
     }
     if(maxSky)overhead(m);
-    if(railCuts.length)drawRails();
   }
   function depthAt(x,y) {
     return x<0||x>=W?0:zbuf[clamp(Math.round(y),0,H-1)*W+(x|0)];

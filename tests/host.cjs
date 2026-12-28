@@ -11,7 +11,6 @@ const sdk = path.join(root, 'node_modules', '@skillbuilder', 'miniapp-simulator'
 const files = {
   '/jszip.js': path.join(root, 'node_modules', 'jszip', 'dist', 'jszip.min.js'),
   '/sw.js': path.join(sdk, 'dist', 'sw', 'miniapp-simulator-service-worker.js'),
-  '/release.zip': path.join(root, 'artifacts', 'xhs-cat-strike-'+require('../package.json').version+'.zip')
 };
 for(const f of fs.readdirSync(path.join(sdk,'lib'))) {
   if (/^index\.js$|^(index|options)-[\w-]+\.mjs$/.test(f)) files['/'+f]=path.join(sdk,'lib',f);
@@ -46,16 +45,18 @@ async function main() {
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error' && !m.text().includes('Failed to load resource')) errors.push(m.text().slice(0,220));});
     await page.goto(origin);
-    await page.evaluate(async()=>{
+    const zip=path.join(out,'xhs-cat-strike-'+require('../package.json').version+'.zip');
+    // 直接交给模拟器原包，避免 Service Worker 接管测试站的 ZIP 请求。
+    await page.evaluate(async encoded=>{
       const {createMiniAppSimulator}=await import('/index.js');
       const sim=createMiniAppSimulator({
         mount:'#mount',renderer:'iframe-service-worker',serviceWorker:{scriptUrl:'/sw.js'},
         device:'iphone-15-pro',contentMode:'fullscreen',tracker:false
       });
       window.sim=sim;
-      const release=await (await fetch('/release.zip')).arrayBuffer();
-      await sim.loadZip(release);
-    });
+      const release=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+      await sim.loadZip(release.buffer);
+    },fs.readFileSync(zip,'base64'));
     await page.waitForTimeout(850);
     const frame=page.frames().find(f=>f.url().includes('/index.html'));
     assert(frame, 'Missing game frame: '+page.frames().map(f=>f.url()).join(', '));

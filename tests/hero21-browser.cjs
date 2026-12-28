@@ -1,4 +1,4 @@
-// 离线整页。验证真实输入、强弱两种剑气、护盾与疾跑的第一和第三人称反馈，以及护栏深度。
+// 离线整页。验证真实输入、强弱两种剑气、护盾与疾跑的第一和第三人称反馈，以及临空边缘无遮挡。
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
@@ -103,7 +103,7 @@ function sheet(){
   const saved=Sim.canStep;
   try{Sim.canStep=()=>true;g.map={...g.map};count.rails=diff(rails,draw(g));}
   finally{Sim.canStep=saved;}
-  ok(count.rails>600,'二楼临空边缘未画护栏');
+  ok(count.rails===0,'二楼临空边缘仍有护栏');
   const r=Sim.create('bio','school',7,'attack',17,'normal');
   r.actors.length=0;
   Object.assign(r.player,{x:17.5,y:15,a:-Math.PI/2,pitch:.15});

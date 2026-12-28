@@ -1,5 +1,13 @@
 # 离线验收与发布前检查
 
+## 2.1.2 · 自动上榜与高台通行
+
+- Windows、Node.js 24.19、Chrome。执行 `node --test --test-concurrency=3 tests/*.test.cjs`，679 项通过。覆盖四档自动提交、重复回调、迟到回执、读档、未授权与异常响应。浏览器 `tests/browser.cjs` 用模拟接口在实际战斗结束后检查上传和排名，未向正式榜写测试成绩。
+- `tests/world20.test.cjs` 核对 14 张地图的有向通行边、实际上下楼与下落、学校和大楼挂梯实弹散布。`node tests/world20-ai.cjs --sweep` 通过母体追击 1255 组、疾行兵 2963 组和 44 场跨层移动采样。另跑通 `pack20-live`、`field20`、`matches18`。
+- 目检 [回廊](../preview/effects21.png) 后删除残余黄黑地面条纹。最终包复跑 `hero21-browser`、`offline13` 和 `host`。SDK 首次从本地测试站取得零字节，测试改为直接传入磁盘 ZIP 字节，三模式均能启动。最终 ZIP 中 41 项内容逐项与源码一致，静态审计 0 警告。
+- 单文件 SHA256 `673ba312c56ba07452fa29368ceef3103a1d8aaf13c9e63c21c5347a3dceb60f`。ZIP SHA256 `31ebd042ab8122a7696dd1b60d8fade20a93d2284a8f51bc67a65036fb72d7c0`。预览回执成功，未送审。
+- 下一步优先用手机验证平台榜的真实授权与分数刷新，再看触摸操作下挂梯准星和高台落地手感。
+
 ## 2.1.1 · 变异猫爪、挥砍视野和生化反击
 
 Windows、Node.js 24.19 和 Chrome。单文件 HTML 和模拟器 ZIP 来自同一组 41 个源文件。使用 `npm run build`、`npm run build:platform` 构建，在小工具模拟器里实际加载 ZIP。静态审计 0 警告。开发版、HTML 与平台包均使用本地素材。

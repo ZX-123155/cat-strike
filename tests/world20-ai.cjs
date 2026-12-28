@@ -86,6 +86,10 @@ function crossFloors(m,x,y,u,v,stairsOnly) {
   const location=m.id+' '+x+','+y+' → '+u+','+v;
   assert.equal(p.team,2,location);
   const roof=m.id==='tower'?3:1.5;
+  if(Sim.groundAt(m,x,y)>Sim.groundAt(m,u,v)){
+    assert.ok(stages.has(Sim.groundAt(m,x,y)) && Sim.foot(m,a)<Sim.foot(m,p)+.54,location+' 应能下行追击');
+    return;
+  }
   for(let h=0;h<=roof;h+=stairsOnly ? .25 : 1.5)assert.ok(stages.has(h),location+' 未踏到高度 '+h);
 }
 for(const [m,x,y,u,v,stairs] of [
@@ -190,7 +194,7 @@ function native(m,mode,size,seed) {
       if(z%1.5!==0)continue;
       const prev=states.get(a);
       if(prev!=null&&prev!==z) {
-        assert.equal(Math.abs(z-prev),1.5,m.id+' 人机跳层');
+        if(z>prev)assert.equal(z-prev,1.5,m.id+' 人机向上跳层');
         if(z>prev)up++;
         else down++;
         if(z===3)top++;
