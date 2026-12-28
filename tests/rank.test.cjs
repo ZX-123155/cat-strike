@@ -41,6 +41,26 @@ function host(buildVersion = 9510000) {
   return { xhs: { launchOptions, miniTool }, reads, writes, scores, lists, mine };
 }
 
+test('爆破、生化必须打到12分，自动提交第五榜，本机分模式存档',async()=>{
+  const mock=host(),ranks=await boot(mock);
+  const game={mode:'bomb',phase:'end',score:[11,0],round:11,roundWins:11,difficulty:'normal',
+    map:{id:'mill'},objectives:4,player:{kills:12,infections:0}};
+  assert.equal(await ranks.record(game),null);
+  Object.assign(game,{score:[12,0],round:12,roundWins:12});
+  assert.equal((await ranks.record(game)).score,6080);
+  assert.equal(await ranks.record(game),null);
+  const bio={...game,mode:'bio',difficulty:'impossible',map:{id:'school'},player:{kills:12,infections:6}};
+  assert.equal((await ranks.record(bio)).score,7400);
+  assert.equal(ranks.matchScore({...bio,player:{kills:900,infections:0}}),10000);
+  assert.deepEqual(mock.scores,[{board:5,score:6080},{board:5,score:7400}]);
+  await ranks.globalList('versus');
+  assert.equal(mock.lists[0].board,5);
+  const again=await boot(mock);
+  assert.equal(again.list('bomb')[0].score,6080);
+  assert.equal(again.list('bio')[0].score,7400);
+  assert.equal(mock.scores.length,2);
+});
+
 test('新图成绩与旧地图同时保存后仍能读取',async()=>{
   const mock=host(), ranks=await boot(mock);
   for(const map of ['dock','pine','market','town','reef','park'])await ranks.record(session('normal',5,20,map));

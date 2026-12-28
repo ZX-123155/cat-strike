@@ -1,9 +1,9 @@
 (function () {
   'use strict';
-  const boards={easy:1,normal:2,hard:3,impossible:4};
+  const boards={easy:1,normal:2,hard:3,impossible:4,versus:5};
   const key='cat_strike.survival.v1';
   const seen=new WeakSet();
-  const lists={easy:[],normal:[],hard:[],impossible:[]};
+  const lists={easy:[],normal:[],hard:[],impossible:[],bomb:[],bio:[]};
   const onlineCache={},pending={};
   let service=null, storage=null, start=null, available=false, saved='session';
   let last=null, receipt=null, write=Promise.resolve();
@@ -32,9 +32,32 @@
   function score(wave,kills) {
     return Math.min(1000000,(wave-1)*100+kills*10);
   }
+  // 对战满分一万。按回合平均，避免靠拖长比赛或反复击杀复活者刷分。
+  const difficultyFactor={easy:.7,normal:.8,hard:.9,impossible:1};
+  function rating(r){
+    const battle=Math.min(6000,((r.kills-r.infections)*2400+r.infections*3000+
+      r.objectives*(r.difficulty==='bomb'?3600:2100))/r.wave);
+    return Math.round((battle+4000*r.wins/r.wave)*difficultyFactor[r.level]);
+  }
+  function matchRow(s){
+    if(!['bomb','bio'].includes(s.mode)||!Array.isArray(s.score)||s.score.length!==2||
+       !s.score.every(v=>Number.isInteger(v)&&v>=0&&v<=12)||Math.max(...s.score)!==12||
+       Math.min(...s.score)>=12||s.round!==s.score[0]+s.score[1])return null;
+    const row={difficulty:s.mode,level:s.difficulty,map:s.map.id,wave:s.round,wins:s.roundWins,
+      kills:s.player.kills,infections:s.player.infections,objectives:s.objectives};
+    row.score=rating(row);
+    return row;
+  }
   function valid(row) {
+    if(row && (row.difficulty==='bomb'||row.difficulty==='bio')){
+      const maps=row.difficulty==='bomb'?['mill','isle','ruins','orbit','sugar','rail']:['dock','town','pine','market','reef','park','school','tower'];
+      return maps.includes(row.map)&&validLevel(row.level)&&row.level!=='versus'&&
+        [row.wave,row.wins,row.kills,row.infections,row.objectives].every(v=>Number.isSafeInteger(v)&&v>=0)&&
+        row.wave>=12&&row.wave<=23&&row.wins<=row.wave&&row.infections<=row.kills&&
+        row.objectives<=row.wave&&row.score===rating(row);
+    }
     return row && Number.isSafeInteger(row.wave) && row.wave>0 &&
-      Number.isSafeInteger(row.kills) && row.kills>=0 && validLevel(row.difficulty) &&
+      Number.isSafeInteger(row.kills) && row.kills>=0 && validLevel(row.difficulty) && row.difficulty!=='versus' &&
       ['dock','town','pine','market','reef','park','school','tower'].indexOf(row.map)>=0 && row.score===score(row.wave,row.kills);
   }
   function insert(row) {
@@ -58,7 +81,8 @@
       if (content!==null && content!=='') {
         const data=JSON.parse(content);
         if (!Array.isArray(data) || !data.every(valid)) throw new Error('invalid scores');
-        data.forEach(r=>insert(Object.freeze({score:r.score,wave:r.wave,kills:r.kills,map:r.map,difficulty:r.difficulty})));
+        data.forEach(r=>insert(Object.freeze({score:r.score,wave:r.wave,kills:r.kills,map:r.map,difficulty:r.difficulty,
+          wins:r.wins,infections:r.infections,objectives:r.objectives,level:r.level})));
       }
       storage=api;saved='device';
     } catch(e) {
@@ -73,15 +97,15 @@
   async function persist() {
     if(!storage) return;
     try {
-      const data=JSON.stringify(lists.easy.concat(lists.normal,lists.hard,lists.impossible));
+      const data=JSON.stringify(lists.easy.concat(lists.normal,lists.hard,lists.impossible,lists.bomb,lists.bio));
       const result=await timeout(storage.setStorage({key:key,data:data}),2500);
       saved=result && result.errMsg==='setStorage:ok'?'device':'writeError';
     } catch(e) {saved='writeError';}
   }
   async function record(s) {
-    if(!s || s.mode!=='survival' || s.phase!=='end' || seen.has(s)) return null;
-    const row=Object.freeze({score:score(s.wave,s.player.kills),wave:s.wave,kills:s.player.kills,
-      map:s.map.id,difficulty:s.difficulty});
+    if(!s || s.phase!=='end' || seen.has(s)) return null;
+    const row=Object.freeze(s.mode==='survival'?{score:score(s.wave,s.player.kills),wave:s.wave,kills:s.player.kills,
+      map:s.map.id,difficulty:s.difficulty}:matchRow(s));
     if(!valid(row)) return null;
     seen.add(s);
     last=row;
@@ -140,7 +164,7 @@
   }
   async function submitResult(row,status) {
     if(!available){status.state='local';return;}
-    const id=row.difficulty;
+    const id=row.level?'versus':row.difficulty;
     try {
       const result=await timeout(service.submitScore({board:boards[id],score:row.score}),4500);
       if(!result || !Number.isFinite(result.score)) throw new Error('缺少成绩回执');
@@ -153,6 +177,6 @@
       status.state=available?'unknown':'denied';
     }
   }
-  window.Ranks={init:init,version:version,score:score,record:record,receipt:()=>receipt,globalList:globalList,
-    list:id=>validLevel(id)?lists[id].slice():[],online:()=>available,storage:()=>saved,last:()=>last};
+  window.Ranks={init:init,version:version,score:score,matchScore:s=>(matchRow(s)||{}).score||0,record:record,receipt:()=>receipt,globalList:globalList,
+    list:id=>Object.prototype.hasOwnProperty.call(lists,id)?lists[id].slice():[],online:()=>available,storage:()=>saved,last:()=>last};
 }());

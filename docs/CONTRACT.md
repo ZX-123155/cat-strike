@@ -37,7 +37,7 @@
 | `keymap.js`、`input.js` | `Keymap` 维护动作和按键的映射。`Controls.read(dt)` 汇总键鼠、触摸点和一次性动作。`reset()` 在离开战场、暂停、旋转或被打断时清空按住状态。 |
 | `interlude.js` | `Interlude.play(s,done)` 接收已清场的对局与开店回调。战场在此之前已冻结。`active()` 用于锁定输入，切后台暂停，`cancel()` 清理未结束的演出。 |
 | `achievements.js`、`charms.js` | `Sim.onMilestone(id,value)` 触发 `Achievements.record`。首次达标用完成总数设置佩戴档位。`equip(level)` 只接受已解锁的正整数档位。`Charms.mount` 与 `Charms.hang` 共用缓存的像素挂饰。 |
-| `rank.js` | `Ranks.record(s)` 记录正常结束的生存对局。`list(id)` 返回个人榜。`globalList(id)` 查询平台榜，生存结算自动提交，`receipt()` 返回最近一局状态 `pending / sent / local / denied / unknown`，成功时含最高分 `best`。 |
+| `rank.js` | `Ranks.record(s)` 记录三模式正常结束的对局。`matchScore(s)` 计算爆破、生化评分。`list(id)` 返回个人榜。`globalList(id)` 查询平台榜，结算自动提交，`receipt()` 返回最近一局状态 `pending / sent / local / denied / unknown`，成功时含最高分 `best`。 |
 | `layout.js`、`settings.js` | `PadLayout` 换算按键位置、处理镜像与冲突。`Editor.open(done)` 新建草稿，`Editor.resize(view)` 同步编辑页与实际战场。 |
 | `shop.js`、`interface.js` | `ShopView` 显示商品、下波提示、成长和时限。`Screens` 管理菜单、商店、图鉴、结算、排行、战场提示。界面不直接结算金币和伤害。 |
 | `audio.js`、`main.js` | `Sfx` 在首次互动后生成短音效。主循环负责场景切换、安全区、固定时间步、画质调整、失焦暂停与恢复。 |
@@ -134,6 +134,6 @@
 
 三个缓存键分别为 `cat_strike.controls.v1`、`cat_strike.survival.v1` 和 `cat_strike.achievements.v1`。`Keymap.migrate` 读取旧 20 键、23 键或当前 20 键存档并按槽合并枪械快捷键，玩家自定义键优先。成就缓存写入 `progress` 和 `equipped`，异步读档期间的事件先排队。写入依次执行，重复完成不会改回自动佩戴。读取失败时使用会话数据，避免以空数据覆盖旧记录。只有版本与接口都符合条件时才启用相应平台能力。独立 HTML 注入 `catStrikeStorage` 适配浏览器本地存储。用户禁用存储时退回会话内存，原始开发页面保留平台缓存测试路径。
 
-独立版仅使用个人榜。原平台适配器把简单、中等、困难、不可能映射到 1、2、3、4 号榜，使用总榜。读取并发合并，短期缓存 45 秒。昵称仅以文本显示。提交由自然结算触发，一局最多提交一次，结果未知时不自动重复写入。平台权限不足时仍可查看个人榜。
+独立版仅使用个人榜。个人榜用 bomb、bio 分开记录两种对战成绩，公开榜用 versus 对应第 5 榜。平台适配器把简单、中等、困难、不可能映射到 1、2、3、4 号榜，使用总榜。读取并发合并，短期缓存 45 秒。昵称仅以文本显示。提交由自然结算触发，一局最多提交一次，结果未知时不自动重复写入。平台权限不足时仍可查看个人榜。
 
 `window.render_game_to_text()` 导出当前画面、阶段、玩家、敌人及成就进度等 JSON 快照，供离线测试读取。快照不包含平台身份、键位缓存、排行榜或待揭晓的母体。特殊情景的构造逻辑只在测试进程内生效。

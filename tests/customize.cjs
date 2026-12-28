@@ -65,11 +65,14 @@ async function run() {
     await tap('[data-bind=secondary]');await p.keyboard.press('f');
     assert.equal(await p.locator('[data-bind=aim] kbd').innerText(),'2');
     assert.match(await p.locator('#editorHint').innerText(),/交换/);
+    await action('look');await action('high');await action('slower');
+    assert.match(await p.locator('#lookValue').innerText(),/140%/);
     await action('save');
     await p.getByText('按键设置已保存到本机').waitFor();
     assert.deepEqual(writes,['cat_strike.controls.v1']);
     await p.reload();
     await p.waitForFunction(()=>Keymap.key('fire')==='K');
+    assert.equal(await p.evaluate(()=>Editor.sensitivity()),1.4);
     await tap('[data-mode=survival]');await tap('[data-value=easy]');await tap('[data-cmd=start]');
     const live=await center(p,'[data-act=fire]');
     assert(near(live.x,chosen.x) && near(live.y,chosen.y) && near(live.width,chosen.width));

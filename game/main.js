@@ -161,7 +161,7 @@
     }
     if(which==='back') back();
     if(which==='settings') return settings();
-    if(which==='ranks') Screens.ranks(config.difficulty,shown);
+    if(which==='ranks') Screens.ranks(shown==='end'&&s.mode!=='survival'?s.mode:config.difficulty,shown);
     if(which==='rewards') Screens.rewards();
     if(which==='intel') Screens.intel(s,config.difficulty);
     if(which==='help') Screens.help(!!s);
@@ -272,7 +272,7 @@
       }
       if (s.phase==='end') {
         paint(true);
-        if (s.mode==='survival') Ranks.record(s).then(Screens.rankUpdate);
+        Ranks.record(s).then(Screens.rankUpdate);
         Screens.end(s);
         break;
       }

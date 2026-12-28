@@ -278,7 +278,9 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 .rankTabs,.tabGroup,.rankFoot,.pager,.submitLine{display:flex;align-items:center}
 .tabGroup{flex:3}
 .tabGroup+.tabGroup{border-left:4rem solid #98b7ce;margin-left:20rem;padding-left:20rem}
-.tabGroup:not(:last-child){flex:2.5}
+.tabGroup:not(:last-child){flex:1.6}
+.ranking .tabGroup:not(:last-child) .chip{font-size:28rem}
+.ranking .tabGroup .chip{padding-left:3rem;padding-right:3rem}
 .ranking .chip{white-space:nowrap;margin-left:12rem}
 .ranking .chip:first-child{margin-left:0}
 .rankInfo{font-size:28rem;color:#365575;margin:20rem 0 12rem}
@@ -453,7 +455,9 @@ h1{margin:0 0 32rem;width:100%;height:274rem;display:flex;align-items:center;jus
 .editorRow .chip{margin:0;font-size:30rem;min-width:0;flex:1.24;height:74rem;letter-spacing:0;white-space:nowrap;padding-bottom:4rem}
 .editorRow .chip+.chip{margin-left:12rem}
 .editorRow [data-setting=save],.editorRow [data-setting=cancel]{flex:.85}
-#adjust{padding-top:14rem}
+#adjust,#lookPanel .editorRow{padding-top:14rem}
+#lookValue{flex:4;text-align:center;color:var(--gold);font-size:40rem}
+#lookPanel .chip{font-size:30rem}
 #adjust [data-setting=smaller],#adjust [data-setting=bigger]{flex:.52;font-size:44rem}
 #activeControl{font-size:31rem;min-width:207rem;color:var(--gold);text-align:center}
 #editorHint{text-align:center;font-size:26rem;margin-top:16rem;min-height:1.2em;line-height:1.22;color:#e1f7ff}

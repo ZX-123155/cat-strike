@@ -18,7 +18,7 @@
   const btn = (id,text,css)=>'<button class="big '+(css||'')+'" data-cmd="'+id+'">'+text+'</button>';
   const row = text=>'<div class="row">'+text+'</div>';
   const trophy='<span data-ui="trophy" aria-hidden="true"></span>';
-  const rankBtn=()=>btn('ranks',trophy+'生存榜','rankBtn');
+  const rankBtn=()=>btn('ranks',trophy+'排行榜','rankBtn');
   const bookBtn=()=>btn('intel','<span data-ui="book"></span>图鉴','bookBtn');
   const clock = n=>{
     const sec = Math.max(0,Math.ceil(n));
@@ -55,7 +55,11 @@
     const cards = maps.map(id=>'<button class="map'+(config.map===id?' chosen':'')+
       '" data-choice="map" data-value="'+id+'" aria-pressed="'+(config.map===id)+'"><canvas id="prev-'+id+'"></canvas>'+Maps[id].name+'</button>');
     const difficulty=mode==='survival'?'<span id="intensity">'+intensity(config.difficulty)+'</span>':'';
-    const tip=mode==='survival' && window.xhs?'每 5 波挑战首领。结算自动上榜，公开昵称和分数。':intro[mode];
+    const tip=window.xhs?({
+      survival:'每 5 波挑战首领。结算自动上榜，公开昵称和分数。',
+      bomb:'持包到 A 或 B 安放。先得 12 分。结算自动公开昵称和对战评分。',
+      bio:'坚守 180 秒。先得 12 分。结算自动公开昵称和对战评分。'
+    })[mode]:intro[mode];
     let html='<p>'+tip+difficulty+'</p><div class="row mapSet'+(maps.length>6?' expanded':'')+'">'+cards.join('')+'</div>';
     if (mode==='bomb') {
       html+=choices('对战人数','size',{'5':'5v5','10':'10v10','20':'20v20'},config.size)+
@@ -352,9 +356,12 @@
     const n=s.player.infections||0;
     const detail='击败 '+(s.player.kills-n)+(s.mode==='bio'?'　感染 '+n:'');
     const survival=s.mode==='survival';
-    const score=survival?'<div class="scoreStrip">'+trophy+'本局得分 <b>'+Ranks.score(s.wave,s.player.kills)+'</b></div><div id="scoreStatus">'+rankStatus()+'</div>':'';
-    show('end',text,score+'<p>'+names[s.mode]+'　/　'+s.map.name+'　/　'+levels[s.difficulty]+'</p><p>'+s.result+'</p><p>'+detail+'　'+record+'</p>'+
-      row(btn('home','返回大厅')+(survival?rankBtn():'')+btn('start','再来一局','gold')),survival?'result':'narrow',s.mode);
+    const points=survival?Ranks.score(s.wave,s.player.kills):Ranks.matchScore(s);
+    const grade=points>=8500?'S':points>=7000?'A':points>=5000?'B':points>=3000?'C':'D';
+    const score='<div class="scoreStrip">'+trophy+(survival?'本局得分':'对战评分 '+grade)+'<b>'+points+'</b></div><div id="scoreStatus" role="status">'+rankStatus()+'</div>';
+    const contribution=survival?'':'　胜 '+s.roundWins+'/'+s.round+'　'+(s.mode==='bomb'?'安拆 ':'守住 ')+s.objectives;
+    show('end',text,score+'<p>'+names[s.mode]+'　/　'+s.map.name+'　/　'+levels[s.difficulty]+'</p><p>'+s.result+'</p><p>'+detail+contribution+'　'+record+'</p>'+
+      row(btn('home','返回大厅')+rankBtn()+btn('start','再来一局','gold')),'result',s.mode);
   }
   let board=null;
   const storageNote={
@@ -365,16 +372,18 @@
     return '<button data-rank="'+id+'" class="chip'+(selected?' chosen':'')+'"'+
       (disabled?' disabled':'')+(selected===null?'':' aria-pressed="'+selected+'"')+'>'+text+'</button>';
   }
+  const versus=id=>id==='bomb'||id==='bio';
+  const rankNames=Object.assign({},levels,{bomb:'爆破',bio:'生化'});
   function rankTable(rows,online) {
     if(!rows.length) {
-      return '<div class="noScores">'+icon('survival')+(online?'还没有玩家上榜':'完成一局'+levels[board.level]+'生存战，就能留下成绩')+'</div>';
+      return '<div class="noScores">'+icon('survival')+(online?'还没有玩家上榜':'完成一局'+rankNames[board.level]+(versus(board.level)?'战':'生存战')+'就能留下成绩')+'</div>';
     }
     const offset=board.page*5;
     const cells=items=>items.map(value=>'<span>'+value+'</span>').join('');
-    const titles=online?['名次','玩家','积分']:['名次','地图','波次','击败','积分'];
+    const titles=online?['名次','玩家','积分']:['名次','地图',versus(board.level)?'胜局':'波次',board.level==='bio'?'击败/感染':'击败','积分'];
     const lines=rows.slice(offset,offset+5).map((r,i)=>{
       const rank=online?r.rank:offset+i+1;
-      const values=online?[rank,'',r.score]:[rank,Maps[r.map].name,r.wave,r.kills,r.score];
+      const values=online?[rank,'',r.score]:[rank,Maps[r.map].name,r.level?r.wins+'/'+r.wave:r.wave,r.difficulty==='bio'?(r.kills-r.infections)+'/'+r.infections:r.kills,r.score];
       return '<div class="rankLine'+(r===Ranks.last()?' recent':'')+(rank<=3?' medal medal'+rank:'')+'">'+cells(values)+'</div>';
     });
     return '<div class="tableBoard'+(online?' global':'')+'"><div class="rankLine titles">'+cells(titles)+'</div>'+lines.join('')+'</div>';
@@ -389,12 +398,15 @@
     if(shown!=='ranks' || model!==board) return;
     const online=model.online,level=model.level;
     const modes=Ranks.online()?'<div class="tabGroup">'+rankButton('local','个人榜',!online)+rankButton('online','公开榜',online)+'</div>':'';
-    const tabs=Object.keys(levels).map(id=>rankButton(id,levels[id]+'榜',level===id)).join('');
+    const tabs=Object.keys(levels).map(id=>rankButton(id,levels[id],level===id)).join('')+
+      (online?rankButton('bomb','对战',versus(level)):rankButton('bomb','爆破',level==='bomb')+rankButton('bio','生化',level==='bio'));
     let html='<div class="rankTabs">'+modes+'<div class="tabGroup">'+tabs+'</div></div>';
     const rows=online?data && data.rows:Ranks.list(level);
     const pages=rows?Math.ceil(rows.length/5):0;
     const foot=notice || (online?myRank(data && data.mine):storageNote[Ranks.storage()]);
-    html+='<div class="rankInfo">'+(online?'全服前 100 名 · 每人保留最高分':'每守完一波 +100 分，每击败一名敌人 +10 分')+'</div>';
+    html+='<div class="rankInfo">'+(versus(level)?(online?'爆破及生化共榜 · 满分 10000 · 保留个人最高分':
+      (level==='bomb'?'击败与安拆':'击败、感染与守住')+'场均贡献 60% · 胜率 40% · 难度加权'):
+      online?'全服前 100 名 · 每人保留最高分':'每守完一波 +100 分，每击败一名敌人 +10 分')+'</div>';
     html+=rows?rankTable(rows,online):'<div class="noScores">'+(notice?'暂时无法读取公开榜':'正在读取公开榜…')+'</div>';
     html+='<div class="rankFoot"><span role="status">'+foot+'</span>';
     if(pages>1) html+='<div class="pager">'+rankButton('prev','上页',null,model.page===0)+
@@ -405,7 +417,7 @@
     if(online && data && model.origin==='end' && last && last.difficulty===level) {
       html+='<div class="submitLine">'+rankStatus()+'</div>';
     }
-    show('ranks',trophy+'生存排行榜',html,'ranking');
+    show('ranks',trophy+'排行榜',html,'ranking');
     // Platform nicknames are untrusted plain text and never become HTML.
     if(online && rows) box.querySelectorAll('.global .rankLine:not(.titles)').forEach((line,i)=>{
       line.children[1].textContent=rows[model.page*5+i].nickname;
@@ -415,7 +427,7 @@
     board=model;
     paintRank(model,null,notice);
     if(!model.online) return;
-    Ranks.globalList(model.level).then(data=>{
+    Ranks.globalList(versus(model.level)?'versus':model.level).then(data=>{
       if(model!==board || shown!=='ranks') return;
       model.data=data;
       paintRank(model,data);
@@ -444,7 +456,7 @@
       board.page+=id==='next'?1:-1;
       paintRank(board,board.data);
     } else {
-      const level=levels[id]?id:board.level;
+      const level=rankNames[id]?id:board.level;
       const online=id==='local'?false:id==='online'?true:board.online;
       refreshRank({level:level,origin:board.origin,online:online,page:0});
     }

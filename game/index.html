@@ -26,7 +26,7 @@
       <div class="tools">
         <button class="square sound" aria-label="声音" title="声音" data-ui="sound"></button>
         <button class="square" id="help" aria-label="玩法说明" title="玩法说明" data-ui="help">?</button>
-        <button class="square" id="trophy" data-cmd="ranks" aria-label="生存排行榜" title="生存排行榜"><span data-ui="trophy"></span><b>生存榜</b></button>
+        <button class="square" id="trophy" data-cmd="ranks" aria-label="排行榜" title="排行榜"><span data-ui="trophy"></span><b>排行榜</b></button>
         <button class="square" id="settings" data-cmd="settings" aria-label="按键设置" title="按键设置"><span data-ui="gear"></span><b>按键</b></button>
         <button class="square" id="rewards" data-cmd="rewards" aria-label="成就与挂饰" title="成就与挂饰"><span id="rewardIcon"></span><b>成就</b></button>
       </div>
@@ -84,8 +84,9 @@
       <div id="editpad"></div>
       <div id="editorDock">
         <div class="editorRow">
-          <button data-setting="touch" class="chip">触屏布局</button>
-          <button data-setting="keys" class="chip">键盘改键</button>
+          <button data-setting="touch" class="chip">触屏</button>
+          <button data-setting="keys" class="chip">键盘</button>
+          <button data-setting="look" class="chip">灵敏度</button>
           <button data-setting="reset" class="chip">恢复默认</button>
           <button data-setting="cancel" class="chip">取消</button>
           <button data-setting="save" class="chip gold">保存</button>
@@ -96,6 +97,12 @@
           <b id="activeControl"></b>
           <button data-setting="bigger" aria-label="放大" class="chip">+</button>
           <button data-setting="dock" class="chip">下移面板</button>
+        </div>
+        <div id="lookPanel" hidden>
+          <div class="editorRow"><button class="chip" data-setting="slower">−</button>
+          <strong id="lookValue" aria-live="polite"></strong>
+          <button class="chip" data-setting="faster">+</button></div>
+          <div class="editorRow"><button class="chip" data-setting="low">精细 60%</button><button class="chip" data-setting="normal">标准 100%</button><button class="chip" data-setting="high">快速 150%</button></div>
         </div>
         <div id="editorHint" role="status"></div>
       </div>

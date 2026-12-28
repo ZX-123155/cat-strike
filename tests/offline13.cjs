@@ -77,7 +77,7 @@ async function screens(b){
     if([320,844].includes(width))await shot(p,'drops-'+label);
     await step(p,'[data-intel=units]');await back(p);
     await step(p,'#panel [data-cmd=ranks]');await fit(p,'rank');
-    assert.deepEqual(await p.locator('.tabGroup button').allInnerTexts(),['简单榜','中等榜','困难榜','不可能榜']);
+    assert.deepEqual(await p.locator('.tabGroup button').allInnerTexts(),['简单','中等','困难','不可能','爆破','生化']);
     assert.equal(await p.locator('[data-rank=impossible]').getAttribute('aria-pressed'),'true');
     await back(p);await back(p);
     for(const mode of ['bomb','bio']) {

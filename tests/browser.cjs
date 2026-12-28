@@ -274,7 +274,7 @@ async function matrix(browser) {
     await snap(p,'gate-'+size);
     if(size===5) {
       await p.keyboard.down('w');await p.keyboard.press('Enter');await p.keyboard.press('Space');
-      await p.waitForFunction(()=>JSON.parse(render_game_to_text()).time>2);
+      await p.waitForFunction(()=>JSON.parse(render_game_to_text()).time>3);
       await p.keyboard.up('w');
       const held=await state(p);
       assert.equal(held.phase,'buy');
