@@ -55,7 +55,8 @@
     const cards = maps.map(id=>'<button class="map'+(config.map===id?' chosen':'')+
       '" data-choice="map" data-value="'+id+'" aria-pressed="'+(config.map===id)+'"><canvas id="prev-'+id+'"></canvas>'+Maps[id].name+'</button>');
     const difficulty=mode==='survival'?'<span id="intensity">'+intensity(config.difficulty)+'</span>':'';
-    let html='<p>'+intro[mode]+difficulty+'</p><div class="row mapSet'+(maps.length>6?' expanded':'')+'">'+cards.join('')+'</div>';
+    const tip=mode==='survival' && window.xhs?'每 5 波挑战首领。结算自动上榜，公开昵称和分数。':intro[mode];
+    let html='<p>'+tip+difficulty+'</p><div class="row mapSet'+(maps.length>6?' expanded':'')+'">'+cards.join('')+'</div>';
     if (mode==='bomb') {
       html+=choices('对战人数','size',{'5':'5v5','10':'10v10','20':'20v20'},config.size)+
         choices('我的阵营','side',{attack:'进攻方',defend:'防守方'},config.side);
@@ -337,17 +338,25 @@
       (s.mode==='survival'?row(btn('build','成长')+bookBtn()+btn('manual','手册')):'')+
       row(btn('help','操作说明')+btn('home','返回大厅')),'narrow');
   }
+  function rankStatus(){
+    const r=Ranks.receipt();
+    if(!r || r.state==='local')return '仅记录个人榜';
+    if(r.state==='sent')return '已自动提交　·　个人最佳 '+r.best+' 分';
+    if(r.state==='denied')return '公开榜未授权　·　仅记录个人榜';
+    if(r.state==='unknown')return '提交结果未确认　·　可稍后查看公开榜';
+    return Ranks.online()?'正在自动提交成绩…':'正在记录成绩…';
+  }
   function end(s) {
     const text = s.mode==='survival'?'本次防守结束':s.won?'行动胜利':'行动结束';
     const record = s.mode==='survival'?'Lv.'+s.xp.level+'　用时 '+clock(s.time):s.mode==='bio'?'人类 '+s.score.join(' : ')+' 感染':'比分 '+s.score.join(' : ');
     const n=s.player.infections||0;
     const detail='击败 '+(s.player.kills-n)+(s.mode==='bio'?'　感染 '+n:'');
     const survival=s.mode==='survival';
-    const score=survival?'<div class="scoreStrip">'+trophy+'本局得分 <b>'+Ranks.score(s.wave,s.player.kills)+'</b></div>':'';
+    const score=survival?'<div class="scoreStrip">'+trophy+'本局得分 <b>'+Ranks.score(s.wave,s.player.kills)+'</b></div><div id="scoreStatus">'+rankStatus()+'</div>':'';
     show('end',text,score+'<p>'+names[s.mode]+'　/　'+s.map.name+'　/　'+levels[s.difficulty]+'</p><p>'+s.result+'</p><p>'+detail+'　'+record+'</p>'+
       row(btn('home','返回大厅')+(survival?rankBtn():'')+btn('start','再来一局','gold')),survival?'result':'narrow',s.mode);
   }
-  let board=null, sent=null;
+  let board=null;
   const storageNote={
     session:'仅本次打开保留前十名',device:'本机保存每档前十名',saving:'正在保存本局成绩…',
     readError:'本机记录读取失败，仅显示本次成绩',writeError:'未能保存，成绩仅本次可见'
@@ -394,8 +403,7 @@
     html+='</div>';
     const last=Ranks.last();
     if(online && data && model.origin==='end' && last && last.difficulty===level) {
-      const done=sent && sent.row===last;
-      html+='<div class="submitLine">'+(done?sent.msg:'提交后将公开昵称和分数'+rankButton('submit','提交本局 '+last.score+' 分',null))+'</div>';
+      html+='<div class="submitLine">'+rankStatus()+'</div>';
     }
     show('ranks',trophy+'生存排行榜',html,'ranking');
     // Platform nicknames are untrusted plain text and never become HTML.
@@ -421,27 +429,20 @@
     shown='ranks';
     refreshRank({level:level,origin:origin,online:false,page:0});
   }
-  function rankUpdate() {
-    if(shown==='ranks' && !board.online) paintRank(board,null);
+  function rankUpdate(row) {
+    if(row && row!==Ranks.last())return;
+    if(shown==='end' && $('scoreStatus'))label('scoreStatus',rankStatus());
+    if(shown!=='ranks')return;
+    if(!board.online)paintRank(board,null);
+    else if(row && (board.level===row.difficulty || !Ranks.online()))
+      refreshRank({level:board.level,origin:board.origin,online:Ranks.online(),page:0},
+        Ranks.online()?'':'公开榜未授权，已切换到个人榜');
   }
   function rankAction(id) {
     if(shown!=='ranks') return;
     if(id==='prev' || id==='next') {
       board.page+=id==='next'?1:-1;
       paintRank(board,board.data);
-    } else if(id==='submit') {
-      const last=Ranks.last();
-      if(!board.online || board.origin!=='end' || !last || last.difficulty!==board.level || (sent && sent.row===last)) return;
-      const receipt={row:last,msg:'正在提交本局成绩…'};
-      sent=receipt;
-      paintRank(board,board.data);
-      const finish=message=>{
-        receipt.msg=message;
-        if(shown!=='ranks' || !board.online || board.level!==last.difficulty || sent!==receipt) return;
-        refreshRank({level:board.level,origin:board.origin,online:Ranks.online(),page:0},
-          Ranks.online()?'':'公开榜未授权，已切换到个人榜');
-      };
-      Ranks.submit(last).then(best=>finish('提交成功　·　个人最佳 '+best+' 分'),()=>finish('未确认提交结果，请稍后查看排名'));
     } else {
       const level=levels[id]?id:board.level;
       const online=id==='local'?false:id==='online'?true:board.online;

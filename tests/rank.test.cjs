@@ -126,7 +126,7 @@ test('同步参数不全时异步取版本，按难度读取总榜和本人排�
     assert.deepEqual([mine.status, mine.rank, mine.score], ['EXACT', 7, 750]);
     await ranks.record(session(difficulty));
   }
-  assert.equal(mock.scores.length, 0);
+  assert.deepEqual(mock.scores,Object.values(boards).map(board=>({board,score:430})));
   for (const data of mock.writes) assert.doesNotMatch(data, /模拟昵称/);
 });
 
@@ -143,24 +143,42 @@ test('本人榜外、无成绩、未参加均为成功状态，真实空榜可�
   }
 });
 
-// 非法或重复提交可返回失败标记或抛错，只检查不发送请求。
-const trySubmit = (ranks, row) => Promise.resolve().then(() => ranks.submit(row)).catch(() => null);
-
-test('仅明确提交当前局原始记录，拦截伪造和过期记录，连点只上报一次', async () => {
+test('生存自然结算即提交，重复结算、未结束和其他模式不提交', async () => {
   const mock = host(), ranks = await boot(mock);
-  let previous = await ranks.record(session('easy', 1, 5));
+  for(const mode of ['bio','bomb'])await ranks.record({...session(),mode});
+  await ranks.record({...session(),phase:'fight'});
+  assert.equal(mock.scores.length,0);
   for (const [difficulty, board] of Object.entries(boards)) {
-    const row = await ranks.record(session(difficulty));
-    await trySubmit(ranks, previous);
-    await trySubmit(ranks, { ...row, score: 999999 });
-    assert.equal(mock.scores.length, board - 1);
-    const [best] = await Promise.all([ranks.submit(row), trySubmit(ranks, row)]);
-    assert.equal(best, 750);
-    await trySubmit(ranks, row);
-    assert.equal(mock.scores.length, board);
-    assert.deepEqual(mock.scores.at(-1), { board, score: 430 });
-    previous = row;
+    const s=session(difficulty);
+    await Promise.all([ranks.record(s),ranks.record(s)]);
+    assert.equal(ranks.receipt().state,'sent');
+    assert.equal(ranks.receipt().best,750);
+    assert.equal(mock.scores.length,board);
+    assert.deepEqual(mock.scores.at(-1),{board,score:430});
   }
+});
+
+test('快速再玩时回执只影响对应局，失败和畸形回执不重发',async()=>{
+  const mock=host(), ranks=await boot(mock);
+  let finish;
+  mock.xhs.miniTool.submitScore=({board})=>{
+    mock.scores.push(board);
+    if(board===1)return new Promise(resolve=>{finish=resolve;});
+    if(board===3)throw new Error('offline');
+    return board===2?{score:760}:{};
+  };
+  const first=ranks.record(session('easy'));
+  await ranks.record(session('normal'));
+  finish({score:10});
+  await first;
+  assert.equal(ranks.receipt().best,760);
+  for(const id of ['hard','impossible']){
+    const s=session(id);
+    await ranks.record(s);await ranks.record(s);
+    assert.equal(ranks.receipt().state,'unknown');
+    assert.equal(ranks.list(id).length,1);
+  }
+  assert.deepEqual(mock.scores,[1,2,3,4]);
 });
 
 test('平台拒绝授权时关闭公榜，提交或查询失败不影响本地成绩', async () => {
@@ -168,8 +186,8 @@ test('平台拒绝授权时关闭公榜，提交或查询失败不影响本地�
     const mock = host();
     mock.xhs.miniTool[method] = async () => { throw { errCode: 1005, errMsg: method + ':fail' }; };
     const ranks = await boot(mock);
-    const row = await ranks.record(session());
-    if (method === 'submitScore') await trySubmit(ranks, row);
+    await ranks.record(session());
+    if (method === 'submitScore') assert.equal(ranks.receipt().state,'denied');
     else await assert.rejects(ranks.globalList('normal'));
     assert.equal(ranks.online(), false, method);
     assert.equal(ranks.list('normal')[0].score, 430);
@@ -236,8 +254,8 @@ test('相同榜单的并发与短期重复查询复用结果，提交成功后�
   await lookup();
   assert.equal(mock.lists.length, 1);
   assert.equal(mock.mine.length, 1);
-  const row = await ranks.record(session('normal', 10, 5));
-  assert.equal(await ranks.submit(row), 950);
+  await ranks.record(session('normal', 10, 5));
+  assert.equal(ranks.receipt().best, 950);
   mock.xhs.miniTool.getMyRank = async () => ({ errMsg: 'getMyRank:ok', status: 'EXACT', rank: 3, score: 950 });
   const { mine } = await lookup();
   assert.equal(mine.score, 950);
@@ -246,7 +264,6 @@ test('相同榜单的并发与短期重复查询复用结果，提交成功后�
 
 test('提交前发起的本人排名查询晚到时，不得覆盖提交后的新结果', async () => {
   const mock = host(), ranks = await boot(mock);
-  const row = await ranks.record(session());
   let ready, finish;
   const waiting = new Promise(resolve => { ready = resolve; });
   mock.xhs.miniTool.getMyRank = async () => {
@@ -256,7 +273,7 @@ test('提交前发起的本人排名查询晚到时，不得覆盖提交后的�
   };
   const stale = ranks.globalList('normal').catch(() => null);
   await waiting;
-  await ranks.submit(row);
+  await ranks.record(session());
   const fresh = ranks.globalList('normal');
   // 模拟新查询先完成的乱序回包。若实现复用了旧请求，也会在下一轮事件循环正常结束。
   await new Promise(resolve => setImmediate(resolve));
@@ -277,5 +294,5 @@ test('四榜独立排序，各保留十条，重新打开后旧难度和新难�
     assert.equal(list.length,10);
     assert(list.every((row,i)=>row.difficulty===id && row.score===(board-1)*100+(11-i)*10));
   }
-  assert.equal(mock.scores.length,0);
+  assert.equal(mock.scores.length,48);
 });

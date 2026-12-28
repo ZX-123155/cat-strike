@@ -235,20 +235,18 @@ async function leaderboard(browser) {
   const points=Number(await p.locator('.scoreStrip b').textContent());
   assert(points>=10);
   await tap('#panel [data-cmd=ranks]');assert.equal(await p.locator('.recent').count(),1);
-  assert.equal((await calls()).writes,1);assert.equal((await calls()).scores.length,0);
+  assert.equal((await calls()).writes,1);assert.deepEqual((await calls()).scores,[{board:3,score:points}]);
   assert.equal((await calls()).achievements.progress.first,1);
-  await tap('[data-rank=online]');await p.waitForSelector('[data-rank=submit]');
+  await tap('[data-rank=online]');await p.getByText(/已自动提交/).waitFor();
   await assertFit(p);await snap(p,'ranks-public-test');
   assert.equal(await p.locator('.global b').count(),0);
   assert.match(await p.locator('.global').innerText(),/匿名玩家/);
   await tap('[data-rank=normal]');assert.equal(await p.locator('[data-rank=submit]').count(),0);
-  await tap('[data-rank=hard]');await p.waitForSelector('[data-rank=submit]');
-  assert.equal((await calls()).scores.length,0);
-  await tap('[data-rank=submit]');await p.getByText(/提交成功/).waitFor();
+  await tap('[data-rank=hard]');await p.getByText(/已自动提交/).waitFor();
   assert.deepEqual((await calls()).scores,[{board:3,score:points}]);
   assert.match(await p.locator('.rankFoot').innerText(),/13/);
   await close();await tap('#panel [data-cmd=ranks]');await tap('[data-rank=online]');
-  await p.getByText(/提交成功/).waitFor();
+  await p.getByText(/已自动提交/).waitFor();
   assert.equal(await p.locator('[data-rank=submit]').count(),0);
   assert.equal((await calls()).writes,1);
   await tap('[data-rank=easy]');await p.waitForSelector('[data-rank=online]',{state:'detached'});
@@ -258,7 +256,7 @@ async function leaderboard(browser) {
   await p.setViewportSize({width:844,height:390});await tap('#trophy');
   await tap('[data-rank=normal]');await assertFit(p);await snap(p,'ranks');
   await p.close();
-  console.log('Ranking — natural end, persistence, pagination, opt-in, exactly once and denied host fallback passed using local mocks.');
+  console.log('Ranking — natural end, persistence, pagination, automatic upload, exactly once and denied host fallback passed using local mocks.');
 }
 async function matrix(browser) {
   const p=await open(browser,844,390,true,true);

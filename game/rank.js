@@ -6,7 +6,7 @@
   const lists={easy:[],normal:[],hard:[],impossible:[]};
   const onlineCache={},pending={};
   let service=null, storage=null, start=null, available=false, saved='session';
-  let last=null, submission=null, write=Promise.resolve();
+  let last=null, receipt=null, write=Promise.resolve();
   const validLevel=id=>Object.prototype.hasOwnProperty.call(boards,id);
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   function timeout(task,ms) {
@@ -84,14 +84,18 @@
       map:s.map.id,difficulty:s.difficulty});
     if(!valid(row)) return null;
     seen.add(s);
-    last=row;submission=null;
+    last=row;
+    const status=receipt={state:'pending'};
     await init();
     insert(row);
-    if(storage) {saved='saving';write=write.then(persist);await write;}
+    if(storage) {saved='saving';write=write.then(persist);}
+    // 公榜与本机写入独立执行。每局捕获独立的回执，旧请求不能改写新一局的状态。
+    await Promise.all([write,submitResult(row,status)]);
     return row;
   }
+  const denied=e=>e && (e.errCode===1005 || e.errCode===10003);
   function deny(e) {
-    if (e && (e.errCode===1005 || e.errCode===10003)) available=false;
+    if (denied(e)) available=false;
     throw e;
   }
   async function query(id) {
@@ -134,20 +138,21 @@
     }
     return pending[id];
   }
-  async function submit(row) {
-    await init();
-    if (!row || row!==last || !available) throw new Error('只允许提交刚结束的生存对局');
-    if (submission) return submission;
+  async function submitResult(row,status) {
+    if(!available){status.state='local';return;}
     const id=row.difficulty;
-    // Never silently retry an ambiguous write or submit from the game loop.
-    submission=Promise.resolve().then(()=>timeout(service.submitScore({board:boards[id],score:row.score}),4500))
-      .then(result=>{
-        if(!result || !Number.isFinite(result.score)) throw new Error('缺少成绩回执');
-        delete pending[id];delete onlineCache[id];
-        return result.score;
-      }).catch(deny);
-    return submission;
+    try {
+      const result=await timeout(service.submitScore({board:boards[id],score:row.score}),4500);
+      if(!result || !Number.isFinite(result.score)) throw new Error('缺少成绩回执');
+      delete pending[id];delete onlineCache[id];
+      status.best=result.score;
+      status.state='sent';
+    } catch(e) {
+      // 超时并不代表平台没有收到成绩，不重试。
+      if(denied(e)) available=false;
+      status.state=available?'unknown':'denied';
+    }
   }
-  window.Ranks={init:init,version:version,score:score,record:record,submit:submit,globalList:globalList,
+  window.Ranks={init:init,version:version,score:score,record:record,receipt:()=>receipt,globalList:globalList,
     list:id=>validLevel(id)?lists[id].slice():[],online:()=>available,storage:()=>saved,last:()=>last};
 }());
